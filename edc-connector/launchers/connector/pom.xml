@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>org.tds</groupId>
+        <artifactId>edc-connector-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>connector</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>boot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-identity</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-contract</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-notary</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>token-incentive</artifactId>
+        </dependency>
+    </dependencies>
+
+    <!-- 用于将运行时打包成 fat/uber jar -->
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.1</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>org.eclipse.edc.boot.system.runtime.BaseRuntime</mainClass>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <!-- 合并所有 EDC 插件的 SPI 声明，千万不可覆盖丢失 -->
+                                    <resource>META-INF/services/org.eclipse.edc.spi.system.ServiceExtension</resource>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

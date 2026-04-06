@@ -1,0 +1,64 @@
+# 区块链与信任层子系统管理档案 (BLOCKCHAIN AGENT)
+
+## 模块定位
+负责作为整个数字空间的物理信任底座不可篡改层。管理所有链上手续流程、环境搭建与治理。
+
+## 智能合约结构与逻辑
+位于 `./solidity/contracts/`:
+- **`DIDRegistry.sol`**: 分布式身份字典，现已增加 `owner` / `registrar` 权限控制，只有授权注册方可注册或停用 DID。
+- **`DataContractNotary.sol`**: 操作记录机，现已增加 `owner` / `recorder` 权限控制，只有授权记账方可发起或完成链上存证。
+- **`IncentiveToken.sol`**: TDS 项目内循环流转的结算积分 / Token 机制，现已增加 `owner` / `minter` 权限控制。
+
+## 链上数据查看说明
+
+### 查看对象
+- **基础链数据**: 块高、区块内容、交易详情、交易回执。
+- **业务合约状态**:
+  - `DIDRegistry`: DID 文档与激活状态。
+  - `DataContractNotary`: 数据交换存证记录。
+  - `IncentiveToken`: Token 总量与账户余额。
+- **合约事件**:
+  - `DIDRegistered`
+  - `DIDDeactivated`
+  - `TransferInitiated`
+  - `TransferCompleted`
+  - `Mint`
+  - `Transfer`
+
+### 项目内的标准查看前提
+1. 先执行 `./blockchain/start_network.sh` 启动本地 FISCO BCOS 网络。
+2. 使用 **FISCO Console** 或 **WeBASE** 部署 `./solidity/contracts/` 下的合约。
+3. 拿到合约地址后，再将地址回填到 `edc-connector/launchers/connector/config.properties` 中对应的 `tds.blockchain.contract.*.address` 配置。
+
+### 推荐查看方式
+- **WeBASE**: 适合看区块、交易、事件、合约调用记录，界面更直观。
+- **FISCO Console**: 适合开发和排障，直接查块高、交易、合约字段。
+
+### Console 常用查询
+- 基础链信息:
+  - `getBlockNumber`
+  - `getBlockByNumber 1 false`
+  - `getTransactionByHash 0x<txHash>`
+  - `getTransactionReceipt 0x<txHash>`
+- 合约状态:
+  - `call DIDRegistry 0x<didRegistryAddr> getDIDDocument did:tds:warehouse-node`
+  - `call DataContractNotary 0x<notaryAddr> transferLogs CN-1712345678901`
+  - `call IncentiveToken 0x<tokenAddr> totalSupply`
+  - `call IncentiveToken 0x<tokenAddr> balanceOf 0x<account>`
+
+### 在本项目中最关键的链上观测点
+- **身份上链情况**: 通过 `DIDRegistry` 查看某个 DID 是否已注册、当前文档内容是什么。
+- **交换存证情况**: 通过 `DataContractNotary.transferLogs(contractId)` 查看某个数据交换流程是否已发起、是否完成、对应哈希是什么。
+- **激励结算情况**: 通过 `IncentiveToken.balanceOf(address)` 和 `totalSupply` 查看余额与增发情况。
+
+### 当前仓库的限制
+- 仓库内目前只有建链脚本和 Solidity 合约，没有现成的“部署合约并查询”的自动化脚本。
+- Java 侧尚未完全接好链上 wrapper，因此真实业务数据是否落链，仍依赖后续 EDC 侧事件钩子与链上调用补全。
+- 如果合约还未部署，链上只能看到基础块与交易，看不到本项目的业务状态数据。
+
+## 逻辑修改变更日志 (Changelog)
+- Init: 搭建了本结构，并用纯 Solidity 初步实现了三个逻辑合约。尚未部署到真实存活的节点网络上。
+- Fix: 为 DID、Notary、Token 三个合约补充最基础的治理权限控制，避免任意地址执行高风险操作。
+- Doc: 补充了链上数据查看说明，明确了基础链数据、合约状态、事件的查看路径，以及本项目当前的前置条件与限制。
+
+*注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

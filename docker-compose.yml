@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  # 后台核心引擎: EDC 可信空间连接器
+  tds-edc-connector:
+    build: 
+      context: ./edc-connector
+      dockerfile: Dockerfile
+    container_name: tds-edc-connector
+    ports:
+      - "8181:8181"   # EDC API 暴露端口
+    environment:
+      # 用环境变量覆盖部分 properties 的高优先级配置
+      - EDC_WEB_HTTP_PORT=8181
+      - EDC_WEB_HTTP_PATH=/api
+      - TZ=Asia/Shanghai
+    volumes:
+      # 映射配置文件方便在外部随时热切换连接的链节点 IP
+      - ./edc-connector/launchers/connector/config.properties:/app/config.properties
+      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    networks:
+      - dsp-network
+
+  # 前台大屏系统: 业务展示控制台
+  tds-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: tds-frontend
+    ports:
+      - "8080:80"     # 映射到真机 8080
+    depends_on:
+      - tds-edc-connector
+    networks:
+      - dsp-network
+
+networks:
+  dsp-network:
+    driver: bridge
