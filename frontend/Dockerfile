@@ -11,6 +11,6 @@ RUN npm run build
 FROM nginx:alpine
 # 将 Vite build 出来的 dist 放入 nginx
 COPY --from=build /app/dist /usr/share/nginx/html
-# 用户自定义的一些轻量级 nginx.conf 可选（此处用默认）
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

@@ -25,5 +25,32 @@
             <groupId>org.fisco-bcos.java-sdk</groupId>
             <artifactId>fisco-bcos-java-sdk</artifactId>
         </dependency>
+        <!-- EDC 控制面 SPI：TransferProcessObservable / TransferProcessListener -->
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>control-plane-spi</artifactId>
+        </dependency>
+        <!-- blockchain-core 提供 BcosClientService -->
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-notary</artifactId>
+        </dependency>
+        <!-- MyBatis Plus + HikariCP（Token 台账） -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
     </dependencies>
 </project>

@@ -1,0 +1,251 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  buildWarehouseAssetPayload,
+  createAsset,
+  deleteAsset,
+  extractError,
+  listAssets,
+} from '../api/edc'
+
+const loading = ref(false)
+const assets = ref([])
+const dialogVisible = ref(false)
+const form = ref(defaultForm())
+
+function defaultForm() {
+  return {
+    id: '',
+    name: '',
+    description: '',
+    queryTemplateId: '',
+    queryParams: '',
+    nodeDid: 'did:tds:warehouse-node',
+    rewardNodeAddress: '',
+    rewardNodeDid: '',
+    fileName: '',
+    mediaType: 'text/csv',
+  }
+}
+
+const payloadPreview = computed(() => {
+  return buildWarehouseAssetPayload({
+    id: form.value.id || 'asset-demo',
+    name: form.value.name || '业务数据资产',
+    description: form.value.description,
+    queryTemplateId: form.value.queryTemplateId || 'mockCustomerRisk',
+    queryParams: form.value.queryParams,
+    nodeDid: form.value.nodeDid,
+    rewardNodeAddress: form.value.rewardNodeAddress,
+    rewardNodeDid: form.value.rewardNodeDid,
+    fileName: form.value.fileName,
+    mediaType: form.value.mediaType,
+  })
+})
+
+function getAddress(row) {
+  return row.dataAddress || row['edc:dataAddress'] || {}
+}
+
+function getProperties(row) {
+  return row.properties || row['edc:properties'] || {}
+}
+
+function getTemplateId(row) {
+  const address = getAddress(row)
+  return address.queryTemplateId || address.queryTemplate || address['edc:queryTemplateId'] || address['edc:queryTemplate'] || '-'
+}
+
+function getRewardNode(row) {
+  const address = getAddress(row)
+  return address.rewardNodeDid || address.rewardNodeAddress || '-'
+}
+
+async function load() {
+  loading.value = true
+  try {
+    assets.value = await listAssets(0, 200)
+  } catch (error) {
+    ElMessage.error(`加载资产失败: ${extractError(error)}`)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleCreate() {
+  if (!form.value.id || !form.value.queryTemplateId) {
+    ElMessage.warning('资产 ID 和查询模板 ID 必填。')
+    return
+  }
+
+  try {
+    await createAsset(payloadPreview.value)
+    ElMessage.success('资产已注册，可继续绑定策略与合同定义。')
+    dialogVisible.value = false
+    form.value = defaultForm()
+    await load()
+  } catch (error) {
+    ElMessage.error(`创建资产失败: ${extractError(error)}`)
+  }
+}
+
+async function handleDelete(assetId) {
+  try {
+    await ElMessageBox.confirm(`确认删除资产 ${assetId} 吗？`, '删除资产', { type: 'warning' })
+    await deleteAsset(assetId)
+    ElMessage.success('资产已删除。')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error(`删除失败: ${extractError(error)}`)
+    }
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="view-shell">
+    <section class="page-banner">
+      <span class="page-kicker">Asset Registry</span>
+      <h2 class="page-title">把数仓查询模板登记成可治理资产，而不是直接裸露库表</h2>
+      <p class="page-description">
+        资产页负责把真实数仓能力映射成 `GroupWarehouse` 数据资产。业务方看到的是可共享的数据产品，数仓团队维护的是模板、参数白名单和输出格式，两边职责在这里分开。
+      </p>
+      <div class="page-actions">
+        <el-button type="primary" @click="dialogVisible = true">注册资产</el-button>
+        <el-button plain @click="load">刷新资产列表</el-button>
+      </div>
+    </section>
+
+    <section class="panel-grid">
+      <article class="panel-card" data-span="8">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">资产清单</h3>
+              <p class="panel-subtitle">重点看 `queryTemplateId`、奖励节点信息和资产说明是否一致，这些会直接影响后续合同绑定与 Token 结算。</p>
+            </div>
+          </div>
+
+          <el-table :data="assets" v-loading="loading" stripe>
+            <el-table-column prop="@id" label="资产 ID" min-width="220" show-overflow-tooltip />
+            <el-table-column label="名称" min-width="160" show-overflow-tooltip>
+              <template #default="{ row }">
+                {{ getProperties(row).name || row['@id'] }}
+              </template>
+            </el-table-column>
+            <el-table-column label="查询模板" min-width="170" show-overflow-tooltip>
+              <template #default="{ row }">{{ getTemplateId(row) }}</template>
+            </el-table-column>
+            <el-table-column label="奖励节点" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">{{ getRewardNode(row) }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="140">
+              <template #default="{ row }">
+                <el-tag>{{ getAddress(row).type || '-' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="90" fixed="right">
+              <template #default="{ row }">
+                <el-button type="danger" link @click="handleDelete(row['@id'])">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-empty v-if="!loading && !assets.length" description="还没有资产。先创建查询模板，再在这里登记。" />
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="4">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">数仓配合清单</h3>
+              <p class="panel-subtitle">先让数仓团队把下面几项准备好，再来注册资产，后面谈判和传输会顺很多。</p>
+            </div>
+          </div>
+          <div class="help-list">
+            <div class="help-item">
+              <div class="help-title">查询模板 ID</div>
+              <div class="help-text">例如 `customerRiskDaily`。必须在 `warehouse-queries.properties` 中有白名单定义，避免前端拼接任意 SQL。</div>
+            </div>
+            <div class="help-item">
+              <div class="help-title">参数约定</div>
+              <div class="help-text">约定 `queryParams` 的顺序与含义，比如 `dt|region|tenant`。前端和业务脚本按固定顺序传参。</div>
+            </div>
+            <div class="help-item">
+              <div class="help-title">输出格式</div>
+              <div class="help-text">确定 `mediaType` 和文件名规范，建议统一 CSV/JSON，便于接收方直接落地。</div>
+            </div>
+            <div class="help-item">
+              <div class="help-title">奖励节点归属</div>
+              <div class="help-text">如果需要 TDST 激励，提前确认提供方节点 DID 和链上地址，避免后续台账挂空。</div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <el-dialog v-model="dialogVisible" title="注册 GroupWarehouse 资产" width="880px">
+      <div class="panel-grid">
+        <article class="panel-card" data-span="7">
+          <div class="panel-inner">
+            <el-form :model="form" label-width="120px">
+              <el-form-item label="资产 ID">
+                <el-input v-model="form.id" placeholder="asset-customer-risk-daily" />
+              </el-form-item>
+              <el-form-item label="资产名称">
+                <el-input v-model="form.name" placeholder="客户风险日报" />
+              </el-form-item>
+              <el-form-item label="资产说明">
+                <el-input v-model="form.description" type="textarea" :rows="3" placeholder="写清楚字段范围、口径、更新频率和使用边界。" />
+              </el-form-item>
+              <el-form-item label="查询模板 ID">
+                <el-input v-model="form.queryTemplateId" placeholder="mockCustomerRisk / customerRiskDaily" />
+                <div class="form-tip">对应 `conf/warehouse-queries.properties` 里的白名单模板。这里统一使用 `queryTemplateId`，同时兼容旧字段 `queryTemplate`。</div>
+              </el-form-item>
+              <el-form-item label="查询参数">
+                <el-input v-model="form.queryParams" placeholder="2026-04-07|ALL" />
+                <div class="form-tip">传参顺序要和模板中的占位符一致，建议在业务文档里明确含义。</div>
+              </el-form-item>
+              <el-form-item label="节点 DID">
+                <el-input v-model="form.nodeDid" placeholder="did:tds:warehouse-node" />
+              </el-form-item>
+              <el-form-item label="奖励地址">
+                <el-input v-model="form.rewardNodeAddress" placeholder="0x..." />
+              </el-form-item>
+              <el-form-item label="奖励 DID">
+                <el-input v-model="form.rewardNodeDid" placeholder="did:tds:provider-node" />
+              </el-form-item>
+              <el-form-item label="文件名">
+                <el-input v-model="form.fileName" placeholder="customer-risk-20260407.csv" />
+              </el-form-item>
+              <el-form-item label="媒体类型">
+                <el-input v-model="form.mediaType" placeholder="text/csv" />
+              </el-form-item>
+            </el-form>
+          </div>
+        </article>
+
+        <article class="panel-card" data-span="5">
+          <div class="panel-inner">
+            <div class="panel-heading">
+              <div>
+                <h3 class="panel-title">请求体预览</h3>
+                <p class="panel-subtitle">前端最终会按这个 JSON 调用 `/api/management/v3/assets`。</p>
+              </div>
+            </div>
+            <pre class="data-pre">{{ JSON.stringify(payloadPreview, null, 2) }}</pre>
+          </div>
+        </article>
+      </div>
+
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleCreate">确认注册</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>

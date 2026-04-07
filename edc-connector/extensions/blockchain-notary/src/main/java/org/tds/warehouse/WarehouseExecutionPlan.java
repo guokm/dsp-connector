@@ -23,6 +23,8 @@ public record WarehouseExecutionPlan(
         String rawQuery,
         String nodeDid,
         String transferType,
+        String rewardNodeAddress,
+        String rewardNodeDid,
         String jdbcUser,
         String jdbcPassword) {
 

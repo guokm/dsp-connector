@@ -25,10 +25,19 @@
             <groupId>org.eclipse.edc</groupId>
             <artifactId>data-plane-spi</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>control-plane-spi</artifactId>
+        </dependency>
         <!-- Unified Core Blockchain Logic -->
         <dependency>
             <groupId>org.tds</groupId>
             <artifactId>blockchain-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-contract</artifactId>
             <version>${project.version}</version>
         </dependency>
         <!-- Audit Database Storage -->

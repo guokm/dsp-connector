@@ -25,21 +25,20 @@
         <maven.compiler.proc>none</maven.compiler.proc>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <edc.version>0.16.0</edc.version>
-        <edc.dataplane.version>0.10.0</edc.dataplane.version>
+        <!-- 修复：原 edc.dataplane.version=0.10.0 与主版本 0.16.0 不匹配。
+             EDC 0.16.x 起 data-plane-spi 已随主版本发布，统一为主版本号以消除依赖冲突。 -->
+        <edc.dataplane.version>${edc.version}</edc.dataplane.version>
         <fisco.version>3.5.0</fisco.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- EDC Dependencies -->
+            <!-- ==================== EDC 核心 SPI ==================== -->
+            <!-- 修复：移除无效的 spi-core（EDC 0.16.x 中不存在该 artifact）。
+                 正确 artifact 名称为 core-spi，已保留。 -->
             <dependency>
                 <groupId>org.eclipse.edc</groupId>
                 <artifactId>core-spi</artifactId>
-                <version>${edc.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.edc</groupId>
-                <artifactId>spi-core</artifactId>
                 <version>${edc.version}</version>
             </dependency>
             <dependency>
@@ -52,10 +51,228 @@
                 <artifactId>boot-spi</artifactId>
                 <version>${edc.version}</version>
             </dependency>
+            <!-- 修复：data-plane-spi 版本跟随主版本（原 0.10.0 已修正）-->
             <dependency>
                 <groupId>org.eclipse.edc</groupId>
                 <artifactId>data-plane-spi</artifactId>
                 <version>${edc.dataplane.version}</version>
+            </dependency>
+            <!-- ==================== EDC 运行时（Launcher 所需）==================== -->
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>connector-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>runtime-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>control-plane-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>dsp</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>management-api</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>web-spi</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>data-plane-http</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>control-plane-aggregate-services</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>configuration-filesystem</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>json-ld</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>api-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>api-observability</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>control-api-configuration</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>version-api</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>http-lib</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>jetty-core</artifactId>
+                <version>${edc.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.eclipse.jetty.websocket</groupId>
+                        <artifactId>jetty-websocket</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>jersey-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>participant-context-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>participant-context-config-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>participant-context-single-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>transaction-local</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>data-plane-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>data-plane-self-registration</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>data-plane-selector-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>data-plane-selector-api</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>data-plane-signaling-client</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>transfer-data-plane-signaling</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>edr-store-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>edr-store-receiver</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>token-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>iam-mock</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>sql-core</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>sql-pool-apache-commons</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>sql-bootstrapper</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>sql-lease</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>asset-index-sql</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>policy-definition-store-sql</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>contract-definition-store-sql</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>contract-negotiation-store-sql</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>transfer-process-store-sql</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>edr-index-sql</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>accesstokendata-store-sql</artifactId>
+                <version>${edc.version}</version>
             </dependency>
 
             <!-- FISCO BCOS SDK -->
@@ -95,6 +312,37 @@
                 <groupId>org.tds</groupId>
                 <artifactId>token-incentive</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+
+            <!-- ==================== EDC 控制面 SPI（监听器接口）==================== -->
+            <!-- ContractNegotiationObservable / ContractNegotiationListener -->
+            <!-- TransferProcessObservable / TransferProcessListener -->
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>control-plane-spi</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+
+            <!-- ==================== 持久化（审计 + Token 台账）==================== -->
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus</artifactId>
+                <version>3.5.7</version>
+            </dependency>
+            <dependency>
+                <groupId>com.zaxxer</groupId>
+                <artifactId>HikariCP</artifactId>
+                <version>5.1.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.mysql</groupId>
+                <artifactId>mysql-connector-j</artifactId>
+                <version>8.3.0</version>
+            </dependency>
+            <dependency>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>42.7.7</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -15,42 +15,50 @@
 
 ## 2. 当前仓库已经具备的能力
 
-- `GroupWarehouse` 的 EDC Source Type 已经具备真实查询能力：会做参数校验，并在运行时存在 `PipelineService` 时注册到 Data Plane。
-- 已新增 `WarehouseQueryService`、JDBC/HTTP 执行器、模板白名单加载和参数解析。
-- 传输流关闭时会自动触发一次审计记录封装，并调用 `TransferAuditService`。
-- 区块链与审计逻辑改成了显式配置：默认关闭，不会在启动时伪造一条“传输完成”记录。
-- 合约已经补了基础权限控制：DID 注册、存证写入、Token 增发都需要 owner / 授权角色。
+- `GroupWarehouse` 的 EDC Source Type 已具备真实查询能力：会做参数校验，并在运行时存在 `PipelineService` 时注册到 Data Plane。
+- 已新增 `WarehouseQueryService`、JDBC/HTTP 执行器、模板白名单加载和参数解析，默认推荐模板白名单模式。
+- Data Plane 数据流关闭时会自动记录 `transferId`、`dataHash`、`dataSizeBytes` 和奖励目标，形成本地可追踪审计事实。
+- Control Plane 已挂接 `TransferAuditListener` 和 `TransferRewardListener`，会在真实 `TransferProcess` 完成/终止时补齐 `contractId`，并完成链上封存、失败标记和 Token 结算。
+- `DataContractNotary`、`IncentiveToken` 已有 Java 调用封装，不再只是配置占位。
+- Launcher 已新增只读管理 API，可通过 `/api/management/tds/*` 查询状态、DID、合约、传输和 Token 信息。
 
 ## 3. 当前还缺的功能
 
-下面这些能力仍未落地，所以现在还不能直接从真实数仓拉数到远端：
+当前已经不是演示骨架，但要达到完整生产级，还差下面几项：
 
-1. 缺 Data Plane 运行时组件。
-说明：当前 launcher 只把自定义扩展打进了 boot 运行时，真正的数据面模块还没有组装进来，所以 `PipelineService` 大概率不可用。
+1. EDC 状态持久化仍是内存实现。
+说明：当前 launcher 仍主要依赖内存态 store，适合单机或联调，不适合生产 HA；需要补 SQL/NoSQL 持久化 store。
 
-2. 缺完整的 EDC 事件钩子。
-说明：`GroupWarehouse` 数据流在输入流关闭时已经会触发本模块审计，但还没有覆盖所有 TransferProcess / DataPlane 生命周期事件。
+2. 缺自动补偿 / 重试任务。
+说明：链上封存或 Token 结算失败时，本地台账会记为 `CHAIN_FAILED` / `FAILED`，但还没有定时重试任务或人工补偿命令。
 
-3. 缺链上合约 Java Wrapper。
-说明：目前没有生成 `DataContractNotary` / `IncentiveToken` 的 Java 调用封装，所以还不能真的发链上交易。
+3. 缺部署自动化与数据库迁移体系。
+说明：目前合约部署、角色授权、SQL 初始化仍需要人工执行，后续需要脚本化或接入 CI/CD 与 Flyway/Liquibase。
 
-4. 缺资产注册代理层和前端控制台。
-说明：前端仍是静态占位页，资产注册、审批、审计查询还需要管理 API 或自定义后端代理。
+4. 缺完整的前端运维控制台。
+说明：管理 API 已经就绪，但前端还没有把资产治理、审计查询、链上状态和奖励台账全量接进界面。
 
 ## 4. 现在怎么操作
 
 ### 4.1 本地构建与基础配置
 
-1. 在 `edc-connector/launchers/connector/config.properties` 中先保持：
+1. 先初始化数据库：
+   - 执行 `sql/init.sql`
+2. 在 `edc-connector/launchers/connector/config.properties` 中先保持：
    - `tds.blockchain.enabled=false`
-   - `tds.audit.enabled=false`
-2. 如果要接入链，把证书放到 `edc-connector/launchers/connector/conf/certs/`，再打开：
+   - `tds.audit.enabled=true`
+3. 如果要接入链，把证书放到 `edc-connector/launchers/connector/conf/certs/`，再打开：
    - `tds.blockchain.enabled=true`
    - `tds.blockchain.cert.path=conf/certs`
    - `tds.blockchain.account.keystore-dir=conf/certs`
-3. 如果要把审计明细落到 MySQL，再打开：
-   - `tds.audit.enabled=true`
+4. 如果要把审计明细落到 MySQL，再确认：
    - 配好 `tds.audit.db.url/user/pass`
+5. 如果要启用 DID / 合约存证 / Token，再依次打开：
+   - `tds.did.enabled=true`
+   - `tds.contract.anchor.enabled=true`
+   - `tds.token.enabled=true`
+6. 通过管理 API 查看运行状态：
+   - `GET /api/management/tds/status`
 
 ### 4.2 冒烟验证数仓资产
 
@@ -117,20 +125,17 @@
 
 ## 5. Connector 团队还需要补哪些开发
 
-1. 补一个 `WarehouseQueryExecutor` 抽象。
-说明：这一项已完成，当前已经拆成 `WarehouseQueryService + JDBC/HTTP Executor`。
+1. 把 EDC 状态存储从内存切到持久化实现。
+说明：这是生产高可用和节点重启恢复的前提。
 
-2. 增加一个只读白名单机制。
-说明：这一项已完成，当前支持 `conf/warehouse-queries.properties` 模板白名单；生产环境建议关闭 inline 模式。
+2. 增加失败补偿任务。
+说明：对 `audit_log.status=CHAIN_FAILED` 和 `token_ledger.status=FAILED` 做自动重放或人工重试。
 
-3. 把 Data Plane 模块组装进 launcher。
-说明：没有 Data Plane，就只有控制面和扩展类，真正的流式传输不会发生。
+3. 接入统一认证与权限控制。
+说明：管理 API 目前依托 EDC management context，需要进一步按组织角色分层控制。
 
-4. 给 `TransferAuditService` 接上真实事件源。
-说明：当前 `GroupWarehouse` 在流关闭时会触发审计；还需要补齐失败、终止等完整 EDC 生命周期事件。
-
-5. 生成并接入 FISCO BCOS 合约 Wrapper。
-说明：需要能真实调用 DID、Notary、Token 合约，而不是只停留在配置和日志层。
+4. 给前端接上管理 API。
+说明：目前业务侧已经有 API 可查，但可视化台账和治理界面还未收口。
 
 ## 6. 数仓部门需要怎么配合
 

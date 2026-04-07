@@ -27,6 +27,7 @@ public class BcosCoreExtension implements ServiceExtension {
         context.registerService(BcosClientService.class, bcosClientService);
 
         if (!context.getSetting(BLOCKCHAIN_ENABLED, false)) {
+            bcosClientService.markDisabled();
             context.getMonitor().warning("FISCO BCOS support is disabled. Set tds.blockchain.enabled=true after mounting certificates.");
             return;
         }
@@ -41,6 +42,7 @@ public class BcosCoreExtension implements ServiceExtension {
             bcosClientService.init(rpcNode, certPath, keyStoreDir, group, smCrypto);
             context.getMonitor().info("FISCO BCOS client is ready for group " + group + " via " + rpcNode + ".");
         } catch (Exception e) {
+            bcosClientService.markInitializationFailure(e.getMessage());
             context.getMonitor().severe("Unable to initialize FISCO BCOS client: " + e.getMessage());
         }
     }

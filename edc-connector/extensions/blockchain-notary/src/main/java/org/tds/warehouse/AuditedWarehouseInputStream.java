@@ -20,6 +20,7 @@ public class AuditedWarehouseInputStream extends FilterInputStream {
     private final MessageDigest messageDigest;
 
     private boolean closed;
+    private long totalBytes;
 
     public AuditedWarehouseInputStream(InputStream delegate, TransferAuditService transferAuditService, String requestId,
             WarehouseQueryResult queryResult, Runnable closeAction) {
@@ -36,6 +37,7 @@ public class AuditedWarehouseInputStream extends FilterInputStream {
         int value = super.read();
         if (value >= 0) {
             messageDigest.update((byte) value);
+            totalBytes++;
         }
         return value;
     }
@@ -45,6 +47,7 @@ public class AuditedWarehouseInputStream extends FilterInputStream {
         int read = super.read(buffer, offset, length);
         if (read > 0) {
             messageDigest.update(buffer, offset, read);
+            totalBytes += read;
         }
         return read;
     }
@@ -80,14 +83,21 @@ public class AuditedWarehouseInputStream extends FilterInputStream {
         }
 
         var auditLog = new AuditLog();
-        auditLog.setContractId(requestId);
+        auditLog.setTransferId(requestId);
+        auditLog.setContractId("");
         auditLog.setNodeDid(queryResult.nodeDid());
         auditLog.setTransferType(queryResult.transferType());
         auditLog.setBlockHash("");
         auditLog.setCreateTime(Instant.now().toString());
         var dataHash = HexFormat.of().formatHex(messageDigest.digest());
+        auditLog.setDataHash(dataHash);
+        auditLog.setDataSizeBytes(totalBytes);
+        auditLog.setStatus(TransferAuditService.STATUS_LOCAL_RECORDED);
+        auditLog.setErrorDetail("");
+        auditLog.setRewardNodeAddress(queryResult.rewardNodeAddress());
+        auditLog.setRewardNodeDid(queryResult.rewardNodeDid());
         auditLog.setRawQuery(queryResult.rawQuery() + " | sha256=" + dataHash);
-        transferAuditService.recordTransferCompletion(auditLog);
+        transferAuditService.recordDataPlaneCompletion(auditLog);
     }
 
     private MessageDigest createDigest() {

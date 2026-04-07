@@ -1,9 +1,34 @@
 .DS_Store
 .env
+*.env.local
 
+# Maven 构建产物 (edc-connector 多模块)
+edc-connector/target/
+edc-connector/**/target/
+# 兼容旧路径 (backend -> edc-connector 迁移期)
 backend/target/
+
+# 前端构建产物
 frontend/dist/
 frontend/node_modules/
 
-target
+# 根目录 target
+target/
 target/*
+
+# 区块链节点数据与证书（含私钥，绝对不可提交）
+blockchain/build_chain_ops/nodes/
+blockchain/**/*.pem
+blockchain/**/*.p12
+
+# IDE / 编辑器
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# 日志文件
+*.log
+logs/

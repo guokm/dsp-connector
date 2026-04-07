@@ -4,11 +4,7 @@ import org.eclipse.edc.connector.dataplane.spi.pipeline.DataSource;
 import org.eclipse.edc.connector.dataplane.spi.pipeline.DataSourceFactory;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
-import org.eclipse.edc.spi.types.domain.DataAddress;
 import org.eclipse.edc.spi.types.domain.transfer.DataFlowStartMessage;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Validates and instantiates the GroupWarehouse source type for custom warehouse pulls.
@@ -16,6 +12,7 @@ import java.util.List;
 public class WarehouseDataSourceFactory implements DataSourceFactory {
     public static final String TYPE = "GroupWarehouse";
     public static final String QUERY_TEMPLATE_ID = "queryTemplateId";
+    public static final String QUERY_TEMPLATE_LEGACY = "queryTemplate";
     public static final String QUERY_ENDPOINT = "queryEndpoint";
     public static final String TABLE_NAME = "tableName";
     public static final String QUERY_SQL = "querySql";
@@ -30,6 +27,8 @@ public class WarehouseDataSourceFactory implements DataSourceFactory {
     public static final String FETCH_SIZE = "fetchSize";
     public static final String NODE_DID = "nodeDid";
     public static final String TRANSFER_TYPE = "transferType";
+    public static final String REWARD_NODE_ADDRESS = "rewardNodeAddress";
+    public static final String REWARD_NODE_DID = "rewardNodeDid";
     public static final String JDBC_USER = "jdbcUser";
     public static final String JDBC_PASSWORD = "jdbcPassword";
 
@@ -46,7 +45,6 @@ public class WarehouseDataSourceFactory implements DataSourceFactory {
         return TYPE;
     }
 
-    @Override
     public boolean canHandle(DataFlowStartMessage request) {
         return TYPE.equalsIgnoreCase(request.getSourceDataAddress().getType());
     }

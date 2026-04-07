@@ -25,5 +25,20 @@
             <groupId>org.fisco-bcos.java-sdk</groupId>
             <artifactId>fisco-bcos-java-sdk</artifactId>
         </dependency>
+        <!-- EDC 控制面 SPI：ContractNegotiationObservable / ContractNegotiationListener -->
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>control-plane-spi</artifactId>
+        </dependency>
+        <!-- blockchain-core 提供 BcosClientService -->
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-core</artifactId>
+        </dependency>
+        <!-- blockchain-identity 提供 DidService -->
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-identity</artifactId>
+        </dependency>
     </dependencies>
 </project>

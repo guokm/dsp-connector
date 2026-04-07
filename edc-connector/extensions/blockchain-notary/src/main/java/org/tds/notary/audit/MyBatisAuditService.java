@@ -1,6 +1,7 @@
 package org.tds.notary.audit;
 
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
@@ -40,6 +41,42 @@ public class MyBatisAuditService {
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             AuditLogMapper mapper = session.getMapper(AuditLogMapper.class);
             mapper.insert(log);
+        }
+    }
+
+    public void updateLog(AuditLog log) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(AuditLogMapper.class).updateById(log);
+        }
+    }
+
+    public AuditLog findLatestByTransferId(String transferId) {
+        if (sqlSessionFactory == null || transferId == null || transferId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(AuditLogMapper.class).selectOne(new QueryWrapper<AuditLog>()
+                    .eq("transfer_id", transferId)
+                    .orderByDesc("create_time")
+                    .last("LIMIT 1"));
+        }
+    }
+
+    public AuditLog findLatestByContractId(String contractId) {
+        if (sqlSessionFactory == null || contractId == null || contractId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(AuditLogMapper.class).selectOne(new QueryWrapper<AuditLog>()
+                    .eq("contract_id", contractId)
+                    .orderByDesc("create_time")
+                    .last("LIMIT 1"));
         }
     }
 }

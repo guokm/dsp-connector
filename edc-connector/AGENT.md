@@ -6,12 +6,13 @@
 ## 内部核心扩展逻辑状态
 此模块基于 Maven 管理，由 4 个自定义扩展（Extensions）与 1 个组装层（Launcher）组成：
 1. **`blockchain-core`**: 已提供可配置的 `BcosClientService`，默认关闭，只有在证书和节点配置齐备后才初始化。
-2. **`blockchain-identity`**: 仍为占位扩展，尚未接入真实 DID 认证解析。
-3. **`blockchain-contract`**: 仍为占位扩展，尚未挂接真实 ContractNegotiation 监听。
-4. **`blockchain-notary`**: 已注册 `TransferAuditService`；支持显式启用 MyBatis 审计，并可被数仓流关闭事件调用。
-5. **`warehouse`**: 已具备 `WarehouseQueryService`、JDBC/HTTP 执行器、模板白名单、inline 安全校验和 `GroupWarehouse` 数据源装配；若运行时存在 `PipelineService` 会自动注册。
-6. **`token-incentive`**: 仍为占位扩展，尚未接入真实链上结算。
-7. **`connector (Launcher)`**: 已打包全部自定义扩展，并通过手工 SPI 资源进行运行时发现。
+2. **`blockchain-identity`**: 已接入真实 DID 认证解析，支持 DID 注册、更新、重新激活、停用，以及链上解析缓存。
+3. **`blockchain-contract`**: 已挂接 `ContractNegotiationObservable`，支持谈判完成时写入 `initiateTransfer`，并提供链上状态查询和失败标记。
+4. **`blockchain-notary`**: 已注册 `TransferAuditService` 与 `TransferAuditListener`；数据面先落本地审计，控制面在真实 `TransferProcess` 完成/终止时补齐 `contractId` 并完成上链封存或失败标记。
+5. **`warehouse`**: 已具备 `WarehouseQueryService`、JDBC/HTTP 执行器、模板白名单、inline 安全校验和 `GroupWarehouse` 数据源装配；数据流关闭时会采集字节数、哈希和奖励目标，供控制面后续闭环。
+6. **`token-incentive`**: 已接入真实链上结算，支持幂等奖励 `rewardTransfer`、本地台账去重、链上余额查询，并通过控制面完成事件触发奖励。
+7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
+8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；MySQL 仅保留给自定义审计与 Token 台账。
 
 ## 逻辑修改变更日志 (Changelog)
 - Init: 将原先的 Gradle 体系全面转换为 Maven 多模块工程 `pom.xml`，且 EDC 版本升级到了 0.16.0，引入 `fisco-bcos-java-sdk`。
@@ -19,5 +20,8 @@
 - Fix: `blockchain-notary` 不再在启动时伪造一条传输完成记录，改为注册可复用的 `TransferAuditService`。
 - Fix: `GroupWarehouse` 从错误的 `DataFlowController` 草稿改为符合 EDC SPI 的 `DataSourceFactory` 骨架，并补充对接文档。
 - Feature: `GroupWarehouse` 已新增真实 JDBC / HTTP 查询执行器、模板白名单配置、inline SQL 安全限制，以及输入流关闭后的审计封装。
+- Feature: 审计与 Token 已按真实控制面事件闭环，使用 `TransferProcessObservable` 在 `completed / terminated / suspended` 事件中完成链上封存、失败标记和奖励发放。
+- Feature: Launcher 新增 `TdsManagementApiExtension`，在 management API context 下暴露 `/tds/status`、`/tds/dids/{did}`、`/tds/contracts/{contractId}`、`/tds/transfers/{transferId}`、`/tds/tokens/{nodeAddress}`。
+- Feature: Launcher 已补充 `sql-core`、`sql-bootstrapper`、`sql-pool-apache-commons`、`asset-index-sql`、`policy-definition-store-sql`、`contract-definition-store-sql`、`contract-negotiation-store-sql`、`transfer-process-store-sql`、`edr-index-sql`、`accesstokendata-store-sql` 与 `postgresql` 驱动，控制面核心状态默认写入 Postgres。
 
 *注：后续在上述 4 大扩展内新增 Java 逻辑设计或任何对 EDC 原生核心机制的覆写，必须在此文件予以说明。*

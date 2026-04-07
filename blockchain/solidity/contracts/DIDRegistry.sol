@@ -9,12 +9,19 @@ pragma solidity ^0.8.0;
 contract DIDRegistry {
     address public owner;
     mapping(address => bool) public registrars;
-    // 映射: DID (如 did:tds:1234) => 公钥/相关凭证信息序列化后的JSON
-    mapping(string => string) private _didDocumentMap;
-    // 映射: 记录 DID 是否已激活
-    mapping(string => bool) private _isActive;
+    
+    struct DidRecord {
+        string documentInfo;
+        uint256 createdAt;
+        uint256 updatedAt;
+        bool active;
+    }
+
+    mapping(string => DidRecord) private _didRecords;
 
     event DIDRegistered(string indexed did, string documentInfo);
+    event DIDUpdated(string indexed did, string documentInfo);
+    event DIDReactivated(string indexed did, string documentInfo);
     event DIDDeactivated(string indexed did);
     event RegistrarUpdated(address indexed registrar, bool enabled);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
@@ -49,22 +56,65 @@ contract DIDRegistry {
 
     function registerDID(string memory _did, string memory _docInfo) public onlyRegistrar {
         require(bytes(_did).length > 0, "DID must not be empty");
-        require(!_isActive[_did], "DID is already registered and active");
-        
-        _didDocumentMap[_did] = _docInfo;
-        _isActive[_did] = true;
+        require(bytes(_docInfo).length > 0, "DID document must not be empty");
+        require(!didExists(_did), "DID already exists");
+
+        _didRecords[_did] = DidRecord({
+            documentInfo: _docInfo,
+            createdAt: block.timestamp,
+            updatedAt: block.timestamp,
+            active: true
+        });
         
         emit DIDRegistered(_did, _docInfo);
     }
 
+    function updateDID(string memory _did, string memory _docInfo) public onlyRegistrar {
+        require(didExists(_did), "DID does not exist");
+        require(_didRecords[_did].active, "DID is inactive");
+        require(bytes(_docInfo).length > 0, "DID document must not be empty");
+
+        _didRecords[_did].documentInfo = _docInfo;
+        _didRecords[_did].updatedAt = block.timestamp;
+
+        emit DIDUpdated(_did, _docInfo);
+    }
+
+    function reactivateDID(string memory _did, string memory _docInfo) public onlyRegistrar {
+        require(didExists(_did), "DID does not exist");
+        require(!_didRecords[_did].active, "DID is already active");
+        require(bytes(_docInfo).length > 0, "DID document must not be empty");
+
+        _didRecords[_did].documentInfo = _docInfo;
+        _didRecords[_did].updatedAt = block.timestamp;
+        _didRecords[_did].active = true;
+
+        emit DIDReactivated(_did, _docInfo);
+    }
+
     function getDIDDocument(string memory _did) public view returns (string memory) {
-        require(_isActive[_did], "DID is inactive or not found");
-        return _didDocumentMap[_did];
+        require(_didRecords[_did].active, "DID is inactive or not found");
+        return _didRecords[_did].documentInfo;
+    }
+
+    function getDIDMetadata(string memory _did) public view returns (bool active, uint256 createdAt, uint256 updatedAt) {
+        require(didExists(_did), "DID does not exist");
+        DidRecord storage record = _didRecords[_did];
+        return (record.active, record.createdAt, record.updatedAt);
+    }
+
+    function didExists(string memory _did) public view returns (bool) {
+        return bytes(_didRecords[_did].documentInfo).length > 0;
+    }
+
+    function isDidActive(string memory _did) public view returns (bool) {
+        return _didRecords[_did].active;
     }
     
     function deactivateDID(string memory _did) public onlyRegistrar {
-        require(_isActive[_did], "DID is already inactive");
-        _isActive[_did] = false;
+        require(_didRecords[_did].active, "DID is already inactive");
+        _didRecords[_did].active = false;
+        _didRecords[_did].updatedAt = block.timestamp;
         
         emit DIDDeactivated(_did);
     }

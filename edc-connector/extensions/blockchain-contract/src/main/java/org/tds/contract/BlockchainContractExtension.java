@@ -1,17 +1,86 @@
 package org.tds.contract;
 
+import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.observe.ContractNegotiationObservable;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
+import org.tds.core.bcos.BcosClientService;
+import org.tds.identity.DidService;
 
+/**
+ * TDS 合约存证扩展 —— FISCO BCOS DataContractNotary
+ * <p>
+ * 职责：
+ * <ol>
+ *   <li>初始化 {@link DataContractOnChainService}（链上 DataContractNotary 的 Java 封装）</li>
+ *   <li>向 EDC {@link ContractNegotiationObservable} 注册 {@link NegotiationAnchorListener}，
+ *       拦截 FINALIZED 状态，自动在链上写入合约凭据</li>
+ * </ol>
+ *
+ * 配置项：
+ * <ul>
+ *   <li>{@code tds.contract.anchor.enabled}     — 是否开启链上存证（默认 false）</li>
+ *   <li>{@code tds.blockchain.contract.notary.address} — DataContractNotary 合约地址</li>
+ *   <li>{@code tds.did.local.did}               — 本节点 DID（作为 providerDid 写入链上）</li>
+ * </ul>
+ */
 public class BlockchainContractExtension implements ServiceExtension {
+
+    private static final String ANCHOR_ENABLED        = "tds.contract.anchor.enabled";
+    private static final String NOTARY_ADDRESS        = "tds.blockchain.contract.notary.address";
+    private static final String LOCAL_NODE_DID        = "tds.did.local.did";
+
     @Override
     public String name() {
-        return "Blockchain (FISCO BCOS) Smart Contract Extension";
+        return "TDS Blockchain (FISCO BCOS) Smart Contract Anchor Extension";
     }
 
     @Override
     public void initialize(ServiceExtensionContext context) {
-        context.getMonitor().info("Initializing Blockchain Data Contract anchor extension...");
-        // 此处挂载状态监听器(State Listener)，拦截 Negotiation 并在链上产生合约凭据
+        var monitor = context.getMonitor();
+        monitor.info("[ContractAnchor] Initializing blockchain data contract anchor extension...");
+
+        // 获取 BCOS 客户端
+        BcosClientService bcosClientService = null;
+        if (context.hasService(BcosClientService.class)) {
+            bcosClientService = context.getService(BcosClientService.class);
+        }
+        if (bcosClientService == null || !bcosClientService.isReady()) {
+            monitor.warning("[ContractAnchor] BcosClientService not ready. Chain anchoring will be skipped until connection is established.");
+        }
+
+        String notaryAddress = context.getSetting(NOTARY_ADDRESS, "");
+        if (notaryAddress.isBlank()) {
+            monitor.warning("[ContractAnchor] DataContractNotary address not set (tds.blockchain.contract.notary.address). Anchoring disabled.");
+        }
+
+        // 构建链上服务
+        var onChainService = new DataContractOnChainService(monitor, bcosClientService, notaryAddress);
+        context.registerService(DataContractOnChainService.class, onChainService);
+        monitor.info("[ContractAnchor] DataContractOnChainService registered.");
+
+        boolean enabled = context.getSetting(ANCHOR_ENABLED, false);
+        if (!enabled) {
+            monitor.warning("[ContractAnchor] Negotiation anchor listener disabled. Set tds.contract.anchor.enabled=true to write initiateTransfer during negotiation.");
+            return;
+        }
+
+        // 获取 DID 服务（blockchain-identity 模块提供）
+        DidService didService = null;
+        if (context.hasService(DidService.class)) {
+            didService = context.getService(DidService.class);
+        }
+
+        String localDid = context.getSetting(LOCAL_NODE_DID, "did:tds:local-node");
+
+        // 注册谈判监听器到 EDC Observable
+        var observable = context.getService(ContractNegotiationObservable.class);
+        if (observable != null) {
+            var listener = new NegotiationAnchorListener(monitor, onChainService, didService, localDid);
+            observable.registerListener(listener);
+            monitor.info("[ContractAnchor] NegotiationAnchorListener registered. Contracts will be anchored on FINALIZED.");
+        } else {
+            monitor.warning("[ContractAnchor] ContractNegotiationObservable not found in EDC context. "
+                    + "Ensure control-plane-core is on the classpath.");
+        }
     }
 }

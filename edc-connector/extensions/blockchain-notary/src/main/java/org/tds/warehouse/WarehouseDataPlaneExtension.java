@@ -16,6 +16,8 @@ public class WarehouseDataPlaneExtension implements ServiceExtension {
     private static final String WAREHOUSE_TEMPLATES_FILE = "tds.warehouse.templates.file";
     private static final String WAREHOUSE_DEFAULT_NODE_DID = "tds.warehouse.default.node.did";
     private static final String WAREHOUSE_DEFAULT_TRANSFER_TYPE = "tds.warehouse.default.transfer.type";
+    private static final String TOKEN_DEFAULT_NODE_ADDRESS = "tds.token.reward.default.node.address";
+    private static final String TOKEN_DEFAULT_NODE_DID = "tds.token.reward.default.node.did";
 
     @Override
     public String name() {
@@ -36,7 +38,9 @@ public class WarehouseDataPlaneExtension implements ServiceExtension {
                 templateRegistry,
                 context.getSetting(WAREHOUSE_ALLOW_INLINE, false),
                 context.getSetting(WAREHOUSE_DEFAULT_NODE_DID, "did:tds:" + context.getRuntimeId()),
-                context.getSetting(WAREHOUSE_DEFAULT_TRANSFER_TYPE, "OUT"));
+                context.getSetting(WAREHOUSE_DEFAULT_TRANSFER_TYPE, "OUT"),
+                context.getSetting(TOKEN_DEFAULT_NODE_ADDRESS, ""),
+                context.getSetting(TOKEN_DEFAULT_NODE_DID, "did:tds:" + context.getRuntimeId()));
         var transferAuditService = context.hasService(TransferAuditService.class) ? context.getService(TransferAuditService.class) : null;
         var queryService = new WarehouseQueryService(context.getMonitor(), accessControlService,
                 List.of(new JdbcWarehouseQueryExecutor(context.getMonitor()), new HttpWarehouseQueryExecutor()),

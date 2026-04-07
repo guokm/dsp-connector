@@ -9,5 +9,7 @@ public record WarehouseQueryResult(
         String rawQuery,
         String nodeDid,
         String transferType,
+        String rewardNodeAddress,
+        String rewardNodeDid,
         Runnable closeAction) {
 }

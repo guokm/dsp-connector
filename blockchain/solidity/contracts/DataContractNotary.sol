@@ -9,22 +9,33 @@ pragma solidity ^0.8.0;
 contract DataContractNotary {
     address public owner;
     mapping(address => bool) public recorders;
+
+    enum TransferStatus {
+        NONE,
+        INITIATED,
+        COMPLETED,
+        FAILED
+    }
     
     struct TransferLog {
         string contractId;    // EDC 协商产生的数据协议 ID
         string providerDid;   // 提供方 DID
         string consumerDid;   // 消费者 DID
         string dataHash;      // 数据文件 / 数据结果的 SHA256 哈希
-        uint256 timestamp;    // 发起或完成时戳
-        bool isCompleted;     // 传输是否已核验完成
+        uint256 initiatedAt;  // 发起时戳
+        uint256 completedAt;  // 完成时戳
+        uint256 updatedAt;    // 最近一次状态更新时间
+        TransferStatus status;
+        string failureReason;
     }
 
     // 根据合约ID对应其传输状态日志
-    mapping(string => TransferLog) public transferLogs;
+    mapping(string => TransferLog) private transferLogs;
 
     // 事件
     event TransferInitiated(string indexed contractId, string providerDid, string consumerDid);
     event TransferCompleted(string indexed contractId, string dataHash);
+    event TransferFailed(string indexed contractId, string reason);
     event RecorderUpdated(address indexed recorder, bool enabled);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
@@ -63,15 +74,18 @@ contract DataContractNotary {
         string memory _consumerDid
     ) public onlyRecorder {
         require(bytes(_contractId).length > 0, "Contract ID must not be empty");
-        require(bytes(transferLogs[_contractId].contractId).length == 0, "Transfer already initiated");
+        require(!transferExists(_contractId), "Transfer already initiated");
         
         transferLogs[_contractId] = TransferLog({
             contractId: _contractId,
             providerDid: _providerDid,
             consumerDid: _consumerDid,
             dataHash: "",
-            timestamp: block.timestamp,
-            isCompleted: false
+            initiatedAt: block.timestamp,
+            completedAt: 0,
+            updatedAt: block.timestamp,
+            status: TransferStatus.INITIATED,
+            failureReason: ""
         });
         
         emit TransferInitiated(_contractId, _providerDid, _consumerDid);
@@ -81,14 +95,64 @@ contract DataContractNotary {
     function completeTransfer(string memory _contractId, string memory _dataHash) public onlyRecorder {
         TransferLog storage logDetails = transferLogs[_contractId];
         
-        require(!logDetails.isCompleted, "Transfer log is already completed");
-        require(bytes(logDetails.providerDid).length > 0, "Transfer has not been initiated");
+        require(transferExists(_contractId), "Transfer has not been initiated");
+        require(logDetails.status == TransferStatus.INITIATED, "Transfer is not in INITIATED state");
         require(bytes(_dataHash).length > 0, "Data hash must not be empty");
         
         logDetails.dataHash = _dataHash;
-        logDetails.isCompleted = true;
-        logDetails.timestamp = block.timestamp;
+        logDetails.completedAt = block.timestamp;
+        logDetails.updatedAt = block.timestamp;
+        logDetails.status = TransferStatus.COMPLETED;
+        logDetails.failureReason = "";
         
         emit TransferCompleted(_contractId, _dataHash);
+    }
+
+    function markTransferFailed(string memory _contractId, string memory _reason) public onlyRecorder {
+        TransferLog storage logDetails = transferLogs[_contractId];
+
+        require(transferExists(_contractId), "Transfer has not been initiated");
+        require(logDetails.status != TransferStatus.COMPLETED, "Completed transfer cannot be marked failed");
+
+        logDetails.updatedAt = block.timestamp;
+        logDetails.status = TransferStatus.FAILED;
+        logDetails.failureReason = _reason;
+
+        emit TransferFailed(_contractId, _reason);
+    }
+
+    function transferExists(string memory _contractId) public view returns (bool) {
+        return bytes(transferLogs[_contractId].contractId).length > 0;
+    }
+
+    function getTransferLog(string memory _contractId)
+        public
+        view
+        returns (
+            string memory contractId,
+            string memory providerDid,
+            string memory consumerDid,
+            string memory dataHash,
+            uint8 status,
+            uint256 initiatedAt,
+            uint256 completedAt,
+            uint256 updatedAt,
+            string memory failureReason
+        )
+    {
+        TransferLog storage logDetails = transferLogs[_contractId];
+        require(transferExists(_contractId), "Transfer has not been initiated");
+
+        return (
+            logDetails.contractId,
+            logDetails.providerDid,
+            logDetails.consumerDid,
+            logDetails.dataHash,
+            uint8(logDetails.status),
+            logDetails.initiatedAt,
+            logDetails.completedAt,
+            logDetails.updatedAt,
+            logDetails.failureReason
+        );
     }
 }

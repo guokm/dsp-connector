@@ -1,23 +1,112 @@
-version: '3.8'
-
 services:
+  # ── MySQL 审计库（audit_log + token_ledger）────────────────────────────────
+  tds-mysql:
+    image: mysql:8.3
+    container_name: tds-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"
+      MYSQL_DATABASE: tds_audit
+      TZ: Asia/Shanghai
+    ports:
+      - "${TDS_MYSQL_PORT:-3307}:3306"
+    volumes:
+      - tds-mysql-data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root",
+             "--password=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  # ── Postgres 控制面状态库（资产/策略/合同/协商/传输/EDR）────────────────────
+  tds-edc-postgres:
+    image: postgres:16-alpine
+    container_name: tds-edc-postgres
+    environment:
+      POSTGRES_DB: "${TDS_EDC_STATE_DB_NAME:-tds_edc}"
+      POSTGRES_USER: "${TDS_EDC_STATE_DB_USER:-postgres}"
+      POSTGRES_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD:-TDS_Edc_State_Change_Me_2024}"
+      TZ: Asia/Shanghai
+    ports:
+      - "${TDS_EDC_PG_PORT:-5433}:5432"
+    volumes:
+      - tds-edc-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TDS_EDC_STATE_DB_USER:-postgres} -d ${TDS_EDC_STATE_DB_NAME:-tds_edc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  # ── Mock 数仓服务（本地联调用） ────────────────────────────────────────────
+  mock-warehouse:
+    build:
+      context: ./tools/mock-warehouse
+      dockerfile: Dockerfile
+    container_name: tds-mock-warehouse
+    ports:
+      - "8090:8090"    # 宿主机可直接访问 http://localhost:8090
+    environment:
+      - MOCK_WAREHOUSE_PORT=8090
+      - TZ=Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
   # 后台核心引擎: EDC 可信空间连接器
   tds-edc-connector:
-    build: 
+    build:
       context: ./edc-connector
       dockerfile: Dockerfile
     container_name: tds-edc-connector
     ports:
-      - "8181:8181"   # EDC API 暴露端口
+      - "8181:8181"   # EDC 管理 API / DSP 协议入口
     environment:
-      # 用环境变量覆盖部分 properties 的高优先级配置
       - EDC_WEB_HTTP_PORT=8181
       - EDC_WEB_HTTP_PATH=/api
       - TZ=Asia/Shanghai
+      - TDS_AUDIT_ENABLED=true
+      - EDC_SQL_SCHEMA_AUTOCREATE=true
+      # 🔐 数据库密码通过 .env 文件注入，不写死。
+      # 在项目根目录创建 .env 文件并写入:
+      #   TDS_AUDIT_DB_PASS=your_real_password
+      #   MYSQL_ROOT_PASSWORD=same_real_password
+      - TDS_AUDIT_DB_URL=jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
+      - TDS_AUDIT_DB_USER=root
+      - TDS_AUDIT_DB_PASS=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
+      - EDC_DATASOURCE_STATE_URL=jdbc:postgresql://tds-edc-postgres:5432/${TDS_EDC_STATE_DB_NAME:-tds_edc}
+      - EDC_DATASOURCE_STATE_USER=${TDS_EDC_STATE_DB_USER:-postgres}
+      - EDC_DATASOURCE_STATE_PASSWORD=${TDS_EDC_STATE_DB_PASSWORD:-TDS_Edc_State_Change_Me_2024}
     volumes:
-      # 映射配置文件方便在外部随时热切换连接的链节点 IP
       - ./edc-connector/launchers/connector/config.properties:/app/config.properties
       - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+      tds-edc-postgres:
+        condition: service_healthy
+      mock-warehouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     networks:
       - dsp-network
 
@@ -28,12 +117,19 @@ services:
       dockerfile: Dockerfile
     container_name: tds-frontend
     ports:
-      - "8080:80"     # 映射到真机 8080
+      - "8080:80"     # 宿主机访问 http://localhost:8080
     depends_on:
-      - tds-edc-connector
+      tds-edc-connector:
+        condition: service_healthy
     networks:
       - dsp-network
 
 networks:
   dsp-network:
     driver: bridge
+
+volumes:
+  tds-mysql-data:
+    driver: local
+  tds-edc-postgres-data:
+    driver: local

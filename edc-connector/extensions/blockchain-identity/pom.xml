@@ -25,5 +25,9 @@
             <groupId>org.fisco-bcos.java-sdk</groupId>
             <artifactId>fisco-bcos-java-sdk</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.tds</groupId>
+            <artifactId>blockchain-core</artifactId>
+        </dependency>
     </dependencies>
 </project>

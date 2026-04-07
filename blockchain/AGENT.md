@@ -5,9 +5,9 @@
 
 ## 智能合约结构与逻辑
 位于 `./solidity/contracts/`:
-- **`DIDRegistry.sol`**: 分布式身份字典，现已增加 `owner` / `registrar` 权限控制，只有授权注册方可注册或停用 DID。
-- **`DataContractNotary.sol`**: 操作记录机，现已增加 `owner` / `recorder` 权限控制，只有授权记账方可发起或完成链上存证。
-- **`IncentiveToken.sol`**: TDS 项目内循环流转的结算积分 / Token 机制，现已增加 `owner` / `minter` 权限控制。
+- **`DIDRegistry.sol`**: 分布式身份字典，现已增加 `owner` / `registrar` 权限控制，并支持 DID 的 `register / update / reactivate / deactivate` 全生命周期及元数据查询。
+- **`DataContractNotary.sol`**: 操作记录机，现已增加 `owner` / `recorder` 权限控制，并支持 `INITIATED / COMPLETED / FAILED` 生命周期状态、失败原因记录与完整链上查询。
+- **`IncentiveToken.sol`**: TDS 项目内循环流转的结算积分 / Token 机制，现已增加 `owner` / `minter` 权限控制，并新增基于 `rewardId` 的幂等奖励接口 `rewardTransfer`。
 
 ## 链上数据查看说明
 
@@ -42,9 +42,11 @@
   - `getTransactionReceipt 0x<txHash>`
 - 合约状态:
   - `call DIDRegistry 0x<didRegistryAddr> getDIDDocument did:tds:warehouse-node`
-  - `call DataContractNotary 0x<notaryAddr> transferLogs CN-1712345678901`
+  - `call DIDRegistry 0x<didRegistryAddr> getDIDMetadata did:tds:warehouse-node`
+  - `call DataContractNotary 0x<notaryAddr> getTransferLog CN-1712345678901`
   - `call IncentiveToken 0x<tokenAddr> totalSupply`
   - `call IncentiveToken 0x<tokenAddr> balanceOf 0x<account>`
+  - `call IncentiveToken 0x<tokenAddr> getRewardReceipt CN-1712345678901:0x<account>`
 
 ### 在本项目中最关键的链上观测点
 - **身份上链情况**: 通过 `DIDRegistry` 查看某个 DID 是否已注册、当前文档内容是什么。
@@ -59,6 +61,7 @@
 ## 逻辑修改变更日志 (Changelog)
 - Init: 搭建了本结构，并用纯 Solidity 初步实现了三个逻辑合约。尚未部署到真实存活的节点网络上。
 - Fix: 为 DID、Notary、Token 三个合约补充最基础的治理权限控制，避免任意地址执行高风险操作。
+- Feature: DID 合约补齐版本化更新、重新激活和元数据查询接口；Notary 合约补齐失败状态与查询接口；Token 合约补齐奖励幂等收据。
 - Doc: 补充了链上数据查看说明，明确了基础链数据、合约状态、事件的查看路径，以及本项目当前的前置条件与限制。
 
 *注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

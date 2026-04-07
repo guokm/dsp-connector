@@ -1,0 +1,56 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  {
+    path: '/',
+    redirect: '/dashboard',
+  },
+  {
+    path: '/dashboard',
+    name: 'Dashboard',
+    component: () => import('../views/Dashboard.vue'),
+    meta: { title: '总览', icon: 'House' },
+  },
+  {
+    path: '/assets',
+    name: 'Assets',
+    component: () => import('../views/Assets.vue'),
+    meta: { title: '数据资产', icon: 'Files' },
+  },
+  {
+    path: '/contracts',
+    name: 'Contracts',
+    component: () => import('../views/Contracts.vue'),
+    meta: { title: '合约管理', icon: 'Document' },
+  },
+  {
+    path: '/transfers',
+    name: 'Transfers',
+    component: () => import('../views/Transfers.vue'),
+    meta: { title: '数据传输', icon: 'Connection' },
+  },
+  {
+    path: '/tokens',
+    name: 'Tokens',
+    component: () => import('../views/Tokens.vue'),
+    meta: { title: 'Token 激励', icon: 'Coin' },
+  },
+  {
+    path: '/trust',
+    name: 'Trust',
+    component: () => import('../views/Trust.vue'),
+    meta: { title: '链上治理', icon: 'Connection' },
+  },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+router.beforeEach((to) => {
+  document.title = `${to.meta.title || 'TDS'} - 可信数据空间连接器`
+})
+
+export default router
+export { routes }

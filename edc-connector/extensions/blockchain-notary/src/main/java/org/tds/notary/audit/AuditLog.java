@@ -8,26 +8,47 @@ import com.baomidou.mybatisplus.annotation.TableName;
 public class AuditLog {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
+    private String transferId;     // 数据面/传输过程ID
     private String contractId;     // 数据合约ID
     private String transferType; // "IN" or "OUT"
     private String nodeDid;        // 通信方身份
     private String blockHash;      // 上链后的区块链凭据
     private String createTime;     // 交易记录发生的时间
+    private String dataHash;       // 传输载荷哈希
+    private Long dataSizeBytes;    // 传输总字节数
+    private String status;         // 审计状态
+    private String errorDetail;    // 失败原因
+    private String rewardNodeAddress;
+    private String rewardNodeDid;
     private String rawQuery;       // 溯源详细（请求向集团数仓发送的SQL或参数）
 
     public Long getId() { return id; }
+    public String getTransferId() { return transferId; }
     public String getContractId() { return contractId; }
     public String getTransferType() { return transferType; }
     public String getNodeDid() { return nodeDid; }
     public String getBlockHash() { return blockHash; }
     public String getCreateTime() { return createTime; }
+    public String getDataHash() { return dataHash; }
+    public Long getDataSizeBytes() { return dataSizeBytes; }
+    public String getStatus() { return status; }
+    public String getErrorDetail() { return errorDetail; }
+    public String getRewardNodeAddress() { return rewardNodeAddress; }
+    public String getRewardNodeDid() { return rewardNodeDid; }
     public String getRawQuery() { return rawQuery; }
 
     public void setId(Long id) { this.id = id; }
+    public void setTransferId(String transferId) { this.transferId = transferId; }
     public void setContractId(String contractId) { this.contractId = contractId; }
     public void setTransferType(String transferType) { this.transferType = transferType; }
     public void setNodeDid(String nodeDid) { this.nodeDid = nodeDid; }
     public void setBlockHash(String blockHash) { this.blockHash = blockHash; }
     public void setCreateTime(String createTime) { this.createTime = createTime; }
+    public void setDataHash(String dataHash) { this.dataHash = dataHash; }
+    public void setDataSizeBytes(Long dataSizeBytes) { this.dataSizeBytes = dataSizeBytes; }
+    public void setStatus(String status) { this.status = status; }
+    public void setErrorDetail(String errorDetail) { this.errorDetail = errorDetail; }
+    public void setRewardNodeAddress(String rewardNodeAddress) { this.rewardNodeAddress = rewardNodeAddress; }
+    public void setRewardNodeDid(String rewardNodeDid) { this.rewardNodeDid = rewardNodeDid; }
     public void setRawQuery(String rawQuery) { this.rawQuery = rawQuery; }
 }

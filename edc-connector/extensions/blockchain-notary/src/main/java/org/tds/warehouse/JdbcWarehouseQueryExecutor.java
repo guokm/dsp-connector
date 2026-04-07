@@ -60,7 +60,8 @@ public class JdbcWarehouseQueryExecutor implements WarehouseQueryExecutor {
             };
 
             return Result.success(new WarehouseQueryResult(inputStream, executionPlan.fileName(), executionPlan.mediaType(),
-                    sql, executionPlan.nodeDid(), executionPlan.transferType(), closeAction));
+                    sql, executionPlan.nodeDid(), executionPlan.transferType(),
+                    executionPlan.rewardNodeAddress(), executionPlan.rewardNodeDid(), closeAction));
         } catch (Exception e) {
             return Result.failure("Failed to execute JDBC warehouse query: " + e.getMessage());
         }

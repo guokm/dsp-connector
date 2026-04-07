@@ -1,0 +1,330 @@
+import axios from 'axios'
+
+const CONNECTOR_BASE = import.meta.env.VITE_EDC_BASE || '/api'
+const MANAGEMENT_BASE = import.meta.env.VITE_EDC_API || '/api/management'
+const API_KEY = import.meta.env.VITE_EDC_API_KEY || 'password'
+
+const http = axios.create({
+  baseURL: MANAGEMENT_BASE,
+  timeout: 15000,
+  headers: {
+    'Content-Type': 'application/json',
+    'x-api-key': API_KEY,
+  },
+})
+
+function normalizeCollection(data) {
+  if (Array.isArray(data)) return data
+  if (!data || typeof data !== 'object') return []
+
+  const candidates = [
+    data.content,
+    data.items,
+    data.results,
+    data['@graph'],
+    data['dcat:dataset'],
+    data.policyDefinitions,
+    data.contractDefinitions,
+    data.negotiations,
+    data.transfers,
+  ]
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate
+  }
+
+  return []
+}
+
+function requestPayload(offset = 0, limit = 50, extra = {}) {
+  return {
+    '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
+    offset,
+    limit,
+    ...extra,
+  }
+}
+
+function extractError(error) {
+  return (
+    error?.response?.data?.error ||
+    error?.response?.data?.message ||
+    error?.response?.data?.detail ||
+    error?.message ||
+    '请求失败'
+  )
+}
+
+async function postCollection(path, payload) {
+  const response = await http.post(path, payload)
+  return normalizeCollection(response.data)
+}
+
+function buildConstraint(leftOperand, value, operator = 'odrl:eq') {
+  if (!value) return null
+  return {
+    'odrl:leftOperand': { '@id': `edc:${leftOperand}` },
+    'odrl:operator': { '@id': operator },
+    'odrl:rightOperand': { '@value': value },
+  }
+}
+
+export function buildPolicyDefinitionPayload({
+  id,
+  permissions,
+  purpose,
+  region,
+  consumerDid,
+  validFrom,
+  validUntil,
+}) {
+  const constraints = [
+    buildConstraint('purpose', purpose),
+    buildConstraint('region', region),
+    buildConstraint('consumerDid', consumerDid),
+    buildConstraint('validFrom', validFrom, 'odrl:gteq'),
+    buildConstraint('validUntil', validUntil, 'odrl:lteq'),
+  ].filter(Boolean)
+
+  const permission = {
+    'odrl:action': { 'odrl:type': 'use' },
+  }
+
+  if (constraints.length) {
+    permission['odrl:constraint'] = constraints
+  }
+
+  return {
+    '@context': {
+      edc: 'https://w3id.org/edc/v0.0.1/ns/',
+      odrl: 'http://www.w3.org/ns/odrl/2/',
+    },
+    '@id': id,
+    policy: {
+      '@type': 'odrl:Set',
+      'odrl:permission': permissions?.length ? permissions : [permission],
+    },
+  }
+}
+
+export function buildContractDefinitionPayload({
+  id,
+  accessPolicyId,
+  contractPolicyId,
+  assetId,
+}) {
+  return {
+    '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
+    '@id': id,
+    accessPolicyId,
+    contractPolicyId,
+    assetsSelector: [
+      {
+        operandLeft: 'https://w3id.org/edc/v0.0.1/ns/id',
+        operator: '=',
+        operandRight: assetId,
+      },
+    ],
+  }
+}
+
+export function buildWarehouseAssetPayload({
+  id,
+  name,
+  description,
+  queryTemplateId,
+  queryParams,
+  nodeDid,
+  rewardNodeAddress,
+  rewardNodeDid,
+  fileName,
+  mediaType = 'text/csv',
+}) {
+  const dataAddress = {
+    type: 'GroupWarehouse',
+    queryTemplateId,
+    queryParams,
+    nodeDid,
+  }
+
+  if (rewardNodeAddress) dataAddress.rewardNodeAddress = rewardNodeAddress
+  if (rewardNodeDid) dataAddress.rewardNodeDid = rewardNodeDid
+  if (fileName) dataAddress.fileName = fileName
+  if (mediaType) dataAddress.mediaType = mediaType
+
+  return {
+    '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
+    '@id': id,
+    properties: {
+      name: name || id,
+      description: description || '',
+      contenttype: mediaType,
+      version: '1.0',
+    },
+    dataAddress,
+  }
+}
+
+export function buildTransferRequestPayload({
+  assetId,
+  contractId,
+  connectorAddress,
+  destinationUrl,
+}) {
+  return {
+    '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
+    '@type': 'TransferRequest',
+    assetId,
+    contractId,
+    connectorAddress,
+    protocol: 'dataspace-protocol-http',
+    transferType: 'HttpData-PUSH',
+    dataDestination: {
+      type: 'HttpData',
+      baseUrl: destinationUrl,
+    },
+  }
+}
+
+export async function listAssets(offset = 0, limit = 50) {
+  return postCollection('/v3/assets/request', requestPayload(offset, limit))
+}
+
+export async function getAsset(id) {
+  const response = await http.get(`/v3/assets/${id}`)
+  return response.data
+}
+
+export async function createAsset(payload) {
+  const response = await http.post('/v3/assets', payload)
+  return response.data
+}
+
+export async function deleteAsset(id) {
+  await http.delete(`/v3/assets/${id}`)
+}
+
+export async function listPolicies(offset = 0, limit = 50) {
+  return postCollection('/v3/policydefinitions/request', requestPayload(offset, limit))
+}
+
+export async function createPolicy(payload) {
+  const response = await http.post('/v3/policydefinitions', payload)
+  return response.data
+}
+
+export async function listContractDefs(offset = 0, limit = 50) {
+  return postCollection('/v3/contractdefinitions/request', requestPayload(offset, limit))
+}
+
+export async function createContractDef(payload) {
+  const response = await http.post('/v3/contractdefinitions', payload)
+  return response.data
+}
+
+export async function listNegotiations(offset = 0, limit = 50) {
+  return postCollection('/v3/contractnegotiations/request', requestPayload(offset, limit))
+}
+
+export async function getNegotiation(id) {
+  const response = await http.get(`/v3/contractnegotiations/${id}`)
+  return response.data
+}
+
+export async function initiateNegotiation(counterPartyAddress, offerId, permissions = []) {
+  const response = await http.post('/v3/contractnegotiations', {
+    '@context': {
+      edc: 'https://w3id.org/edc/v0.0.1/ns/',
+      odrl: 'http://www.w3.org/ns/odrl/2/',
+    },
+    '@type': 'ContractRequest',
+    counterPartyAddress,
+    protocol: 'dataspace-protocol-http',
+    policy: {
+      '@id': offerId,
+      '@type': 'odrl:Offer',
+      'odrl:assigner': { '@id': 'provider' },
+      'odrl:permission': permissions,
+    },
+  })
+  return response.data
+}
+
+export async function listTransfers(offset = 0, limit = 50) {
+  return postCollection('/v3/transferprocesses/request', requestPayload(offset, limit))
+}
+
+export async function getTransfer(id) {
+  const response = await http.get(`/v3/transferprocesses/${id}`)
+  return response.data
+}
+
+export async function initiateTransfer(payload) {
+  const response = await http.post('/v3/transferprocesses', payload)
+  return response.data
+}
+
+export async function fetchCatalog(counterPartyAddress) {
+  const response = await http.post('/v3/catalog/request', {
+    '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
+    counterPartyAddress,
+    protocol: 'dataspace-protocol-http',
+    querySpec: {},
+  })
+  return response.data
+}
+
+export async function healthCheck() {
+  try {
+    const response = await axios.get(`${CONNECTOR_BASE}/check/health`, {
+      timeout: 5000,
+    })
+    return response.data
+  } catch (error) {
+    throw new Error(extractError(error))
+  }
+}
+
+export async function getTdsStatus() {
+  const response = await http.get('/tds/status')
+  return response.data
+}
+
+export async function getTdsDid(did) {
+  const response = await http.get(`/tds/dids/${encodeURIComponent(did)}`)
+  return response.data
+}
+
+export async function getTdsContract(contractId) {
+  const response = await http.get(`/tds/contracts/${encodeURIComponent(contractId)}`)
+  return response.data
+}
+
+export async function getTdsTransfer(transferId) {
+  const response = await http.get(`/tds/transfers/${encodeURIComponent(transferId)}`)
+  return response.data
+}
+
+export async function listTdsTokens(nodeAddress = '', limit = 20) {
+  const response = await http.get('/tds/tokens', {
+    params: { nodeAddress, limit },
+  })
+  return response.data
+}
+
+export async function getTdsToken(nodeAddress) {
+  const response = await http.get(`/tds/tokens/${encodeURIComponent(nodeAddress)}`)
+  return response.data
+}
+
+export async function getPolicyTemplate(params = {}) {
+  const response = await http.get('/tds/templates/policy', { params })
+  return response.data
+}
+
+export async function getContractDefinitionTemplate(params = {}) {
+  const response = await http.get('/tds/templates/contract-definition', { params })
+  return response.data
+}
+
+export { extractError, normalizeCollection }

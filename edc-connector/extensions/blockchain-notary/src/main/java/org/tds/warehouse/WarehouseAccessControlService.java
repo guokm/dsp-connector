@@ -19,17 +19,23 @@ public class WarehouseAccessControlService {
     private final boolean allowInlineQueries;
     private final String defaultNodeDid;
     private final String defaultTransferType;
+    private final String defaultRewardNodeAddress;
+    private final String defaultRewardNodeDid;
 
     public WarehouseAccessControlService(WarehouseTemplateRegistry templateRegistry, boolean allowInlineQueries,
-            String defaultNodeDid, String defaultTransferType) {
+            String defaultNodeDid, String defaultTransferType, String defaultRewardNodeAddress, String defaultRewardNodeDid) {
         this.templateRegistry = templateRegistry;
         this.allowInlineQueries = allowInlineQueries;
         this.defaultNodeDid = defaultNodeDid;
         this.defaultTransferType = defaultTransferType;
+        this.defaultRewardNodeAddress = defaultRewardNodeAddress;
+        this.defaultRewardNodeDid = defaultRewardNodeDid;
     }
 
     public Result<WarehouseExecutionPlan> resolvePlan(String requestId, String assetId, DataAddress sourceDataAddress) {
-        var templateId = trimToNull(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_TEMPLATE_ID));
+        var templateId = firstNonBlank(
+                trimToNull(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_TEMPLATE_ID)),
+                trimToNull(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_TEMPLATE_LEGACY)));
         var queryParameters = parseQueryParameters(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_PARAMS));
 
         if (templateId != null) {
@@ -51,6 +57,8 @@ public class WarehouseAccessControlService {
         var mediaType = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.MEDIA_TYPE), template.mediaType(), "text/csv");
         var nodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.NODE_DID), template.nodeDid(), defaultNodeDid);
         var transferType = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.TRANSFER_TYPE), template.transferType(), defaultTransferType);
+        var rewardNodeAddress = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_ADDRESS), defaultRewardNodeAddress);
+        var rewardNodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_DID), defaultRewardNodeDid, nodeDid);
         var rawQuery = template.sql() != null ? template.sql() : "SELECT * FROM " + template.tableName();
         var bodyTemplate = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_BODY), template.bodyTemplate());
         var httpMethod = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_METHOD), template.httpMethod(), "GET");
@@ -61,7 +69,7 @@ public class WarehouseAccessControlService {
                 template.tableName(), queryParameters, httpMethod.toUpperCase(Locale.ROOT), bodyTemplate, headers, fileName, mediaType,
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.TIMEOUT_SECONDS, template.timeoutSeconds()),
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.FETCH_SIZE, template.fetchSize()),
-                rawQuery, nodeDid, transferType,
+                rawQuery, nodeDid, transferType, rewardNodeAddress, rewardNodeDid,
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_USER),
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_PASSWORD));
     }
@@ -93,6 +101,8 @@ public class WarehouseAccessControlService {
         var mediaType = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.MEDIA_TYPE), "text/csv");
         var transferType = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.TRANSFER_TYPE), defaultTransferType);
         var nodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.NODE_DID), defaultNodeDid);
+        var rewardNodeAddress = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_ADDRESS), defaultRewardNodeAddress);
+        var rewardNodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_DID), defaultRewardNodeDid, nodeDid);
         var httpMethod = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_METHOD), "GET");
         var bodyTemplate = trimToNull(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_BODY));
         var headers = extractInlineHeaders(sourceDataAddress);
@@ -100,8 +110,8 @@ public class WarehouseAccessControlService {
         return Result.success(new WarehouseExecutionPlan(mode, requestId, assetId, null, endpoint, sql, tableName, queryParameters,
                 httpMethod.toUpperCase(Locale.ROOT), bodyTemplate, headers, fileName, mediaType,
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.TIMEOUT_SECONDS, 30),
-                intProperty(sourceDataAddress, WarehouseDataSourceFactory.FETCH_SIZE, 500),
-                rawQuery, nodeDid, transferType,
+                intProperty(sourceDataAddress, WarehouseDataSourceFactory.FETCH_SIZE, 500), rawQuery, nodeDid, transferType,
+                rewardNodeAddress, rewardNodeDid,
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_USER),
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_PASSWORD)));
     }

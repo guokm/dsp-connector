@@ -19,12 +19,22 @@ public class BcosClientService {
     private Client client;
     private String group;
     private String peerIpPort;
+    private String certPath;
+    private String keyStoreDir;
+    private boolean smCrypto;
+    private boolean enabled;
+    private String lastError;
     
     /**
      * @param peerIpPort 比如 "127.0.0.1:20200"
      * @param smCrypto 是否开启国密支持
      */
     public void init(String peerIpPort, String certPath, String keyStoreDir, String group, boolean smCrypto) throws Exception {
+        this.enabled = true;
+        this.lastError = null;
+        this.certPath = certPath;
+        this.keyStoreDir = keyStoreDir;
+        this.smCrypto = smCrypto;
         validateDirectory("cert path", certPath);
         validateDirectory("account key store dir", keyStoreDir);
 
@@ -57,6 +67,18 @@ public class BcosClientService {
         this.group = group;
         this.peerIpPort = peerIpPort;
     }
+
+    public void markDisabled() {
+        this.enabled = false;
+        this.client = null;
+        this.lastError = null;
+    }
+
+    public void markInitializationFailure(String error) {
+        this.enabled = true;
+        this.client = null;
+        this.lastError = error;
+    }
     
     public Client getClient() {
         return client;
@@ -72,6 +94,26 @@ public class BcosClientService {
 
     public String getPeerIpPort() {
         return peerIpPort;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public String getCertPath() {
+        return certPath;
+    }
+
+    public String getKeyStoreDir() {
+        return keyStoreDir;
+    }
+
+    public boolean isSmCrypto() {
+        return smCrypto;
+    }
+
+    public String getLastError() {
+        return lastError;
     }
 
     private void validateDirectory(String label, String directory) {

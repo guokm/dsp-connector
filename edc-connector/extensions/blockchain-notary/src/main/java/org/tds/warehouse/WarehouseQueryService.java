@@ -56,7 +56,8 @@ public class WarehouseQueryService {
 
         monitor.info("Warehouse query prepared for asset " + assetId + " using mode " + plan.mode() + ".");
         return Result.success(new WarehouseQueryResult(auditedInputStream, queryResult.fileName(), queryResult.mediaType(),
-                queryResult.rawQuery(), queryResult.nodeDid(), queryResult.transferType(), () -> {
+                queryResult.rawQuery(), queryResult.nodeDid(), queryResult.transferType(),
+                queryResult.rewardNodeAddress(), queryResult.rewardNodeDid(), () -> {
                 }));
     }
 
