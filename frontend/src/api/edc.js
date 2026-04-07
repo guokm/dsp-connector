@@ -276,9 +276,7 @@ export async function fetchCatalog(counterPartyAddress) {
 
 export async function healthCheck() {
   try {
-    const response = await axios.get(`${CONNECTOR_BASE}/check/health`, {
-      timeout: 5000,
-    })
+    const response = await http.get('/tds/status')
     return response.data
   } catch (error) {
     throw new Error(extractError(error))
@@ -287,6 +285,11 @@ export async function healthCheck() {
 
 export async function getTdsStatus() {
   const response = await http.get('/tds/status')
+  return response.data
+}
+
+export async function getTdsPersistence() {
+  const response = await http.get('/tds/persistence')
   return response.data
 }
 

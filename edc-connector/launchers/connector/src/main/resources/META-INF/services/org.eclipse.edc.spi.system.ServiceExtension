@@ -1,1 +1,2 @@
 org.tds.launcher.api.TdsManagementApiExtension
+org.tds.launcher.runtime.TdsSqlLeaseSupportExtension

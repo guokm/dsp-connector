@@ -1,6 +1,7 @@
 package org.tds.contract;
 
 import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.observe.ContractNegotiationObservable;
+import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.core.bcos.BcosClientService;
@@ -23,6 +24,7 @@ import org.tds.identity.DidService;
  *   <li>{@code tds.did.local.did}               — 本节点 DID（作为 providerDid 写入链上）</li>
  * </ul>
  */
+@Extension("TDS Blockchain Contract Anchor Extension")
 public class BlockchainContractExtension implements ServiceExtension {
 
     private static final String ANCHOR_ENABLED        = "tds.contract.anchor.enabled";

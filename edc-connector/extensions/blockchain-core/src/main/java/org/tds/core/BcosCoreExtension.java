@@ -1,9 +1,11 @@
 package org.tds.core;
 
+import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.core.bcos.BcosClientService;
 
+@Extension("TDS Blockchain Core Extension")
 public class BcosCoreExtension implements ServiceExtension {
     private static final String BLOCKCHAIN_ENABLED = "tds.blockchain.enabled";
     private static final String RPC_NODE = "tds.blockchain.rpc.node";

@@ -1,6 +1,7 @@
 package org.tds.token;
 
 import org.eclipse.edc.connector.controlplane.transfer.spi.observe.TransferProcessObservable;
+import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.core.bcos.BcosClientService;
@@ -26,6 +27,7 @@ import org.tds.notary.TransferAuditService;
  *   <li>{@code tds.audit.db.url / user / pass}        — Token 台账复用审计 DB 连接</li>
  * </ul>
  */
+@Extension("TDS Token Incentive Extension")
 public class TokenIncentiveExtension implements ServiceExtension {
 
     private static final String TOKEN_ENABLED           = "tds.token.enabled";

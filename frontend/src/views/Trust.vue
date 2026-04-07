@@ -5,6 +5,7 @@ import {
   extractError,
   getTdsContract,
   getTdsDid,
+  getTdsPersistence,
   getTdsStatus,
   getTdsToken,
   getTdsTransfer,
@@ -12,6 +13,7 @@ import {
 
 const loading = ref(false)
 const status = ref(null)
+const persistence = ref(null)
 const didQuery = ref('did:tds:local-node')
 const contractQuery = ref('')
 const transferQuery = ref('')
@@ -25,7 +27,12 @@ const tokenResult = ref(null)
 async function loadStatus() {
   loading.value = true
   try {
-    status.value = await getTdsStatus()
+    const [statusResult, persistenceResult] = await Promise.all([
+      getTdsStatus(),
+      getTdsPersistence(),
+    ])
+    status.value = statusResult
+    persistence.value = persistenceResult
   } catch (error) {
     ElMessage.error(`读取状态失败: ${extractError(error)}`)
   } finally {
@@ -176,6 +183,18 @@ onMounted(loadStatus)
         <div class="panel-inner">
           <div class="panel-heading">
             <div>
+              <h3 class="panel-title">数据落点说明</h3>
+              <p class="panel-subtitle">这个接口专门回答“策略、合同、传输、审计、链上数据分别存在哪”。前端查询的是 `/api/management/tds/persistence`。</p>
+            </div>
+          </div>
+          <pre class="data-pre">{{ JSON.stringify(persistence, null, 2) }}</pre>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
               <h3 class="panel-title">命令行查询方法</h3>
               <p class="panel-subtitle">业务或运维团队不走前端时，也可以直接用这几类方法排查。</p>
             </div>
@@ -184,8 +203,8 @@ onMounted(loadStatus)
             <div class="help-item">
               <div class="help-title">1. 走管理 API</div>
               <div class="help-text">
-                `curl -H "x-api-key: password" http://localhost:8181/api/management/tds/status`，
-                `.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../tokens/{nodeAddress}`。
+                `curl -H "x-api-key: password" http://localhost:8182/api/management/tds/status`，
+                `.../persistence`，`.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../tokens/{nodeAddress}`。
               </div>
             </div>
             <div class="help-item">

@@ -1,5 +1,6 @@
 package org.tds.identity;
 
+import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.core.bcos.BcosClientService;
@@ -14,6 +15,7 @@ import org.tds.identity.model.DidDocument;
  * 3. 将本节点 DID 文档注册/确认到链上 DIDRegistry 合约
  * 4. 注册 {@link DidService} 到 EDC 服务容器供其他模块（contract、notary、token）使用
  */
+@Extension("TDS Blockchain Identity Extension")
 public class BlockchainIdentityExtension implements ServiceExtension {
 
     // --- 配置 key ---

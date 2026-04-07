@@ -11,5 +11,6 @@
 - Init: 构建了基于 Vite 的初始 Vue 3 空白脚手架。尚未实现业务级逻辑组件。
 - Feature: 已升级为生产导向控制台，新增仪表盘、资产、合同、传输、Token、链上治理 6 个业务页面，并通过 `frontend/src/api/edc.js` 对接 EDC Management API 与 TDS 只读治理接口。
 - Feature: 新增统一主题样式 `src/styles/theme.css` 与生产 nginx 反向代理配置，前端容器默认通过 `/api` 访问连接器。
+- Feature: 已新增“接口总览”页，统一展示控制面 API、治理 API、运行入口和存储落点，作为业务、运维、数仓三方统一查看入口。
 
 *注：之后对涉及 UI 路由、请求后端接口规范、页面增删等核心逻辑修改，必须在此文件下方记录摘要！*

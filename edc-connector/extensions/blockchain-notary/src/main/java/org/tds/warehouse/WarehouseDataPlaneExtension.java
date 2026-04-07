@@ -1,6 +1,7 @@
 package org.tds.warehouse;
 
 import org.eclipse.edc.connector.dataplane.spi.pipeline.PipelineService;
+import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.notary.TransferAuditService;
@@ -10,6 +11,7 @@ import java.util.List;
 /**
  * Registers the custom GroupWarehouse source type when the runtime includes an EDC data plane.
  */
+@Extension("TDS Warehouse Data Plane Extension")
 public class WarehouseDataPlaneExtension implements ServiceExtension {
     private static final String WAREHOUSE_ENABLED = "tds.warehouse.enabled";
     private static final String WAREHOUSE_ALLOW_INLINE = "tds.warehouse.allow.inline";

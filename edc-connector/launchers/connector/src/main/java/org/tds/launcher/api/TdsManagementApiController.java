@@ -8,6 +8,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.edc.spi.types.TypeManager;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.contract.OnChainTransferStatus;
 import org.tds.core.bcos.BcosClientService;
@@ -21,53 +22,63 @@ import org.tds.token.TokenRewardService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @Path("/tds")
 @Produces(MediaType.APPLICATION_JSON)
 public class TdsManagementApiController {
-    private final BcosClientService bcosClientService;
-    private final DidService didService;
-    private final DataContractOnChainService contractService;
-    private final TransferAuditService auditService;
-    private final TokenRewardService tokenRewardService;
+    private final Supplier<BcosClientService> bcosClientServiceSupplier;
+    private final Supplier<DidService> didServiceSupplier;
+    private final Supplier<DataContractOnChainService> contractServiceSupplier;
+    private final Supplier<TransferAuditService> auditServiceSupplier;
+    private final Supplier<TokenRewardService> tokenRewardServiceSupplier;
     private final String localDid;
+    private final TypeManager typeManager;
 
-    public TdsManagementApiController(BcosClientService bcosClientService, DidService didService,
-            DataContractOnChainService contractService, TransferAuditService auditService,
-            TokenRewardService tokenRewardService, String localDid) {
-        this.bcosClientService = bcosClientService;
-        this.didService = didService;
-        this.contractService = contractService;
-        this.auditService = auditService;
-        this.tokenRewardService = tokenRewardService;
+    public TdsManagementApiController(Supplier<BcosClientService> bcosClientServiceSupplier,
+            Supplier<DidService> didServiceSupplier,
+            Supplier<DataContractOnChainService> contractServiceSupplier,
+            Supplier<TransferAuditService> auditServiceSupplier,
+            Supplier<TokenRewardService> tokenRewardServiceSupplier,
+            String localDid, TypeManager typeManager) {
+        this.bcosClientServiceSupplier = bcosClientServiceSupplier;
+        this.didServiceSupplier = didServiceSupplier;
+        this.contractServiceSupplier = contractServiceSupplier;
+        this.auditServiceSupplier = auditServiceSupplier;
+        this.tokenRewardServiceSupplier = tokenRewardServiceSupplier;
         this.localDid = localDid;
+        this.typeManager = typeManager;
     }
 
     @GET
     @Path("/status")
     public Response status() {
+        var contractService = contractService();
+        var auditService = auditService();
+        var tokenRewardService = tokenRewardService();
         var body = new LinkedHashMap<String, Object>();
         body.put("blockchain", blockchainStatus());
         body.put("did", didStatus());
         body.put("contractAnchoring", serviceStatus(contractService != null && contractService.isReady(), "DataContractNotary"));
         body.put("audit", serviceStatus(auditService != null, "TransferAuditService"));
         body.put("token", serviceStatus(tokenRewardService != null && tokenRewardService.isChainReady(), "IncentiveToken"));
-        return Response.ok(body).build();
+        return json(body);
     }
 
     @GET
     @Path("/dids/{did}")
     public Response resolveDid(@PathParam("did") String did) {
+        var didService = didService();
         if (didService == null) {
             return unavailable("DidService is not registered");
         }
 
         var result = didService.resolve(did);
         if (result.succeeded()) {
-            return Response.ok(Map.of(
+            return json(Map.of(
                     "ready", didService.isReady(),
                     "document", mapDid(result.getContent())
-            )).build();
+            ));
         }
         return failure(result.getFailureDetail(), Response.Status.NOT_FOUND);
     }
@@ -75,6 +86,8 @@ public class TdsManagementApiController {
     @GET
     @Path("/contracts/{contractId}")
     public Response contract(@PathParam("contractId") String contractId) {
+        var contractService = contractService();
+        var auditService = auditService();
         var body = new LinkedHashMap<String, Object>();
         body.put("contractId", contractId);
 
@@ -91,12 +104,13 @@ public class TdsManagementApiController {
 
         var auditLog = auditService != null ? auditService.findLatestAudit(null, null, contractId) : null;
         body.put("localAudit", auditLog == null ? null : mapAudit(auditLog));
-        return Response.ok(body).build();
+        return json(body);
     }
 
     @GET
     @Path("/transfers/{transferId}")
     public Response transfer(@PathParam("transferId") String transferId) {
+        var auditService = auditService();
         if (auditService == null) {
             return unavailable("TransferAuditService is not registered");
         }
@@ -105,13 +119,14 @@ public class TdsManagementApiController {
         if (auditLog == null) {
             return failure("No audit log found for transferId=" + transferId, Response.Status.NOT_FOUND);
         }
-        return Response.ok(mapAudit(auditLog)).build();
+        return json(mapAudit(auditLog));
     }
 
     @GET
     @Path("/tokens")
     public Response tokens(@QueryParam("nodeAddress") String nodeAddress,
             @DefaultValue("20") @QueryParam("limit") int limit) {
+        var tokenRewardService = tokenRewardService();
         if (tokenRewardService == null) {
             return unavailable("TokenRewardService is not registered");
         }
@@ -122,12 +137,13 @@ public class TdsManagementApiController {
         if (nodeAddress != null && !nodeAddress.isBlank()) {
             body.put("balance", tokenRewardService.queryBalance(nodeAddress));
         }
-        return Response.ok(body).build();
+        return json(body);
     }
 
     @GET
     @Path("/tokens/{nodeAddress}")
     public Response token(@PathParam("nodeAddress") String nodeAddress) {
+        var tokenRewardService = tokenRewardService();
         if (tokenRewardService == null) {
             return unavailable("TokenRewardService is not registered");
         }
@@ -136,7 +152,40 @@ public class TdsManagementApiController {
         body.put("nodeAddress", nodeAddress);
         body.put("balance", tokenRewardService.queryBalance(nodeAddress));
         body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, 20).stream().map(this::mapReward).toList());
-        return Response.ok(body).build();
+        return json(body);
+    }
+
+    @GET
+    @Path("/persistence")
+    public Response persistence() {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("controlPlane", Map.of(
+                "database", "tds-edc-postgres",
+                "engine", "PostgreSQL",
+                "schema", "public",
+                "databaseName", "tds_edc",
+                "stores", List.of(
+                        store("assets", "EDC AssetIndex SQL store"),
+                        store("policyDefinitions", "EDC PolicyDefinition SQL store"),
+                        store("contractDefinitions", "EDC ContractDefinition SQL store"),
+                        store("contractNegotiations", "EDC ContractNegotiation SQL store"),
+                        store("transferProcesses", "EDC TransferProcess SQL store"),
+                        store("edrs", "EDC EDR SQL store"),
+                        store("accessTokenData", "EDC AccessTokenData SQL store"))));
+        body.put("auditAndRewards", Map.of(
+                "database", "tds-mysql",
+                "engine", "MySQL",
+                "databaseName", "tds_audit",
+                "tables", List.of(
+                        store("audit_log", "Local transfer audit cache and reconciliation ledger"),
+                        store("token_ledger", "Reward settlement ledger and tx history"))));
+        body.put("blockchain", Map.of(
+                "network", "FISCO BCOS",
+                "contracts", List.of(
+                        store("DIDRegistry", "DID identities and service endpoints"),
+                        store("DataContractNotary", "Contract anchoring and transfer state"),
+                        store("IncentiveToken", "TDST balance and on-chain reward minting"))));
+        return json(body);
     }
 
     @GET
@@ -148,7 +197,7 @@ public class TdsManagementApiController {
             @QueryParam("consumerDid") String consumerDid,
             @QueryParam("validFrom") String validFrom,
             @QueryParam("validUntil") String validUntil) {
-        return Response.ok(buildPolicyDefinitionTemplate(policyId, purpose, region, consumerDid, validFrom, validUntil)).build();
+        return json(buildPolicyDefinitionTemplate(policyId, purpose, region, consumerDid, validFrom, validUntil));
     }
 
     @GET
@@ -158,10 +207,11 @@ public class TdsManagementApiController {
             @DefaultValue("policy-custom-demo") @QueryParam("accessPolicyId") String accessPolicyId,
             @DefaultValue("policy-custom-demo") @QueryParam("contractPolicyId") String contractPolicyId,
             @QueryParam("assetId") String assetId) {
-        return Response.ok(buildContractDefinitionTemplate(definitionId, accessPolicyId, contractPolicyId, assetId)).build();
+        return json(buildContractDefinitionTemplate(definitionId, accessPolicyId, contractPolicyId, assetId));
     }
 
     private Map<String, Object> blockchainStatus() {
+        var bcosClientService = bcosClientService();
         var body = new LinkedHashMap<String, Object>();
         body.put("enabled", bcosClientService != null && bcosClientService.isEnabled());
         body.put("ready", bcosClientService != null && bcosClientService.isReady());
@@ -175,10 +225,31 @@ public class TdsManagementApiController {
     }
 
     private Map<String, Object> didStatus() {
+        var didService = didService();
         var body = new LinkedHashMap<String, Object>();
         body.put("ready", didService != null && didService.isReady());
         body.put("localDid", localDid);
         return body;
+    }
+
+    private BcosClientService bcosClientService() {
+        return bcosClientServiceSupplier == null ? null : bcosClientServiceSupplier.get();
+    }
+
+    private DidService didService() {
+        return didServiceSupplier == null ? null : didServiceSupplier.get();
+    }
+
+    private DataContractOnChainService contractService() {
+        return contractServiceSupplier == null ? null : contractServiceSupplier.get();
+    }
+
+    private TransferAuditService auditService() {
+        return auditServiceSupplier == null ? null : auditServiceSupplier.get();
+    }
+
+    private TokenRewardService tokenRewardService() {
+        return tokenRewardServiceSupplier == null ? null : tokenRewardServiceSupplier.get();
     }
 
     private Map<String, Object> serviceStatus(boolean ready, String name) {
@@ -253,7 +324,26 @@ public class TdsManagementApiController {
     }
 
     private Response failure(String message, Response.Status status) {
-        return Response.status(status).entity(Map.of("error", message)).build();
+        return json(status, Map.of("error", message));
+    }
+
+    private Response json(Object body) {
+        return Response.ok(serialize(body), MediaType.APPLICATION_JSON).build();
+    }
+
+    private Response json(Response.Status status, Object body) {
+        return Response.status(status).entity(serialize(body)).type(MediaType.APPLICATION_JSON).build();
+    }
+
+    private String serialize(Object body) {
+        if (typeManager != null) {
+            return typeManager.writeValueAsString(body);
+        }
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().writeValueAsString(body);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            return "{\"error\":\"failed to serialize payload\"}";
+        }
     }
 
     private Map<String, Object> buildPolicyDefinitionTemplate(String policyId, String purpose, String region,
@@ -316,5 +406,11 @@ public class TdsManagementApiController {
         constraint.put("odrl:operator", Map.of("@id", "odrl:eq"));
         constraint.put("odrl:rightOperand", rightOperand);
         constraints.add(constraint);
+    }
+
+    private Map<String, Object> store(String name, String description) {
+        return Map.of(
+                "name", name,
+                "description", description);
     }
 }

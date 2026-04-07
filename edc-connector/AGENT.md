@@ -13,6 +13,7 @@
 6. **`token-incentive`**: 已接入真实链上结算，支持幂等奖励 `rewardTransfer`、本地台账去重、链上余额查询，并通过控制面完成事件触发奖励。
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
 8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；MySQL 仅保留给自定义审计与 Token 台账。
+9. **统一接口说明**: 前端 `/api-center` 与 `docs/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
 
 ## 逻辑修改变更日志 (Changelog)
 - Init: 将原先的 Gradle 体系全面转换为 Maven 多模块工程 `pom.xml`，且 EDC 版本升级到了 0.16.0，引入 `fisco-bcos-java-sdk`。
@@ -23,5 +24,6 @@
 - Feature: 审计与 Token 已按真实控制面事件闭环，使用 `TransferProcessObservable` 在 `completed / terminated / suspended` 事件中完成链上封存、失败标记和奖励发放。
 - Feature: Launcher 新增 `TdsManagementApiExtension`，在 management API context 下暴露 `/tds/status`、`/tds/dids/{did}`、`/tds/contracts/{contractId}`、`/tds/transfers/{transferId}`、`/tds/tokens/{nodeAddress}`。
 - Feature: Launcher 已补充 `sql-core`、`sql-bootstrapper`、`sql-pool-apache-commons`、`asset-index-sql`、`policy-definition-store-sql`、`contract-definition-store-sql`、`contract-negotiation-store-sql`、`transfer-process-store-sql`、`edr-index-sql`、`accesstokendata-store-sql` 与 `postgresql` 驱动，控制面核心状态默认写入 Postgres。
+- Feature: 已明确控制面状态表落点：`edc_asset`、`edc_policydefinitions`、`edc_contract_definitions`、`edc_contract_negotiation`、`edc_contract_agreement`、`edc_transfer_process`、`edc_edr_entry`、`edc_accesstokendata`。
 
 *注：后续在上述 4 大扩展内新增 Java 逻辑设计或任何对 EDC 原生核心机制的覆写，必须在此文件予以说明。*

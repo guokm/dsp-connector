@@ -1,0 +1,211 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { extractError, getTdsPersistence, getTdsStatus } from '../api/edc'
+
+const loading = ref(false)
+const status = ref(null)
+const persistence = ref(null)
+
+const runtimeEndpoints = [
+  {
+    name: 'EDC Management API',
+    baseUrl: 'http://localhost:8182/api/management',
+    purpose: '资产、策略、合同定义、谈判、传输，以及 `/tds/*` 治理查询统一从这里进入。',
+  },
+  {
+    name: 'EDC DSP API',
+    baseUrl: 'http://localhost:8181/api/dsp',
+    purpose: 'Consumer 与 Provider 做 catalog、negotiation、transfer 时的协议入口。',
+  },
+  {
+    name: 'Frontend Console',
+    baseUrl: 'http://localhost:8088',
+    purpose: '业务、运维、数仓团队统一操作与查看界面。',
+  },
+  {
+    name: 'Mock Warehouse',
+    baseUrl: 'http://localhost:8090',
+    purpose: '本地联调的样例数仓接口，帮助先打通查询模板与数据流。',
+  },
+]
+
+const managementApis = [
+  { method: 'POST', path: '/v3/assets', purpose: '创建资产', storage: 'Postgres.public.edc_asset' },
+  { method: 'POST', path: '/v3/assets/request', purpose: '分页查询资产', storage: 'Postgres.public.edc_asset' },
+  { method: 'DELETE', path: '/v3/assets/{assetId}', purpose: '删除资产', storage: 'Postgres.public.edc_asset' },
+  { method: 'POST', path: '/v3/policydefinitions', purpose: '创建策略定义', storage: 'Postgres.public.edc_policydefinitions' },
+  { method: 'POST', path: '/v3/policydefinitions/request', purpose: '查询策略定义', storage: 'Postgres.public.edc_policydefinitions' },
+  { method: 'POST', path: '/v3/contractdefinitions', purpose: '创建合同定义', storage: 'Postgres.public.edc_contract_definitions' },
+  { method: 'POST', path: '/v3/contractdefinitions/request', purpose: '查询合同定义', storage: 'Postgres.public.edc_contract_definitions' },
+  { method: 'POST', path: '/v3/catalog/request', purpose: '拉取目录', storage: '运行时查询，不直接落库' },
+  { method: 'POST', path: '/v3/contractnegotiations', purpose: '发起谈判', storage: 'Postgres.public.edc_contract_negotiation / edc_contract_agreement' },
+  { method: 'POST', path: '/v3/contractnegotiations/request', purpose: '查询谈判', storage: 'Postgres.public.edc_contract_negotiation' },
+  { method: 'GET', path: '/v3/contractnegotiations/{id}', purpose: '读取谈判详情', storage: 'Postgres.public.edc_contract_negotiation' },
+  { method: 'POST', path: '/v3/transferprocesses', purpose: '发起传输', storage: 'Postgres.public.edc_transfer_process / edc_edr_entry / edc_accesstokendata' },
+  { method: 'POST', path: '/v3/transferprocesses/request', purpose: '查询传输', storage: 'Postgres.public.edc_transfer_process' },
+  { method: 'GET', path: '/v3/transferprocesses/{id}', purpose: '读取传输详情', storage: 'Postgres.public.edc_transfer_process' },
+]
+
+const governanceApis = [
+  { method: 'GET', path: '/tds/status', purpose: '查看区块链、DID、合同存证、审计和 Token 模块状态' },
+  { method: 'GET', path: '/tds/persistence', purpose: '查看策略、合同、传输、审计、链上数据分别存到哪里' },
+  { method: 'GET', path: '/tds/dids/{did}', purpose: '查询 DID 文档和激活状态' },
+  { method: 'GET', path: '/tds/contracts/{contractId}', purpose: '查询合同链上状态和本地审计关联' },
+  { method: 'GET', path: '/tds/transfers/{transferId}', purpose: '查询传输审计、哈希、字节数和奖励节点' },
+  { method: 'GET', path: '/tds/tokens', purpose: '查询最近 Token 奖励列表，可按节点过滤' },
+  { method: 'GET', path: '/tds/tokens/{nodeAddress}', purpose: '查询节点余额和最近奖励' },
+  { method: 'GET', path: '/tds/templates/policy', purpose: '生成策略定义模板' },
+  { method: 'GET', path: '/tds/templates/contract-definition', purpose: '生成合同定义模板' },
+]
+
+const storageHighlights = computed(() => {
+  if (!persistence.value) return []
+
+  return [
+    {
+      title: '控制面状态',
+      description: '资产、策略、合同定义、谈判、传输、EDR 与访问令牌统一持久化到 Postgres。',
+      payload: persistence.value.controlPlane,
+    },
+    {
+      title: '审计与奖励台账',
+      description: '本地审计、奖励结算和 DID 缓存保留在 MySQL，方便联调、补偿和运营核账。',
+      payload: persistence.value.auditAndRewards,
+    },
+    {
+      title: '链上事实',
+      description: '身份、合同存证和 Token 余额最终以 FISCO BCOS 合约状态为准。',
+      payload: persistence.value.blockchain,
+    },
+  ]
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const [statusResult, persistenceResult] = await Promise.all([
+      getTdsStatus(),
+      getTdsPersistence(),
+    ])
+    status.value = statusResult
+    persistence.value = persistenceResult
+  } catch (error) {
+    ElMessage.error(`读取接口中心数据失败: ${extractError(error)}`)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="view-shell" v-loading="loading">
+    <section class="page-banner">
+      <span class="page-kicker">API Center</span>
+      <h2 class="page-title">把接口、存储和治理边界收口到一个可操作的入口</h2>
+      <p class="page-description">
+        业务、运维和数仓团队不需要分别翻代码、翻文档、猜数据库。这里把可调用接口、状态判断方法和数据落点集中展示，作为统一口径。
+      </p>
+      <div class="page-actions">
+        <el-button type="primary" @click="load">刷新接口状态</el-button>
+      </div>
+    </section>
+
+    <section class="panel-grid">
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">运行入口</h3>
+              <p class="panel-subtitle">先认清入口，再谈调用。控制面、DSP、治理查询和数仓联调不是同一个端口。</p>
+            </div>
+          </div>
+          <div class="help-list">
+            <div v-for="item in runtimeEndpoints" :key="item.name" class="help-item">
+              <div class="help-title">{{ item.name }}</div>
+              <div class="help-text">{{ item.baseUrl }}</div>
+              <div class="form-tip">{{ item.purpose }}</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="7">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">控制面 API</h3>
+              <p class="panel-subtitle">这些接口走 `http://localhost:8182/api/management`，负责管理资产、策略、合同和传输。</p>
+            </div>
+          </div>
+          <el-table :data="managementApis" stripe>
+            <el-table-column prop="method" label="方法" width="90" />
+            <el-table-column prop="path" label="路径" min-width="220" show-overflow-tooltip />
+            <el-table-column prop="purpose" label="用途" min-width="220" show-overflow-tooltip />
+            <el-table-column prop="storage" label="主要落点" min-width="260" show-overflow-tooltip />
+          </el-table>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="5">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">治理查询 API</h3>
+              <p class="panel-subtitle">这些接口同样走 management 端口，但关注的是可信事实、审计和模板生成。</p>
+            </div>
+          </div>
+          <div class="help-list">
+            <div v-for="item in governanceApis" :key="item.path" class="help-item">
+              <div class="toolbar">
+                <div class="help-title">{{ item.path }}</div>
+                <span class="chip">{{ item.method }}</span>
+              </div>
+              <div class="help-text">{{ item.purpose }}</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">存储落点</h3>
+              <p class="panel-subtitle">这部分直接来自 `/api/management/tds/persistence`，前后端和文档都以它为准。</p>
+            </div>
+          </div>
+          <div class="panel-grid">
+            <article v-for="item in storageHighlights" :key="item.title" class="panel-card" data-span="4">
+              <div class="panel-inner compact-panel">
+                <h4 class="panel-title">{{ item.title }}</h4>
+                <p class="panel-subtitle">{{ item.description }}</p>
+                <pre class="data-pre">{{ JSON.stringify(item.payload, null, 2) }}</pre>
+              </div>
+            </article>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">治理状态快照</h3>
+              <p class="panel-subtitle">启动验证时，优先看这段 JSON；它已经覆盖链、身份、合同、审计和 Token 五条链路。</p>
+            </div>
+          </div>
+          <pre class="data-pre">{{ JSON.stringify(status, null, 2) }}</pre>
+        </div>
+      </article>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.compact-panel {
+  min-height: 100%;
+}
+</style>

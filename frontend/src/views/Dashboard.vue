@@ -158,7 +158,7 @@ onMounted(load)
             </div>
             <div class="help-item">
               <div class="help-title">2. 定义准入规则</div>
-              <div class="help-text">在“合约管理”创建 Policy Definition 与 Contract Definition，让某类资产进入可协商目录。</div>
+              <div class="help-text">在“合约管理”创建 Policy Definition 与 Contract Definition；这些定义会持久化到 `tds-edc-postgres`，不会因重启丢失。</div>
             </div>
             <div class="help-item">
               <div class="help-title">3. 拉目录并谈判</div>

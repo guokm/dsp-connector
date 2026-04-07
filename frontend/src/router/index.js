@@ -41,6 +41,12 @@ const routes = [
     component: () => import('../views/Trust.vue'),
     meta: { title: '链上治理', icon: 'Connection' },
   },
+  {
+    path: '/api-center',
+    name: 'ApiCenter',
+    component: () => import('../views/ApiCenter.vue'),
+    meta: { title: '接口总览', icon: 'Grid' },
+  },
 ]
 
 const router = createRouter({

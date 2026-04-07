@@ -221,6 +221,16 @@
             </dependency>
             <dependency>
                 <groupId>org.eclipse.edc</groupId>
+                <artifactId>control-plane-api-client</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
+                <artifactId>sql-lib</artifactId>
+                <version>${edc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.edc</groupId>
                 <artifactId>sql-core</artifactId>
                 <version>${edc.version}</version>
             </dependency>

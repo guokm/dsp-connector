@@ -1,11 +1,13 @@
 package org.tds.notary;
 
 import org.eclipse.edc.connector.controlplane.transfer.spi.observe.TransferProcessObservable;
+import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.notary.audit.MyBatisAuditService;
 
+@Extension("TDS Blockchain Notary Extension")
 public class BlockchainNotaryExtension implements ServiceExtension {
     private static final String AUDIT_ENABLED = "tds.audit.enabled";
     private static final String AUDIT_DB_URL = "tds.audit.db.url";

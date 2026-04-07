@@ -32,6 +32,8 @@
 - `GroupWarehouse` 现在会在数据流关闭时记录 `transferId`、`dataHash`、`dataSizeBytes` 和奖励目标，再由控制面补齐真实 `contractId`，打通“数仓输出 -> 本地审计 -> 链上存证 -> Token 台账”的闭环。
 - Connector Launcher 已新增只读 TDS Management API，用于统一查询区块链状态、DID、合约存证、传输审计和 Token 台账。
 - EDC 控制面核心状态已切换到官方 Postgres SQL store：策略、合同定义、合同谈判、传输过程、EDR/AccessTokenData 不再是内存态，默认由 `tds-edc-postgres` 持久化；MySQL 继续仅承载自定义审计与 Token 台账。
+- 前端已新增“接口总览”页，统一展示 Management API、DSP API、治理查询 API、运行入口和存储落点；同步文档为 `docs/接口总览与存储说明.md`。
+- 当前标准端口口径：前端默认 `8088`，EDC 管理接口 `8182`，EDC DSP / 通用 API `8181`，MySQL `3307`，Postgres `5433`，Mock Warehouse `8090`。
 
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *已编写 Solidity 骨架*

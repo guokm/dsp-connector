@@ -74,10 +74,14 @@ services:
       dockerfile: Dockerfile
     container_name: tds-edc-connector
     ports:
-      - "8181:8181"   # EDC 管理 API / DSP 协议入口
+      - "8181:8181"   # EDC 基础 API / DSP 协议入口
+      - "8182:8182"   # EDC 管理 API（v3 + /tds/*）
     environment:
       - EDC_WEB_HTTP_PORT=8181
       - EDC_WEB_HTTP_PATH=/api
+      - EDC_WEB_HTTP_MANAGEMENT_PORT=8182
+      - EDC_WEB_HTTP_MANAGEMENT_PATH=/api/management
+      - EDC_API_AUTH_KEY=${TDS_EDC_API_KEY:-password}
       - TZ=Asia/Shanghai
       - TDS_AUDIT_ENABLED=true
       - EDC_SQL_SCHEMA_AUTOCREATE=true
@@ -102,7 +106,7 @@ services:
       mock-warehouse:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget --header='x-api-key: ${TDS_EDC_API_KEY:-password}' -qO- http://127.0.0.1:8182/api/management/tds/status >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -117,7 +121,7 @@ services:
       dockerfile: Dockerfile
     container_name: tds-frontend
     ports:
-      - "8080:80"     # 宿主机访问 http://localhost:8080
+      - "${TDS_FRONTEND_PORT:-8088}:80"     # 宿主机访问 http://localhost:${TDS_FRONTEND_PORT:-8088}
     depends_on:
       tds-edc-connector:
         condition: service_healthy
