@@ -4,8 +4,12 @@ import org.eclipse.edc.connector.dataplane.spi.pipeline.PipelineService;
 import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
+import org.eclipse.edc.validator.spi.DataAddressValidatorRegistry;
+import org.eclipse.edc.validator.spi.ValidationResult;
+import org.eclipse.edc.validator.spi.Violation;
 import org.tds.notary.TransferAuditService;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -48,6 +52,7 @@ public class WarehouseDataPlaneExtension implements ServiceExtension {
                 List.of(new JdbcWarehouseQueryExecutor(context.getMonitor()), new HttpWarehouseQueryExecutor()),
                 transferAuditService);
         context.registerService(WarehouseQueryService.class, queryService);
+        registerDataAddressValidator(context, queryService);
 
         if (!context.hasService(PipelineService.class)) {
             context.getMonitor().warning("PipelineService is not available. Warehouse query service is registered, but this runtime does not include a data plane yet.");
@@ -56,5 +61,25 @@ public class WarehouseDataPlaneExtension implements ServiceExtension {
 
         context.getService(PipelineService.class).registerFactory(new WarehouseDataSourceFactory(context.getMonitor(), queryService));
         context.getMonitor().info("Registered GroupWarehouse data source factory.");
+    }
+
+    private void registerDataAddressValidator(ServiceExtensionContext context, WarehouseQueryService queryService) {
+        if (!context.hasService(DataAddressValidatorRegistry.class)) {
+            context.getMonitor().warning("DataAddressValidatorRegistry is not available. GroupWarehouse source validation will only happen during transfer execution.");
+            return;
+        }
+
+        context.getService(DataAddressValidatorRegistry.class).registerSourceValidator(WarehouseDataSourceFactory.TYPE, dataAddress -> {
+            var validation = queryService.validate("warehouse-validator", "warehouse-validator", dataAddress);
+            if (validation.succeeded()) {
+                return ValidationResult.success();
+            }
+
+            var violations = new ArrayList<Violation>();
+            validation.getFailureMessages().forEach(message -> violations.add(Violation.violation("dataAddress", message)));
+            return ValidationResult.failure(violations);
+        });
+
+        context.getMonitor().info("Registered GroupWarehouse source data address validator.");
     }
 }

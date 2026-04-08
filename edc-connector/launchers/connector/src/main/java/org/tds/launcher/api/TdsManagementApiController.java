@@ -32,6 +32,7 @@ public class TdsManagementApiController {
     private final Supplier<DataContractOnChainService> contractServiceSupplier;
     private final Supplier<TransferAuditService> auditServiceSupplier;
     private final Supplier<TokenRewardService> tokenRewardServiceSupplier;
+    private final boolean tokenEnabled;
     private final String localDid;
     private final TypeManager typeManager;
 
@@ -40,12 +41,14 @@ public class TdsManagementApiController {
             Supplier<DataContractOnChainService> contractServiceSupplier,
             Supplier<TransferAuditService> auditServiceSupplier,
             Supplier<TokenRewardService> tokenRewardServiceSupplier,
+            boolean tokenEnabled,
             String localDid, TypeManager typeManager) {
         this.bcosClientServiceSupplier = bcosClientServiceSupplier;
         this.didServiceSupplier = didServiceSupplier;
         this.contractServiceSupplier = contractServiceSupplier;
         this.auditServiceSupplier = auditServiceSupplier;
         this.tokenRewardServiceSupplier = tokenRewardServiceSupplier;
+        this.tokenEnabled = tokenEnabled;
         this.localDid = localDid;
         this.typeManager = typeManager;
     }
@@ -128,11 +131,13 @@ public class TdsManagementApiController {
             @DefaultValue("20") @QueryParam("limit") int limit) {
         var tokenRewardService = tokenRewardService();
         if (tokenRewardService == null) {
-            return unavailable("TokenRewardService is not registered");
+            return json(tokenUnavailableBody(nodeAddress, false));
         }
 
         var body = new LinkedHashMap<String, Object>();
         body.put("nodeAddress", nodeAddress == null ? "" : nodeAddress);
+        body.put("enabled", tokenEnabled);
+        body.put("ready", tokenRewardService.isChainReady());
         body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, limit).stream().map(this::mapReward).toList());
         if (nodeAddress != null && !nodeAddress.isBlank()) {
             body.put("balance", tokenRewardService.queryBalance(nodeAddress));
@@ -145,11 +150,13 @@ public class TdsManagementApiController {
     public Response token(@PathParam("nodeAddress") String nodeAddress) {
         var tokenRewardService = tokenRewardService();
         if (tokenRewardService == null) {
-            return unavailable("TokenRewardService is not registered");
+            return json(tokenUnavailableBody(nodeAddress, true));
         }
 
         var body = new LinkedHashMap<String, Object>();
         body.put("nodeAddress", nodeAddress);
+        body.put("enabled", tokenEnabled);
+        body.put("ready", tokenRewardService.isChainReady());
         body.put("balance", tokenRewardService.queryBalance(nodeAddress));
         body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, 20).stream().map(this::mapReward).toList());
         return json(body);
@@ -321,6 +328,22 @@ public class TdsManagementApiController {
 
     private Response unavailable(String message) {
         return failure(message, Response.Status.SERVICE_UNAVAILABLE);
+    }
+
+    private Map<String, Object> tokenUnavailableBody(String nodeAddress, boolean includeBalance) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("nodeAddress", nodeAddress == null ? "" : nodeAddress);
+        body.put("enabled", tokenEnabled);
+        body.put("ready", false);
+        body.put("service", "IncentiveToken");
+        body.put("recentRewards", List.of());
+        if (includeBalance || (nodeAddress != null && !nodeAddress.isBlank())) {
+            body.put("balance", null);
+        }
+        body.put("message", tokenEnabled
+                ? "TokenRewardService is not registered"
+                : "Token incentive is disabled. Set tds.token.enabled=true after IncentiveToken is deployed.");
+        return body;
     }
 
     private Response failure(String message, Response.Status status) {

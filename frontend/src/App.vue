@@ -142,9 +142,16 @@ onMounted(refreshStatus)
 <style scoped>
 .app-shell {
   min-height: 100vh;
+  width: 100%;
+  overflow-x: clip;
+}
+
+.app-shell > .el-container {
+  min-width: 0;
 }
 
 .app-sidebar {
+  box-sizing: border-box;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -155,6 +162,7 @@ onMounted(refreshStatus)
     linear-gradient(180deg, rgba(17, 40, 35, 0.96), rgba(25, 53, 45, 0.92)),
     rgba(17, 40, 35, 0.95);
   color: #f7f3eb;
+  overflow-x: hidden;
 }
 
 .brand-card {
@@ -249,11 +257,17 @@ onMounted(refreshStatus)
   display: flex;
   gap: 10px;
   align-items: flex-start;
+  min-width: 0;
+}
+
+.readiness-item > div {
+  min-width: 0;
 }
 
 .readiness-item strong {
   display: block;
   font-size: 13px;
+  word-break: break-word;
 }
 
 .readiness-item small {
@@ -261,6 +275,7 @@ onMounted(refreshStatus)
   margin-top: 4px;
   color: rgba(247, 243, 235, 0.6);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .dot {
@@ -309,6 +324,8 @@ onMounted(refreshStatus)
 
 .app-main {
   padding: 14px 28px 28px;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 .screen-fade-enter-active,

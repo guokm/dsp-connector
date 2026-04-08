@@ -1,7 +1,6 @@
 package org.tds.notary.audit;
 
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
@@ -24,10 +23,11 @@ public class MyBatisAuditService {
         // 利用 MyBatis 无 Spring 环境构建 SqlSession
         Environment environment = new Environment("TDS-Audit-Env", new JdbcTransactionFactory(), dataSource);
         Configuration configuration = new Configuration(environment);
-        
-        // 挂载审计日志 Mapper (MyBatis Plus支持直接挂载 BaseMapper 子类)
+        configuration.setMapUnderscoreToCamelCase(true);
+
+        // 显式 SQL 映射，避免运行时依赖 MyBatis-Plus SQL 注入器。
         configuration.addMapper(AuditLogMapper.class);
-        
+
         sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(configuration);
         System.out.println("MyBatis-Plus MySQL 审计日志模块启动完成!");
     }
@@ -60,10 +60,7 @@ public class MyBatisAuditService {
         }
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
-            return session.getMapper(AuditLogMapper.class).selectOne(new QueryWrapper<AuditLog>()
-                    .eq("transfer_id", transferId)
-                    .orderByDesc("create_time")
-                    .last("LIMIT 1"));
+            return session.getMapper(AuditLogMapper.class).findLatestByTransferId(transferId);
         }
     }
 
@@ -73,10 +70,7 @@ public class MyBatisAuditService {
         }
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
-            return session.getMapper(AuditLogMapper.class).selectOne(new QueryWrapper<AuditLog>()
-                    .eq("contract_id", contractId)
-                    .orderByDesc("create_time")
-                    .last("LIMIT 1"));
+            return session.getMapper(AuditLogMapper.class).findLatestByContractId(contractId);
         }
     }
 }

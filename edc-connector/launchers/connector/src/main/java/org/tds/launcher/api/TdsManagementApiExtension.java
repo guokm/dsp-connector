@@ -16,6 +16,7 @@ import org.tds.token.TokenRewardService;
 @Extension("TDS Management API Extension")
 public class TdsManagementApiExtension implements ServiceExtension {
     private static final String LOCAL_NODE_DID = "tds.did.local.did";
+    private static final String TOKEN_ENABLED = "tds.token.enabled";
 
     @Inject(required = false)
     private WebService webService;
@@ -41,6 +42,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
                 () -> context.hasService(DataContractOnChainService.class) ? context.getService(DataContractOnChainService.class) : null,
                 () -> context.hasService(TransferAuditService.class) ? context.getService(TransferAuditService.class) : null,
                 () -> context.hasService(TokenRewardService.class) ? context.getService(TokenRewardService.class) : null,
+                context.getSetting(TOKEN_ENABLED, false),
                 context.getSetting(LOCAL_NODE_DID, "did:tds:local-node"),
                 typeManager);
 

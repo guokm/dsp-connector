@@ -1,7 +1,6 @@
 package org.tds.token;
 
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
@@ -86,6 +85,7 @@ public class TokenRewardService {
 
         Environment env = new Environment("TDS-Token-Env", new JdbcTransactionFactory(), ds);
         Configuration config = new Configuration(env);
+        config.setMapUnderscoreToCamelCase(true);
         config.addMapper(TokenLedgerMapper.class);
         sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(config);
         monitor.info("[Token] Token ledger (MySQL) initialized.");
@@ -236,9 +236,7 @@ public class TokenRewardService {
             return null;
         }
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
-            return session.getMapper(TokenLedgerMapper.class).selectOne(new QueryWrapper<TokenLedgerRecord>()
-                    .eq("reward_id", rewardId)
-                    .last("LIMIT 1"));
+            return session.getMapper(TokenLedgerMapper.class).findByRewardId(rewardId);
         } catch (Exception e) {
             monitor.warning("[Token] findByRewardId exception: " + e.getMessage());
             return null;
@@ -254,11 +252,7 @@ public class TokenRewardService {
             return List.of();
         }
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
-            var query = new QueryWrapper<TokenLedgerRecord>().orderByDesc("create_time").last("LIMIT " + Math.max(1, limit));
-            if (nodeAddress != null && !nodeAddress.isBlank()) {
-                query.eq("node_address", nodeAddress);
-            }
-            return new ArrayList<>(session.getMapper(TokenLedgerMapper.class).selectList(query));
+            return new ArrayList<>(session.getMapper(TokenLedgerMapper.class).findRecentRewards(nodeAddress, Math.max(1, limit)));
         } catch (Exception e) {
             monitor.warning("[Token] findRecentRewards exception: " + e.getMessage());
             return List.of();

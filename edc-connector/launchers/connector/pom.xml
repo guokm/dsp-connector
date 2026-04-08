@@ -111,6 +111,11 @@
             <artifactId>jersey-core</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.glassfish.jersey.media</groupId>
+            <artifactId>jersey-media-json-processing</artifactId>
+            <version>${jersey.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.eclipse.edc</groupId>
             <artifactId>participant-context-core</artifactId>
         </dependency>
@@ -275,10 +280,7 @@
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>org.eclipse.edc.boot.system.runtime.BaseRuntime</mainClass>
                                 </transformer>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
-                                    <!-- 合并所有 EDC 插件的 SPI 声明，千万不可覆盖丢失 -->
-                                    <resource>META-INF/services/org.eclipse.edc.spi.system.ServiceExtension</resource>
-                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                             </transformers>
                         </configuration>
                     </execution>

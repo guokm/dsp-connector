@@ -106,7 +106,7 @@ services:
       mock-warehouse:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget --header='x-api-key: ${TDS_EDC_API_KEY:-password}' -qO- http://127.0.0.1:8182/api/management/tds/status >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12

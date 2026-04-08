@@ -13,6 +13,8 @@ const tokenData = ref({
   balance: null,
   recentRewards: [],
 })
+const featureDisabled = ref(false)
+const disabledReason = ref('')
 
 const totalReward = computed(() => tokenData.value.recentRewards.reduce((sum, item) => sum + Number(item.rewardAmount || 0), 0))
 const totalBytes = computed(() => tokenData.value.recentRewards.reduce((sum, item) => sum + Number(item.dataSizeBytes || 0), 0))
@@ -35,8 +37,16 @@ async function load() {
   loading.value = true
   try {
     tokenData.value = await listTdsTokens(filter.value.nodeAddress, filter.value.limit)
+    featureDisabled.value = tokenData.value?.enabled === false
+    disabledReason.value = tokenData.value?.message || ''
   } catch (error) {
-    ElMessage.error(`读取 Token 台账失败: ${extractError(error)}`)
+    if (error?.response?.status === 503) {
+      featureDisabled.value = true
+      disabledReason.value = extractError(error)
+      tokenData.value = { nodeAddress: '', balance: null, recentRewards: [] }
+    } else {
+      ElMessage.error(`读取 Token 台账失败: ${extractError(error)}`)
+    }
   } finally {
     loading.value = false
   }
@@ -51,8 +61,16 @@ async function loadSingle() {
   loading.value = true
   try {
     tokenData.value = await getTdsToken(filter.value.nodeAddress)
+    featureDisabled.value = tokenData.value?.enabled === false
+    disabledReason.value = tokenData.value?.message || ''
   } catch (error) {
-    ElMessage.error(`读取节点 Token 信息失败: ${extractError(error)}`)
+    if (error?.response?.status === 503) {
+      featureDisabled.value = true
+      disabledReason.value = extractError(error)
+      tokenData.value = { nodeAddress: '', balance: null, recentRewards: [] }
+    } else {
+      ElMessage.error(`读取节点 Token 信息失败: ${extractError(error)}`)
+    }
   } finally {
     loading.value = false
   }
@@ -76,6 +94,17 @@ onMounted(load)
     </section>
 
     <section class="panel-grid">
+      <article v-if="featureDisabled" class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <el-alert
+            title="Token 模块当前未启用"
+            type="warning"
+            :closable="false"
+            :description="disabledReason || '请先部署 IncentiveToken 合约，并在 config.properties 中打开 tds.token.enabled。'"
+          />
+        </div>
+      </article>
+
       <article class="panel-card" data-span="12">
         <div class="panel-inner">
           <div class="toolbar">

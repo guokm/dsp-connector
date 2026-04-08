@@ -1,0 +1,81 @@
+services:
+  tds-edc-connector:
+    environment:
+      EDC_HOSTNAME: tds-edc-connector
+      EDC_PARTICIPANT_ID: tds-provider-participant
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  tds-consumer-postgres:
+    image: postgres:16-alpine
+    container_name: tds-consumer-postgres
+    environment:
+      POSTGRES_DB: "${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}"
+      POSTGRES_USER: "${TDS_CONSUMER_STATE_DB_USER:-postgres}"
+      POSTGRES_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD:-TDS_Consumer_State_Change_Me_2024}"
+      TZ: Asia/Shanghai
+    ports:
+      - "${TDS_CONSUMER_PG_PORT:-5434}:5432"
+    volumes:
+      - tds-consumer-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TDS_CONSUMER_STATE_DB_USER:-postgres} -d ${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-edc-consumer:
+    build:
+      context: ./edc-connector
+      dockerfile: Dockerfile
+    container_name: tds-edc-consumer
+    ports:
+      - "${TDS_CONSUMER_PUBLIC_PORT:-8281}:8181"
+      - "${TDS_CONSUMER_MANAGEMENT_PORT:-8282}:8182"
+    environment:
+      EDC_WEB_HTTP_PORT: 8181
+      EDC_WEB_HTTP_PATH: /api
+      EDC_WEB_HTTP_MANAGEMENT_PORT: 8182
+      EDC_WEB_HTTP_MANAGEMENT_PATH: /api/management
+      EDC_API_AUTH_KEY: "${TDS_EDC_API_KEY:-password}"
+      EDC_HOSTNAME: tds-edc-consumer
+      EDC_PARTICIPANT_ID: tds-consumer-participant
+      TZ: Asia/Shanghai
+      TDS_AUDIT_ENABLED: "true"
+      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+      TDS_AUDIT_DB_URL: jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
+      TDS_AUDIT_DB_USER: root
+      TDS_AUDIT_DB_PASS: "${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"
+      EDC_DATASOURCE_STATE_URL: jdbc:postgresql://tds-consumer-postgres:5432/${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}
+      EDC_DATASOURCE_STATE_USER: "${TDS_CONSUMER_STATE_DB_USER:-postgres}"
+      EDC_DATASOURCE_STATE_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD:-TDS_Consumer_State_Change_Me_2024}"
+    volumes:
+      - ./edc-connector/launchers/connector/config.properties:/app/config.properties
+      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+      tds-consumer-postgres:
+        condition: service_healthy
+      mock-warehouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - dsp-network
+
+volumes:
+  tds-consumer-postgres-data:
+    driver: local

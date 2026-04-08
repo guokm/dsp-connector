@@ -1,14 +1,84 @@
 package org.tds.token;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
 
 /**
- * Token 激励台账 MyBatis Plus Mapper
- * <p>
- * 继承 {@link BaseMapper} 自动获得 insert/selectById/updateById 等基础操作。
- * 后续可在此扩展自定义 SQL（按节点汇总余额等）。
+ * Runtime-safe mapper for token_ledger.
  */
-public interface TokenLedgerMapper extends BaseMapper<TokenLedgerRecord> {
-    // 基础 CRUD 由 MyBatis Plus 自动生成
-    // 如需自定义查询，在此添加 @Select 注解方法
+@Mapper
+public interface TokenLedgerMapper {
+
+    @Insert("""
+            INSERT INTO token_ledger (
+                reward_id, contract_id, node_address, node_did, reward_amount,
+                data_size_bytes, tx_hash, create_time, status
+            ) VALUES (
+                #{rewardId}, #{contractId}, #{nodeAddress}, #{nodeDid}, #{rewardAmount},
+                #{dataSizeBytes}, #{txHash}, #{createTime}, #{status}
+            )
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(TokenLedgerRecord record);
+
+    @Update("""
+            UPDATE token_ledger
+            SET reward_id = #{rewardId},
+                contract_id = #{contractId},
+                node_address = #{nodeAddress},
+                node_did = #{nodeDid},
+                reward_amount = #{rewardAmount},
+                data_size_bytes = #{dataSizeBytes},
+                tx_hash = #{txHash},
+                create_time = #{createTime},
+                status = #{status}
+            WHERE id = #{id}
+            """)
+    int updateById(TokenLedgerRecord record);
+
+    @Select("""
+            SELECT id,
+                   reward_id AS rewardId,
+                   contract_id AS contractId,
+                   node_address AS nodeAddress,
+                   node_did AS nodeDid,
+                   reward_amount AS rewardAmount,
+                   data_size_bytes AS dataSizeBytes,
+                   tx_hash AS txHash,
+                   create_time AS createTime,
+                   status
+            FROM token_ledger
+            WHERE reward_id = #{rewardId}
+            ORDER BY id DESC
+            LIMIT 1
+            """)
+    TokenLedgerRecord findByRewardId(@Param("rewardId") String rewardId);
+
+    @Select("""
+            <script>
+            SELECT id,
+                   reward_id AS rewardId,
+                   contract_id AS contractId,
+                   node_address AS nodeAddress,
+                   node_did AS nodeDid,
+                   reward_amount AS rewardAmount,
+                   data_size_bytes AS dataSizeBytes,
+                   tx_hash AS txHash,
+                   create_time AS createTime,
+                   status
+            FROM token_ledger
+            <if test="nodeAddress != null and nodeAddress != ''">
+                WHERE node_address = #{nodeAddress}
+            </if>
+            ORDER BY id DESC
+            LIMIT ${limit}
+            </script>
+            """)
+    List<TokenLedgerRecord> findRecentRewards(@Param("nodeAddress") String nodeAddress, @Param("limit") int limit);
 }

@@ -94,6 +94,12 @@ export function buildPolicyDefinitionPayload({
     permission['odrl:constraint'] = constraints
   }
 
+  const resolvedPermissions = permissions?.length
+    ? permissions
+    : constraints.length
+      ? [permission]
+      : []
+
   return {
     '@context': {
       edc: 'https://w3id.org/edc/v0.0.1/ns/',
@@ -102,7 +108,7 @@ export function buildPolicyDefinitionPayload({
     '@id': id,
     policy: {
       '@type': 'odrl:Set',
-      'odrl:permission': permissions?.length ? permissions : [permission],
+      'odrl:permission': resolvedPermissions,
     },
   }
 }
