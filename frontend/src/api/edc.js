@@ -69,6 +69,42 @@ function buildConstraint(leftOperand, value, operator = 'odrl:eq') {
   }
 }
 
+function parseDelimitedValues(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => `${item}`.trim()).filter(Boolean)
+  }
+
+  if (!value) {
+    return []
+  }
+
+  return `${value}`
+    .split(/[\n,]+/g)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+function buildPermission(constraints = []) {
+  const permission = {
+    'odrl:action': { 'odrl:type': 'use' },
+  }
+
+  if (constraints.length) {
+    permission['odrl:constraint'] = constraints
+  }
+
+  return permission
+}
+
+function sanitizeIdSegment(value, fallback) {
+  const normalized = `${value}`
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+  return normalized || fallback
+}
+
 export function buildPolicyDefinitionPayload({
   id,
   permissions,
@@ -78,27 +114,25 @@ export function buildPolicyDefinitionPayload({
   validFrom,
   validUntil,
 }) {
-  const constraints = [
+  const baseConstraints = [
     buildConstraint('purpose', purpose),
     buildConstraint('region', region),
-    buildConstraint('consumerDid', consumerDid),
     buildConstraint('validFrom', validFrom, 'odrl:gteq'),
     buildConstraint('validUntil', validUntil, 'odrl:lteq'),
   ].filter(Boolean)
 
-  const permission = {
-    'odrl:action': { 'odrl:type': 'use' },
-  }
-
-  if (constraints.length) {
-    permission['odrl:constraint'] = constraints
-  }
+  const consumerDids = parseDelimitedValues(consumerDid)
 
   const resolvedPermissions = permissions?.length
     ? permissions
-    : constraints.length
-      ? [permission]
-      : []
+    : consumerDids.length
+      ? consumerDids.map((did) => buildPermission([
+          ...baseConstraints,
+          buildConstraint('consumerDid', did),
+        ].filter(Boolean)))
+      : baseConstraints.length
+        ? [buildPermission(baseConstraints)]
+        : []
 
   return {
     '@context': {
@@ -119,19 +153,21 @@ export function buildContractDefinitionPayload({
   contractPolicyId,
   assetId,
 }) {
-  return {
+  const assetIds = parseDelimitedValues(assetId)
+
+  return assetIds.map((currentAssetId, index) => ({
     '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
-    '@id': id,
+    '@id': assetIds.length > 1 ? `${id}-${sanitizeIdSegment(currentAssetId, `asset-${index + 1}`)}` : id,
     accessPolicyId,
     contractPolicyId,
     assetsSelector: [
       {
         operandLeft: 'https://w3id.org/edc/v0.0.1/ns/id',
         operator: '=',
-        operandRight: assetId,
+        operandRight: currentAssetId,
       },
     ],
-  }
+  }))
 }
 
 export function buildWarehouseAssetPayload({

@@ -55,6 +55,15 @@ const serverContractTemplate = ref(null)
 const policyPreview = computed(() => buildPolicyDefinitionPayload(policyForm.value))
 const contractPreview = computed(() => buildContractDefinitionPayload(contractForm.value))
 const selectedCatalogItem = computed(() => catalogItems.value.find((item) => item['@id'] === selectedCatalogId.value) || null)
+const contractAssetIds = computed(() => parseDelimitedValues(contractForm.value.assetId))
+
+function parseDelimitedValues(value) {
+  if (!value) return []
+  return `${value}`
+    .split(/[\n,]+/g)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
 
 function policyPermissionCount(policy) {
   const root = policy.policy || policy['edc:policy'] || {}
@@ -120,14 +129,23 @@ async function createPolicyDefinition() {
 }
 
 async function createContractDefinition() {
-  if (!contractForm.value.id || !contractForm.value.assetId) {
+  if (!contractForm.value.id || !contractAssetIds.value.length) {
     ElMessage.warning('合同定义 ID 和资产 ID 必填。')
     return
   }
 
+  const definitions = Array.isArray(contractPreview.value) ? contractPreview.value : [contractPreview.value]
+
   try {
-    await createContractDef(contractPreview.value)
-    ElMessage.success('Contract Definition 已创建。')
+    for (const definition of definitions) {
+      await createContractDef(definition)
+    }
+
+    ElMessage.success(
+      definitions.length > 1
+        ? `已批量创建 ${definitions.length} 个 Contract Definition。`
+        : 'Contract Definition 已创建。',
+    )
     await load()
     await loadTemplates()
   } catch (error) {
@@ -241,8 +259,22 @@ onMounted(async () => {
                     <el-form-item label="区域约束">
                       <el-input v-model="policyForm.region" placeholder="cn-east / beijing" />
                     </el-form-item>
-                    <el-form-item label="消费方 DID">
-                      <el-input v-model="policyForm.consumerDid" placeholder="did:tds:consumer-node" />
+                    <el-form-item>
+                      <template #label>
+                        <span class="field-label">
+                          消费方 DID
+                          <el-tooltip content="支持多个消费方 DID，使用换行或逗号分隔。系统会为每个 DID 生成一条独立 permission。" placement="top">
+                            <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                          </el-tooltip>
+                        </span>
+                      </template>
+                      <el-input
+                        v-model="policyForm.consumerDid"
+                        type="textarea"
+                        :rows="3"
+                        placeholder="did:tds:consumer-node-a&#10;did:tds:consumer-node-b"
+                      />
+                      <div class="form-tip">支持多个消费方 DID，使用换行或逗号分隔。系统会为每个消费方生成一条独立 permission。</div>
                     </el-form-item>
                     <el-form-item label="生效时间">
                       <el-input v-model="policyForm.validFrom" placeholder="2026-04-07T00:00:00Z" />
@@ -263,7 +295,7 @@ onMounted(async () => {
                   <div class="panel-heading">
                     <div>
                       <h3 class="panel-title">策略预览</h3>
-                      <p class="panel-subtitle">左侧是前端本地组装，右侧是后端保留的模板接口 `/api/management/tds/templates/policy`。</p>
+                      <p class="panel-subtitle">左侧是前端本地组装，右侧是后端保留的模板接口 `/api/management/tds/templates/policy`。如果填了多个消费方 DID，会看到多条 permission。</p>
                     </div>
                   </div>
                   <el-tabs>
@@ -282,7 +314,7 @@ onMounted(async () => {
                   <div class="panel-heading">
                     <div>
                       <h3 class="panel-title">现有策略</h3>
-                      <p class="panel-subtitle">建议策略命名带上用途和边界，如 `policy-risk-cn-east-consumerA`。</p>
+                      <p class="panel-subtitle">建议策略命名带上用途和边界，如 `policy-risk-cn-east-consumerA`。如果一个策略允许多个消费方，权限数会大于 1。</p>
                     </div>
                   </div>
                   <el-table :data="policies" stripe>
@@ -297,6 +329,35 @@ onMounted(async () => {
                     </el-table-column>
                   </el-table>
                   <el-empty v-if="!policies.length" description="暂无策略定义" />
+                  <div class="table-note">当前表单会把多个 `consumerDid` 拆成多条 `odrl:permission`，适合“一个策略覆盖多个指定消费方”的场景。</div>
+                </div>
+              </article>
+
+              <article class="panel-card" data-span="12">
+                <div class="panel-inner">
+                  <div class="panel-heading">
+                    <div>
+                      <h3 class="panel-title">策略填写说明</h3>
+                      <p class="panel-subtitle">这几条是运营最容易问到的口径，直接按这里理解即可。</p>
+                    </div>
+                  </div>
+                  <div class="help-list">
+                    <div class="help-item">
+                      <div class="help-title">多个消费方怎么填</div>
+                      <div class="help-text">在 `消费方 DID` 输入框中用换行或逗号分隔多个 DID。</div>
+                      <div class="form-tip">系统会为每个 DID 生成一条独立 permission，例如一个策略同时允许 `did:tds:consumer-a` 和 `did:tds:consumer-b`。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">一个策略为什么会有多条 permission</div>
+                      <div class="help-text">因为每条 permission 都承载一套可执行约束。</div>
+                      <div class="form-tip">当多个消费方共用同一套用途、区域、时间窗口时，拆成多条 permission 最清晰，也最符合当前治理场景。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">什么时候不用填 consumerDid</div>
+                      <div class="help-text">当这份数据不是只给特定消费方，而是按用途、区域和时效统一控制时，可以不填。</div>
+                      <div class="form-tip">这类策略会更宽松，适合统一对外开放目录但仍保留其他治理边界的场景。</div>
+                    </div>
+                  </div>
                 </div>
               </article>
             </div>
@@ -309,21 +370,51 @@ onMounted(async () => {
                   <div class="panel-heading">
                     <div>
                       <h3 class="panel-title">创建 Contract Definition</h3>
-                      <p class="panel-subtitle">合同定义把策略绑定到资产，让目录中真正出现可协商的 Offer。</p>
+                      <p class="panel-subtitle">合同定义把策略绑定到资产，让目录中真正出现可协商的 Offer。当前页面支持多个资产 ID，但会按资产逐个创建多个合同定义。</p>
                     </div>
                   </div>
                   <el-form :model="contractForm" label-width="140px">
                     <el-form-item label="合同定义 ID">
                       <el-input v-model="contractForm.id" placeholder="contractdef-customer-risk" />
                     </el-form-item>
-                    <el-form-item label="访问策略 ID">
+                    <el-form-item>
+                      <template #label>
+                        <span class="field-label">
+                          访问策略 ID
+                          <el-tooltip content="决定谁能看到或访问这个资产。简单场景下可与合同策略使用同一个策略 ID。" placement="top">
+                            <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                          </el-tooltip>
+                        </span>
+                      </template>
                       <el-input v-model="contractForm.accessPolicyId" placeholder="policy-purpose-region" />
                     </el-form-item>
-                    <el-form-item label="合同策略 ID">
+                    <el-form-item>
+                      <template #label>
+                        <span class="field-label">
+                          合同策略 ID
+                          <el-tooltip content="决定正式签约后的合同约束。当前多数场景会与访问策略相同，但语义上可以单独配置。" placement="top">
+                            <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                          </el-tooltip>
+                        </span>
+                      </template>
                       <el-input v-model="contractForm.contractPolicyId" placeholder="policy-purpose-region" />
                     </el-form-item>
-                    <el-form-item label="资产 ID">
-                      <el-input v-model="contractForm.assetId" placeholder="asset-customer-risk-daily" />
+                    <el-form-item>
+                      <template #label>
+                        <span class="field-label">
+                          资产 ID
+                          <el-tooltip content="支持多个资产 ID，使用换行或逗号分隔。系统会按资产逐个创建多条合同定义，而不是塞进同一条选择器。" placement="top">
+                            <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                          </el-tooltip>
+                        </span>
+                      </template>
+                      <el-input
+                        v-model="contractForm.assetId"
+                        type="textarea"
+                        :rows="4"
+                        placeholder="asset-customer-risk-daily&#10;asset-inventory-snapshot"
+                      />
+                      <div class="form-tip">支持多个资产 ID，使用换行或逗号分隔。系统会为每个资产生成一个单独的 Contract Definition，ID 会自动追加资产后缀。</div>
                     </el-form-item>
                   </el-form>
                   <div class="page-actions">
@@ -338,7 +429,7 @@ onMounted(async () => {
                   <div class="panel-heading">
                     <div>
                       <h3 class="panel-title">合同定义预览</h3>
-                      <p class="panel-subtitle">后端预留的模板接口在这里直接可见，方便业务文档和脚本复用。</p>
+                      <p class="panel-subtitle">后端预留的模板接口在这里直接可见，方便业务文档和脚本复用。多资产时会返回一个定义数组，而不是把多个资产硬塞进同一个选择器。</p>
                     </div>
                   </div>
                   <el-tabs>
@@ -357,7 +448,7 @@ onMounted(async () => {
                   <div class="panel-heading">
                     <div>
                       <h3 class="panel-title">现有合同定义</h3>
-                      <p class="panel-subtitle">如果业务方说“目录里看不到资产”，先检查这里是否已经把资产绑定到策略。</p>
+                      <p class="panel-subtitle">如果业务方说“目录里看不到资产”，先检查这里是否已经把资产绑定到策略。多资产场景下，你应该看到多条合同定义，而不是一条里塞多个资产 ID。</p>
                     </div>
                   </div>
                   <el-table :data="contractDefinitions" stripe>
@@ -366,11 +457,40 @@ onMounted(async () => {
                     <el-table-column prop="contractPolicyId" label="合同策略" min-width="180" show-overflow-tooltip />
                     <el-table-column label="资产选择器" min-width="220">
                       <template #default="{ row }">
-                        {{ row.assetsSelector?.[0]?.operandRight || '-' }}
+                        {{ row.assetsSelector?.map((item) => item.operandRight).filter(Boolean).join(', ') || '-' }}
                       </template>
                     </el-table-column>
                   </el-table>
                   <el-empty v-if="!contractDefinitions.length" description="暂无合同定义" />
+                  <div class="table-note">EDC 的 `assetsSelector` 是筛选条件列表，不适合直接把多个不同资产 ID 塞进同一条规则。当前页面采用“批量创建多个合同定义”的方式，语义更稳。</div>
+                </div>
+              </article>
+
+              <article class="panel-card" data-span="12">
+                <div class="panel-inner">
+                  <div class="panel-heading">
+                    <div>
+                      <h3 class="panel-title">多资产合同说明</h3>
+                      <p class="panel-subtitle">页面支持多资产输入，但落地方式不是一个合同定义绑定多个资产，而是批量创建。</p>
+                    </div>
+                  </div>
+                  <div class="help-list">
+                    <div class="help-item">
+                      <div class="help-title">为什么不直接塞多个资产 ID</div>
+                      <div class="help-text">因为 `assetsSelector` 本质上是筛选条件列表，不是“资产 ID 数组”字段。</div>
+                      <div class="form-tip">如果把多个不同资产 ID 直接塞进一条合同定义，语义并不稳，后续目录、审计和排障都会更难看懂。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">现在实际会发生什么</div>
+                      <div class="help-text">如果你输入 3 个资产 ID，系统会自动创建 3 条合同定义。</div>
+                      <div class="form-tip">每条合同定义仍然只绑定一个资产，ID 会自动附加资产后缀，方便区分和核账。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">什么时候要做真正的“多资产一合同”</div>
+                      <div class="help-text">当业务要求按数据组、主题或标签统一开放时。</div>
+                      <div class="form-tip">这种场景更适合按资产元数据分组筛选，需要研发扩展更通用的选择器，而不是在页面里简单堆多个资产 ID。</div>
+                    </div>
+                  </div>
                 </div>
               </article>
             </div>

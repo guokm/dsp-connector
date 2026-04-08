@@ -13,6 +13,65 @@
 7. 传输完成后，控制面事件监听器调用 `TransferAuditService`，把明细写入 MySQL，并把哈希上链到 `DataContractNotary`。
 8. 如需结算，再由 `token-incentive` 扩展调用 `IncentiveToken` 发放或结算 Token。
 
+### 1.1 EDC 是怎么识别 `GroupWarehouse` 并走到数仓执行器的
+
+`GroupWarehouse` 不是一个“备注字段”，而是 EDC Data Plane 用来选取数据源工厂的真实类型值。
+
+可以按下面这条链路理解：
+
+```mermaid
+sequenceDiagram
+    participant UI as "前端 / 运营"
+    participant MGMT as "Management API"
+    participant EDC as "EDC Control Plane"
+    participant EXT as "WarehouseDataPlaneExtension"
+    participant PIPE as "PipelineService"
+    participant FACT as "WarehouseDataSourceFactory"
+    participant QRY as "WarehouseQueryService"
+    participant ACL as "WarehouseAccessControlService"
+    participant EXEC as "JDBC/HTTP Executor"
+    participant WH as "数仓 / Mock Warehouse"
+
+    UI->>MGMT: 创建资产(dataAddress.type=GroupWarehouse, queryTemplateId, queryParams)
+    MGMT->>EDC: 保存资产
+    EXT->>PIPE: registerFactory(WarehouseDataSourceFactory)
+    EXT->>EDC: registerSourceValidator("GroupWarehouse")
+    Note over EXT,PIPE: 启动时完成注册
+
+    UI->>EDC: 发起传输
+    EDC->>PIPE: 构造 DataFlowStartMessage
+    Note over EDC,PIPE: sourceType = sourceDataAddress.type = GroupWarehouse
+    PIPE->>FACT: 按 supportedType() 匹配工厂
+    FACT->>QRY: validate(requestId, assetId, sourceDataAddress)
+    QRY->>ACL: resolvePlan()
+    ACL->>ACL: 解析 queryTemplateId / queryParams / nodeDid
+    ACL-->>QRY: 返回执行计划(mode=JDBC/HTTP)
+    FACT->>QRY: createSource() 后执行 queryService.execute()
+    QRY->>EXEC: 按 mode 选择 JDBC 或 HTTP 执行器
+    EXEC->>WH: 发起真实查询
+    WH-->>EXEC: 返回结果集 / 响应流
+    EXEC-->>QRY: 生成 WarehouseQueryResult
+    QRY-->>FACT: 返回 InputStream
+    FACT-->>PIPE: 返回 WarehouseDataSource
+    PIPE-->>EDC: 把数据流写入传输通道
+```
+
+这条链路里最关键的判断点有 3 个：
+
+1. 资产创建时就把 `dataAddress.type` 写成 `GroupWarehouse`
+2. `WarehouseDataPlaneExtension` 启动时把 `WarehouseDataSourceFactory` 注册给 `PipelineService`
+3. 传输时 `PipelineService` 用 `sourceType` 去匹配 `DataSourceFactory.supportedType()`
+
+当前项目中，对应代码位置是：
+
+1. 前端构造资产：`frontend/src/api/edc.js`
+2. 工厂类型声明：`WarehouseDataSourceFactory.TYPE = "GroupWarehouse"`
+3. 启动注册：`WarehouseDataPlaneExtension.initialize()`
+4. 模板解析：`WarehouseAccessControlService.resolvePlan()`
+5. 实际执行：`WarehouseQueryService.execute()`
+
+所以，EDC 并不是“猜测”这份资产要走哪条逻辑，而是严格根据 `sourceDataAddress.type` 这个值来选工厂。
+
 ## 2. 当前仓库已经具备的能力
 
 - `GroupWarehouse` 的 EDC Source Type 已具备真实查询能力：会做参数校验，并在运行时存在 `PipelineService` 时注册到 Data Plane。

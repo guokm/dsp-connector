@@ -160,28 +160,32 @@ onMounted(load)
 
       <article class="panel-card" data-span="4">
         <div class="panel-inner">
-          <div class="panel-heading">
-            <div>
-              <h3 class="panel-title">数仓配合清单</h3>
-              <p class="panel-subtitle">先让数仓团队把下面几项准备好，再来注册资产，后面谈判和传输会顺很多。</p>
-            </div>
-          </div>
-          <div class="help-list">
-            <div class="help-item">
-              <div class="help-title">查询模板 ID</div>
-              <div class="help-text">例如 `customerRiskDaily`。必须在 `warehouse-queries.properties` 中有白名单定义，避免前端拼接任意 SQL。</div>
-            </div>
-            <div class="help-item">
-              <div class="help-title">参数约定</div>
-              <div class="help-text">约定 `queryParams` 的顺序与含义，比如 `dt|region|tenant`。前端和业务脚本按固定顺序传参。</div>
-            </div>
-            <div class="help-item">
-              <div class="help-title">输出格式</div>
-              <div class="help-text">确定 `mediaType` 和文件名规范，建议统一 CSV/JSON，便于接收方直接落地。</div>
-            </div>
-            <div class="help-item">
-              <div class="help-title">奖励节点归属</div>
-              <div class="help-text">如果需要 TDST 激励，提前确认提供方节点 DID 和链上地址，避免后续台账挂空。</div>
+                  <div class="panel-heading">
+                    <div>
+                      <h3 class="panel-title">数仓配合清单</h3>
+                      <p class="panel-subtitle">先让数仓团队把下面几项准备好，再来注册资产，后面谈判和传输会顺很多。这里的关键不是“写 SQL”，而是约定模板和执行方式。</p>
+                    </div>
+                  </div>
+                  <div class="help-list">
+                    <div class="help-item">
+                      <div class="help-title">查询模板 ID</div>
+                      <div class="help-text">例如 `mockCustomerRisk`。它不是 SQL 本身，而是白名单模板编号。当前仓库里它会映射到 `/query/customer_risk?bizDate=${0}&region=${1}` 这条 mock 数仓接口。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">参数约定</div>
+                      <div class="help-text">约定 `queryParams` 的顺序与含义，比如 `2026-04-07|ALL`。系统会把它拆成 `${0}=2026-04-07`、`${1}=ALL` 去套模板。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">输出格式</div>
+                      <div class="help-text">确定 `mediaType` 和文件名规范，建议统一 CSV/JSON，便于接收方直接落地。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">GroupWarehouse 类型</div>
+                      <div class="help-text">表示这是“数仓查询型资产”。传输时不会直接读本地文件，而是先按模板去执行 JDBC/HTTP 查询，再把结果流式推给消费方。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">奖励节点归属</div>
+                      <div class="help-text">如果需要 TDST 激励，提前确认提供方节点 DID 和链上地址，避免后续台账挂空。</div>
             </div>
           </div>
         </div>
@@ -202,21 +206,62 @@ onMounted(load)
               <el-form-item label="资产说明">
                 <el-input v-model="form.description" type="textarea" :rows="3" placeholder="写清楚字段范围、口径、更新频率和使用边界。" />
               </el-form-item>
-              <el-form-item label="查询模板 ID">
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">
+                    查询模板 ID
+                    <el-tooltip content="模板编号，不是 SQL。本项目会先根据这个 ID 去白名单模板中找到实际 JDBC/HTTP 查询配置。" placement="top">
+                      <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                    </el-tooltip>
+                  </span>
+                </template>
                 <el-input v-model="form.queryTemplateId" placeholder="mockCustomerRisk / customerRiskDaily" />
-                <div class="form-tip">对应 `conf/warehouse-queries.properties` 里的白名单模板。这里统一使用 `queryTemplateId`，同时兼容旧字段 `queryTemplate`。</div>
+                <div class="form-tip">对应 `conf/warehouse-queries.properties` 里的白名单模板。比如 `mockCustomerRisk` 实际会映射到 mock 数仓接口 `/query/customer_risk?bizDate=${0}&region=${1}`。这里统一使用 `queryTemplateId`，同时兼容旧字段 `queryTemplate`。</div>
               </el-form-item>
-              <el-form-item label="查询参数">
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">
+                    查询参数
+                    <el-tooltip content="按模板约定顺序传参，支持使用 | 分隔。系统会把第一个参数替换到 ${0}，第二个参数替换到 ${1}。" placement="top">
+                      <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                    </el-tooltip>
+                  </span>
+                </template>
                 <el-input v-model="form.queryParams" placeholder="2026-04-07|ALL" />
-                <div class="form-tip">传参顺序要和模板中的占位符一致，建议在业务文档里明确含义。</div>
+                <div class="form-tip">传参顺序要和模板中的占位符一致。比如 `2026-04-07|ALL` 会依次替换模板里的 `${0}` 和 `${1}`。</div>
               </el-form-item>
-              <el-form-item label="节点 DID">
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">
+                    节点 DID
+                    <el-tooltip content="资产归属节点的身份标识，主要用于治理查询、审计归属和链上 DID 关联，不是数据库地址。" placement="top">
+                      <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                    </el-tooltip>
+                  </span>
+                </template>
                 <el-input v-model="form.nodeDid" placeholder="did:tds:warehouse-node" />
+                <div class="form-tip">这是资产归属节点的身份标识，主要用于治理查询、审计和链上 DID 关联，不是数据库地址。</div>
               </el-form-item>
-              <el-form-item label="奖励地址">
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">
+                    奖励地址
+                    <el-tooltip content="如果启用 Token，奖励会发给这个链上地址。无链模式或不发奖时可以先留空。" placement="top">
+                      <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                    </el-tooltip>
+                  </span>
+                </template>
                 <el-input v-model="form.rewardNodeAddress" placeholder="0x..." />
               </el-form-item>
-              <el-form-item label="奖励 DID">
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">
+                    奖励 DID
+                    <el-tooltip content="如果启用 Token，用来标记奖励归属的 DID。未填时，后续可回退到节点 DID。" placement="top">
+                      <el-icon class="field-help-trigger"><QuestionFilled /></el-icon>
+                    </el-tooltip>
+                  </span>
+                </template>
                 <el-input v-model="form.rewardNodeDid" placeholder="did:tds:provider-node" />
               </el-form-item>
               <el-form-item label="文件名">

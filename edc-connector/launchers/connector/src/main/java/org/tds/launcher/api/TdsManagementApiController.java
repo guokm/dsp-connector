@@ -369,24 +369,29 @@ public class TdsManagementApiController {
         }
     }
 
-    private Map<String, Object> buildPolicyDefinitionTemplate(String policyId, String purpose, String region,
+    private Object buildPolicyDefinitionTemplate(String policyId, String purpose, String region,
             String consumerDid, String validFrom, String validUntil) {
-        var constraints = new java.util.ArrayList<Map<String, Object>>();
-        addConstraint(constraints, "purpose", purpose);
-        addConstraint(constraints, "region", region);
-        addConstraint(constraints, "consumerDid", consumerDid);
-        addConstraint(constraints, "validFrom", validFrom);
-        addConstraint(constraints, "validUntil", validUntil);
+        var baseConstraints = new java.util.ArrayList<Map<String, Object>>();
+        addConstraint(baseConstraints, "purpose", purpose, "odrl:eq");
+        addConstraint(baseConstraints, "region", region, "odrl:eq");
+        addConstraint(baseConstraints, "validFrom", validFrom, "odrl:gteq");
+        addConstraint(baseConstraints, "validUntil", validUntil, "odrl:lteq");
 
-        var permission = new LinkedHashMap<String, Object>();
-        permission.put("odrl:action", Map.of("odrl:type", "use"));
-        if (!constraints.isEmpty()) {
-            permission.put("odrl:constraint", constraints);
+        var permissions = new java.util.ArrayList<Map<String, Object>>();
+        var consumerDids = parseDelimitedValues(consumerDid);
+        if (!consumerDids.isEmpty()) {
+            for (var did : consumerDids) {
+                var constraints = new java.util.ArrayList<>(baseConstraints);
+                addConstraint(constraints, "consumerDid", did, "odrl:eq");
+                permissions.add(buildPermission(constraints));
+            }
+        } else if (!baseConstraints.isEmpty()) {
+            permissions.add(buildPermission(baseConstraints));
         }
 
         var policy = new LinkedHashMap<String, Object>();
         policy.put("@type", "odrl:Set");
-        policy.put("odrl:permission", List.of(permission));
+        policy.put("odrl:permission", permissions);
 
         var payload = new LinkedHashMap<String, Object>();
         payload.put("@context", Map.of(
@@ -397,23 +402,43 @@ public class TdsManagementApiController {
         return payload;
     }
 
-    private Map<String, Object> buildContractDefinitionTemplate(String definitionId, String accessPolicyId,
+    private Object buildContractDefinitionTemplate(String definitionId, String accessPolicyId,
             String contractPolicyId, String assetId) {
-        var selector = new LinkedHashMap<String, Object>();
-        selector.put("operandLeft", "https://w3id.org/edc/v0.0.1/ns/id");
-        selector.put("operator", "=");
-        selector.put("operandRight", assetId == null || assetId.isBlank() ? "asset-id-here" : assetId);
+        var assetIds = parseDelimitedValues(assetId);
+        if (assetIds.isEmpty()) {
+            assetIds = List.of("asset-id-here");
+        }
 
-        var payload = new LinkedHashMap<String, Object>();
-        payload.put("@context", Map.of("edc", "https://w3id.org/edc/v0.0.1/ns/"));
-        payload.put("@id", definitionId);
-        payload.put("accessPolicyId", accessPolicyId);
-        payload.put("contractPolicyId", contractPolicyId);
-        payload.put("assetsSelector", List.of(selector));
-        return payload;
+        var payloads = new java.util.ArrayList<Map<String, Object>>();
+        for (int index = 0; index < assetIds.size(); index++) {
+            var currentAssetId = assetIds.get(index);
+            var selector = new LinkedHashMap<String, Object>();
+            selector.put("operandLeft", "https://w3id.org/edc/v0.0.1/ns/id");
+            selector.put("operator", "=");
+            selector.put("operandRight", currentAssetId);
+
+            var payload = new LinkedHashMap<String, Object>();
+            payload.put("@context", Map.of("edc", "https://w3id.org/edc/v0.0.1/ns/"));
+            payload.put("@id", assetIds.size() > 1 ? definitionId + "-" + sanitizeIdSegment(currentAssetId, index + 1) : definitionId);
+            payload.put("accessPolicyId", accessPolicyId);
+            payload.put("contractPolicyId", contractPolicyId);
+            payload.put("assetsSelector", List.of(selector));
+            payloads.add(payload);
+        }
+
+        return payloads.size() == 1 ? payloads.get(0) : payloads;
     }
 
-    private void addConstraint(List<Map<String, Object>> constraints, String key, String value) {
+    private Map<String, Object> buildPermission(List<Map<String, Object>> constraints) {
+        var permission = new LinkedHashMap<String, Object>();
+        permission.put("odrl:action", Map.of("odrl:type", "use"));
+        if (!constraints.isEmpty()) {
+            permission.put("odrl:constraint", constraints);
+        }
+        return permission;
+    }
+
+    private void addConstraint(List<Map<String, Object>> constraints, String key, String value, String operator) {
         if (value == null || value.isBlank()) {
             return;
         }
@@ -426,9 +451,25 @@ public class TdsManagementApiController {
 
         var constraint = new LinkedHashMap<String, Object>();
         constraint.put("odrl:leftOperand", leftOperand);
-        constraint.put("odrl:operator", Map.of("@id", "odrl:eq"));
+        constraint.put("odrl:operator", Map.of("@id", operator));
         constraint.put("odrl:rightOperand", rightOperand);
         constraints.add(constraint);
+    }
+
+    private List<String> parseDelimitedValues(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+
+        return java.util.Arrays.stream(raw.split("[,\\n]+"))
+                .map(String::trim)
+                .filter(value -> !value.isBlank())
+                .toList();
+    }
+
+    private String sanitizeIdSegment(String rawValue, int fallbackIndex) {
+        var normalized = rawValue == null ? "" : rawValue.trim().replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^-+|-+$", "");
+        return normalized.isBlank() ? "asset-" + fallbackIndex : normalized;
     }
 
     private Map<String, Object> store(String name, String description) {

@@ -381,6 +381,23 @@ a {
   line-height: 1.6;
 }
 
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field-help-trigger {
+  color: var(--tds-accent);
+  font-size: 14px;
+  cursor: help;
+  opacity: 0.9;
+}
+
+.field-help-trigger:hover {
+  opacity: 1;
+}
+
 .inline-metrics {
   display: flex;
   flex-wrap: wrap;

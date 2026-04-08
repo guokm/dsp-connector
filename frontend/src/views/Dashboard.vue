@@ -54,6 +54,25 @@ const moduleCards = computed(() => {
   ]
 })
 
+const quickGuides = [
+  {
+    title: 'queryTemplateId',
+    text: '它是数仓查询模板编号，不是 SQL 本身。运营填的是模板名和参数，真正的 JDBC / HTTP 查询细节在白名单模板里维护。',
+  },
+  {
+    title: 'type=GroupWarehouse',
+    text: '它表示“数仓查询型资产”。传输时不会直接读文件，而是先按模板执行查询，再把结果流式传给消费方。',
+  },
+  {
+    title: '多个 consumerDid',
+    text: '合约管理页支持多个消费方 DID，使用换行或逗号分隔。系统会自动生成多条 permission，每条 permission 对应一个消费方。',
+  },
+  {
+    title: '多个 Asset ID',
+    text: '合同页支持一次填多个资产，但系统会按资产批量创建多条合同定义，而不是把多个资产硬塞进同一条选择器。',
+  },
+]
+
 const recentTransfers = computed(() => transfers.value.slice(0, 6))
 
 async function load() {
@@ -102,6 +121,9 @@ onMounted(load)
         </el-button>
         <el-button plain @click="$router.push('/contracts')">
           配置策略与合同
+        </el-button>
+        <el-button plain @click="$router.push('/api-center')">
+          查看字段释义
         </el-button>
         <el-button plain @click="$router.push('/trust')">
           查看链上治理
@@ -167,6 +189,24 @@ onMounted(load)
             <div class="help-item">
               <div class="help-title">4. 传输与审计</div>
               <div class="help-text">传输页可查看 EDC 状态，本地审计、链上状态与 Token 台账在“链上治理”和“Token 激励”页核查。</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">关键概念速览</h3>
+              <p class="panel-subtitle">运营第一次上手时，先把这 4 个概念弄清楚，后面的资产、策略和合同就不会串线。</p>
+            </div>
+            <el-button plain @click="$router.push('/api-center')">去接口总览</el-button>
+          </div>
+          <div class="help-list">
+            <div v-for="item in quickGuides" :key="item.title" class="help-item">
+              <div class="help-title">{{ item.title }}</div>
+              <div class="help-text">{{ item.text }}</div>
             </div>
           </div>
         </div>

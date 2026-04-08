@@ -55,8 +55,31 @@ const governanceApis = [
   { method: 'GET', path: '/tds/transfers/{transferId}', purpose: '查询传输审计、哈希、字节数和奖励节点' },
   { method: 'GET', path: '/tds/tokens', purpose: '查询最近 Token 奖励列表，可按节点过滤' },
   { method: 'GET', path: '/tds/tokens/{nodeAddress}', purpose: '查询节点余额和最近奖励' },
-  { method: 'GET', path: '/tds/templates/policy', purpose: '生成策略定义模板' },
-  { method: 'GET', path: '/tds/templates/contract-definition', purpose: '生成合同定义模板' },
+  { method: 'GET', path: '/tds/templates/policy', purpose: '生成策略定义模板，支持多个 consumerDid 并生成多条 permission' },
+  { method: 'GET', path: '/tds/templates/contract-definition', purpose: '生成合同定义模板，多个 assetId 会展开成多条合同定义' },
+]
+
+const fieldGuides = [
+  {
+    title: 'queryTemplateId',
+    summary: '数仓查询模板编号，不是 SQL 本身。',
+    detail: '例如 `mockCustomerRisk` 会在白名单模板里映射到 `/query/customer_risk?bizDate=${0}&region=${1}`。运营只填模板编号和参数，真正的查询入口、SQL 或 HTTP 细节由模板维护。',
+  },
+  {
+    title: 'type=GroupWarehouse',
+    summary: '数仓查询型资产类型。',
+    detail: 'EDC 看到这个类型后，不会直接读文件，而是交给自定义数据源工厂解析模板，选择 JDBC/HTTP 执行器，把查询结果转成数据流后再传输出去。',
+  },
+  {
+    title: '多个 consumerDid',
+    summary: '一个策略可覆盖多个指定消费方。',
+    detail: '前端和模板接口都支持换行或逗号分隔多个 DID。系统会生成多条 `odrl:permission`，每条 permission 对应一个消费方身份，而不是把多个 DID 拼成一个字符串。',
+  },
+  {
+    title: '多个 Asset ID',
+    summary: '页面支持一次填多个资产。',
+    detail: '系统不会把多个不同资产 ID 硬塞进同一个 `assetsSelector`，而是自动批量创建多条合同定义，每个资产对应一条，便于运营核账与排障。',
+  },
 ]
 
 const storageHighlights = computed(() => {
@@ -127,6 +150,24 @@ onMounted(load)
               <div class="help-title">{{ item.name }}</div>
               <div class="help-text">{{ item.baseUrl }}</div>
               <div class="form-tip">{{ item.purpose }}</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">关键字段释义</h3>
+              <p class="panel-subtitle">这里收口最容易被问混的几个字段，避免运营、业务和数仓团队各自按自己的理解沟通。</p>
+            </div>
+          </div>
+          <div class="help-list">
+            <div v-for="item in fieldGuides" :key="item.title" class="help-item">
+              <div class="help-title">{{ item.title }}</div>
+              <div class="help-text">{{ item.summary }}</div>
+              <div class="form-tip">{{ item.detail }}</div>
             </div>
           </div>
         </div>
