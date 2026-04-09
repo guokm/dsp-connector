@@ -52,9 +52,10 @@ public class HttpWarehouseQueryExecutor implements WarehouseQueryExecutor {
             }
 
             var mediaType = response.headers().firstValue("Content-Type").orElse(executionPlan.mediaType());
-            return Result.success(new WarehouseQueryResult(response.body(), executionPlan.fileName(), mediaType,
+            return Result.success(new WarehouseQueryResult(response.body(), executionPlan.assetId(), executionPlan.fileName(), mediaType,
                     method + " " + resolvedEndpoint, executionPlan.nodeDid(), executionPlan.transferType(),
-                    executionPlan.rewardNodeAddress(), executionPlan.rewardNodeDid(), () -> {
+                    executionPlan.rewardNodeAddress(), executionPlan.rewardNodeDid(),
+                    executionPlan.publisherUserId(), executionPlan.publisherOrgId(), executionPlan.ownerDeptId(), () -> {
                     }));
         } catch (Exception e) {
             return Result.failure("Failed to execute HTTP warehouse query: " + e.getMessage());

@@ -4,12 +4,14 @@ import { ElMessage } from 'element-plus'
 import {
   buildTransferRequestPayload,
   extractError,
+  getTdsBusinessTransfer,
   getTdsContract,
   getTdsTransfer,
   getTransfer,
   initiateTransfer,
   listNegotiations,
   listTransfers,
+  recordTransferBusinessContext,
 } from '../api/edc'
 
 const loading = ref(false)
@@ -20,6 +22,7 @@ const detailVisible = ref(false)
 const detailData = ref(null)
 const auditData = ref(null)
 const contractAudit = ref(null)
+const businessData = ref(null)
 const detailTab = ref('runtime')
 const pollingId = ref(null)
 
@@ -31,6 +34,10 @@ function defaultForm() {
     assetId: '',
     connectorAddress: 'http://localhost:8181/api/dsp',
     destinationUrl: 'http://host.docker.internal:9999/receive',
+    requesterUserId: '',
+    requesterOrgId: '',
+    approvalTicket: '',
+    usagePurpose: '',
   }
 }
 
@@ -51,6 +58,10 @@ const payloadPreview = computed(() => buildTransferRequestPayload({
   contractId: form.value.agreementId || 'agreement-id-here',
   connectorAddress: form.value.connectorAddress,
   destinationUrl: form.value.destinationUrl,
+  requesterUserId: form.value.requesterUserId,
+  requesterOrgId: form.value.requesterOrgId,
+  approvalTicket: form.value.approvalTicket,
+  usagePurpose: form.value.usagePurpose,
 }))
 
 watch(() => form.value.agreementId, (agreementId) => {
@@ -84,8 +95,26 @@ async function startTransfer() {
   }
 
   try {
-    await initiateTransfer(payloadPreview.value)
-    ElMessage.success('传输请求已提交。')
+    const runtimeResult = await initiateTransfer(payloadPreview.value)
+    const transferId = runtimeResult?.['@id'] || runtimeResult?.id || runtimeResult
+
+    if (transferId) {
+      try {
+        await recordTransferBusinessContext({
+          transferId,
+          contractId: form.value.agreementId,
+          assetId: form.value.assetId,
+          requesterUserId: form.value.requesterUserId,
+          requesterOrgId: form.value.requesterOrgId,
+          approvalTicket: form.value.approvalTicket,
+          usagePurpose: form.value.usagePurpose,
+        })
+      } catch (contextError) {
+        ElMessage.warning(`传输已提交，但业务台账补录失败: ${extractError(contextError)}`)
+      }
+    }
+
+    ElMessage.success(`传输请求已提交${transferId ? `，Transfer ID: ${transferId}` : ''}。`)
     dialogVisible.value = false
     form.value = defaultForm()
     await load()
@@ -100,6 +129,7 @@ async function showDetail(id, contractId) {
   detailData.value = null
   auditData.value = null
   contractAudit.value = null
+  businessData.value = null
 
   try {
     detailData.value = await getTransfer(id)
@@ -120,6 +150,12 @@ async function showDetail(id, contractId) {
     } catch {
       contractAudit.value = { error: '当前未找到链上或本地合同审计数据。' }
     }
+  }
+
+  try {
+    businessData.value = await getTdsBusinessTransfer(id)
+  } catch {
+    businessData.value = { error: '当前未找到业务台账，可能是老任务，或发起传输后没有补录平台申请信息。' }
   }
 
   detailVisible.value = true
@@ -187,7 +223,7 @@ onBeforeUnmount(stopPolling)
           <div class="panel-heading">
             <div>
               <h3 class="panel-title">传输记录</h3>
-              <p class="panel-subtitle">优先关注没有 `contractId`、长时间停在中间态、或者完成后没有审计记录的任务。</p>
+              <p class="panel-subtitle">优先关注没有 `contractId`、长时间停在中间态、完成后没有审计记录、或者缺少业务申请信息的任务。</p>
             </div>
             <span v-if="pollingId" class="status-pill pending">自动轮询中</span>
           </div>
@@ -235,6 +271,10 @@ onBeforeUnmount(stopPolling)
               <div class="help-text">`destinationUrl` 必须是 Provider Data Plane 真能访问到的 HTTP 接口。</div>
             </div>
             <div class="help-item">
+              <div class="help-title">补齐申请上下文</div>
+              <div class="help-text">发起传输时要一并记录申请人、机构、审批单号和使用目的。业务平台后续核查、审批追溯和二次分账都依赖这些字段。</div>
+            </div>
+            <div class="help-item">
               <div class="help-title">审计要闭环</div>
               <div class="help-text">成功后要在详情页看到运行态、本地审计和合同存证至少两处能互相印证。</div>
             </div>
@@ -268,6 +308,19 @@ onBeforeUnmount(stopPolling)
               <el-form-item label="接收端 URL">
                 <el-input v-model="form.destinationUrl" placeholder="http://consumer-receiver:9999/receive" />
                 <div class="form-tip">测试时可用 `python -m http.server` 或自定义接收服务；真正生产环境建议落到应用网关或专门接收服务。</div>
+              </el-form-item>
+              <el-form-item label="申请账号">
+                <el-input v-model="form.requesterUserId" placeholder="user-consumer-007" />
+              </el-form-item>
+              <el-form-item label="申请机构">
+                <el-input v-model="form.requesterOrgId" placeholder="org-consumer" />
+              </el-form-item>
+              <el-form-item label="审批单号">
+                <el-input v-model="form.approvalTicket" placeholder="AP-20260409-0001" />
+              </el-form-item>
+              <el-form-item label="使用目的">
+                <el-input v-model="form.usagePurpose" placeholder="risk-control / operation-analysis" />
+                <div class="form-tip">这几项会写入业务台账，用来把“是谁申请用的数据、为什么用、有没有审批”补完整。</div>
               </el-form-item>
             </el-form>
           </div>
@@ -310,6 +363,9 @@ onBeforeUnmount(stopPolling)
         </el-tab-pane>
         <el-tab-pane label="合同存证" name="contract">
           <pre class="data-pre">{{ JSON.stringify(contractAudit, null, 2) }}</pre>
+        </el-tab-pane>
+        <el-tab-pane label="业务台账" name="business">
+          <pre class="data-pre">{{ JSON.stringify(businessData, null, 2) }}</pre>
         </el-tab-pane>
       </el-tabs>
     </el-drawer>

@@ -16,9 +16,17 @@ USE tds_audit;
 CREATE TABLE IF NOT EXISTS audit_log (
     id            BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
     transfer_id   VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '数据面/传输过程标识',
-    contract_id   VARCHAR(256) NOT NULL            COMMENT 'EDC Contract Agreement ID',
+    contract_id   VARCHAR(256) NOT NULL DEFAULT '' COMMENT 'EDC Contract Agreement ID',
+    asset_id      VARCHAR(256) NOT NULL DEFAULT '' COMMENT '资产 ID',
     transfer_type VARCHAR(64)  NOT NULL DEFAULT ''  COMMENT '传输方向: OUT/IN',
     node_did      VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '数仓节点 DID',
+    publisher_user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '发布账号 ID',
+    publisher_org_id  VARCHAR(128) NOT NULL DEFAULT '' COMMENT '发布机构 ID',
+    owner_dept_id     VARCHAR(128) NOT NULL DEFAULT '' COMMENT '归属部门 ID',
+    requester_user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '使用申请账号 ID',
+    requester_org_id  VARCHAR(128) NOT NULL DEFAULT '' COMMENT '使用申请机构 ID',
+    approval_ticket   VARCHAR(256) NOT NULL DEFAULT '' COMMENT '审批单号',
+    usage_purpose     VARCHAR(256) NOT NULL DEFAULT '' COMMENT '使用目的',
     block_hash    VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '链上交易 Hash（completeTransfer）',
     create_time   VARCHAR(64)  NOT NULL DEFAULT ''  COMMENT '记录创建时间（ISO-8601）',
     data_hash     VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '数据载荷 SHA-256',
@@ -30,6 +38,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     raw_query     TEXT                             COMMENT '原始查询语句 + sha256= 数据哈希',
     INDEX idx_transfer_id (transfer_id),
     INDEX idx_contract_id (contract_id),
+    INDEX idx_asset_id (asset_id),
     INDEX idx_status (status),
     INDEX idx_create_time (create_time)
 ) ENGINE=InnoDB
@@ -60,7 +69,44 @@ CREATE TABLE IF NOT EXISTS token_ledger (
   COMMENT='Token 激励台账';
 
 -- ---------------------------------------------------------------------------
--- 表3: did_cache  —— DID 本地镜像（可选，加速链上 DID 查询）
+-- 表3: platform_usage_ledger  —— 平台业务发布/使用/分账台账
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS platform_usage_ledger (
+    id                BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
+    transfer_id       VARCHAR(256) NOT NULL             COMMENT 'EDC TransferProcess ID',
+    contract_id       VARCHAR(256) NOT NULL DEFAULT ''  COMMENT 'EDC Contract Agreement ID',
+    asset_id          VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '资产 ID',
+    publisher_user_id VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '发布账号 ID',
+    publisher_org_id  VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '发布机构 ID',
+    owner_dept_id     VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '归属部门 ID',
+    requester_user_id VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '使用申请账号 ID',
+    requester_org_id  VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '使用申请机构 ID',
+    approval_ticket   VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '审批单号',
+    usage_purpose     VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '使用目的',
+    provider_node_did VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '发布节点 DID',
+    reward_node_address VARCHAR(128) NOT NULL DEFAULT '' COMMENT '奖励节点地址',
+    reward_node_did   VARCHAR(256) NOT NULL DEFAULT ''  COMMENT '奖励节点 DID',
+    data_hash         VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '数据哈希',
+    data_size_bytes   BIGINT       NOT NULL DEFAULT 0   COMMENT '传输总字节数',
+    transfer_status   VARCHAR(32)  NOT NULL DEFAULT 'REQUESTED' COMMENT 'REQUESTED / LOCAL_RECORDED / CHAIN_CONFIRMED / CHAIN_FAILED / TRANSFER_FAILED',
+    reward_status     VARCHAR(32)  NOT NULL DEFAULT 'NOT_TRIGGERED' COMMENT 'NOT_TRIGGERED / PENDING / CONFIRMED / FAILED',
+    reward_amount     BIGINT       NOT NULL DEFAULT 0   COMMENT '奖励数量',
+    reward_tx_hash    VARCHAR(128) NOT NULL DEFAULT ''  COMMENT '奖励交易 Hash',
+    create_time       VARCHAR(64)  NOT NULL DEFAULT ''  COMMENT '创建时间（ISO-8601）',
+    update_time       VARCHAR(64)  NOT NULL DEFAULT ''  COMMENT '更新时间（ISO-8601）',
+    UNIQUE KEY uk_transfer_id (transfer_id),
+    INDEX idx_contract_id (contract_id),
+    INDEX idx_asset_id (asset_id),
+    INDEX idx_publisher_user (publisher_user_id),
+    INDEX idx_requester_user (requester_user_id),
+    INDEX idx_transfer_status (transfer_status),
+    INDEX idx_reward_status (reward_status)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COMMENT='平台业务发布、使用与分账台账';
+
+-- ---------------------------------------------------------------------------
+-- 表4: did_cache  —— DID 本地镜像（可选，加速链上 DID 查询）
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS did_cache (
     did             VARCHAR(256) NOT NULL PRIMARY KEY COMMENT 'DID 标识符',

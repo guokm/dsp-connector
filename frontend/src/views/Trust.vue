@@ -3,12 +3,14 @@ import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   extractError,
+  getTdsBusinessTransfer,
   getTdsContract,
   getTdsDid,
   getTdsPersistence,
   getTdsStatus,
   getTdsToken,
   getTdsTransfer,
+  listTdsBusinessSettlements,
 } from '../api/edc'
 
 const loading = ref(false)
@@ -18,11 +20,14 @@ const didQuery = ref('did:tds:local-node')
 const contractQuery = ref('')
 const transferQuery = ref('')
 const tokenQuery = ref('')
+const settlementPublisherQuery = ref('')
 
 const didResult = ref(null)
 const contractResult = ref(null)
 const transferResult = ref(null)
 const tokenResult = ref(null)
+const businessResult = ref(null)
+const settlementsResult = ref(null)
 
 async function loadStatus() {
   loading.value = true
@@ -65,6 +70,12 @@ async function queryTransfer() {
   } catch (error) {
     transferResult.value = { error: extractError(error) }
   }
+
+  try {
+    businessResult.value = await getTdsBusinessTransfer(transferQuery.value)
+  } catch (error) {
+    businessResult.value = { error: extractError(error) }
+  }
 }
 
 async function queryToken() {
@@ -73,6 +84,17 @@ async function queryToken() {
     tokenResult.value = await getTdsToken(tokenQuery.value)
   } catch (error) {
     tokenResult.value = { error: extractError(error) }
+  }
+}
+
+async function querySettlements() {
+  try {
+    settlementsResult.value = await listTdsBusinessSettlements({
+      publisherUserId: settlementPublisherQuery.value,
+      limit: 20,
+    })
+  } catch (error) {
+    settlementsResult.value = { error: extractError(error) }
   }
 }
 
@@ -152,7 +174,7 @@ onMounted(loadStatus)
           <div class="panel-heading">
             <div>
               <h3 class="panel-title">传输审计查询</h3>
-              <p class="panel-subtitle">对应 `/api/management/tds/transfers/{transferId}`，重点看数据哈希、字节数、状态和奖励节点。</p>
+              <p class="panel-subtitle">对应 `/api/management/tds/transfers/{transferId}`，重点看数据哈希、字节数、状态、奖励节点和业务归属。</p>
             </div>
           </div>
           <div class="toolbar-actions">
@@ -179,6 +201,18 @@ onMounted(loadStatus)
         </div>
       </article>
 
+      <article class="panel-card" data-span="6">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">业务台账查询</h3>
+              <p class="panel-subtitle">对应 `/api/management/tds/business/transfers/{transferId}`，用于核对“谁发布、谁申请、谁审批、奖励记给谁”。</p>
+            </div>
+          </div>
+          <pre class="data-pre">{{ JSON.stringify(businessResult, null, 2) }}</pre>
+        </div>
+      </article>
+
       <article class="panel-card" data-span="12">
         <div class="panel-inner">
           <div class="panel-heading">
@@ -195,6 +229,22 @@ onMounted(loadStatus)
         <div class="panel-inner">
           <div class="panel-heading">
             <div>
+              <h3 class="panel-title">近期业务分账台账</h3>
+              <p class="panel-subtitle">对应 `/api/management/tds/business/settlements`，给运营或财务按发布账号快速拉最近的交付与奖励结果。</p>
+            </div>
+          </div>
+          <div class="toolbar-actions">
+            <el-input v-model="settlementPublisherQuery" placeholder="按发布账号过滤，例如 user-provider-001" />
+            <el-button type="primary" @click="querySettlements">查询</el-button>
+          </div>
+          <pre class="data-pre">{{ JSON.stringify(settlementsResult, null, 2) }}</pre>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
               <h3 class="panel-title">命令行查询方法</h3>
               <p class="panel-subtitle">业务或运维团队不走前端时，也可以直接用这几类方法排查。</p>
             </div>
@@ -204,7 +254,7 @@ onMounted(loadStatus)
               <div class="help-title">1. 走管理 API</div>
               <div class="help-text">
                 `curl -H "x-api-key: password" http://localhost:8182/api/management/tds/status`，
-                `.../persistence`，`.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../tokens/{nodeAddress}`。
+                `.../persistence`，`.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../business/transfers/{transferId}`，`.../tokens/{nodeAddress}`。
               </div>
             </div>
             <div class="help-item">

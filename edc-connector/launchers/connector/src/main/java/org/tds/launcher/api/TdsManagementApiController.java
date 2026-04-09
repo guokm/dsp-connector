@@ -1,7 +1,9 @@
 package org.tds.launcher.api;
 
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.DefaultValue;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -16,6 +18,8 @@ import org.tds.identity.DidService;
 import org.tds.identity.model.DidDocument;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.audit.AuditLog;
+import org.tds.notary.business.BusinessUsageService;
+import org.tds.notary.business.PlatformUsageRecord;
 import org.tds.token.TokenLedgerRecord;
 import org.tds.token.TokenRewardService;
 
@@ -31,6 +35,7 @@ public class TdsManagementApiController {
     private final Supplier<DidService> didServiceSupplier;
     private final Supplier<DataContractOnChainService> contractServiceSupplier;
     private final Supplier<TransferAuditService> auditServiceSupplier;
+    private final Supplier<BusinessUsageService> businessUsageServiceSupplier;
     private final Supplier<TokenRewardService> tokenRewardServiceSupplier;
     private final boolean tokenEnabled;
     private final String localDid;
@@ -40,6 +45,7 @@ public class TdsManagementApiController {
             Supplier<DidService> didServiceSupplier,
             Supplier<DataContractOnChainService> contractServiceSupplier,
             Supplier<TransferAuditService> auditServiceSupplier,
+            Supplier<BusinessUsageService> businessUsageServiceSupplier,
             Supplier<TokenRewardService> tokenRewardServiceSupplier,
             boolean tokenEnabled,
             String localDid, TypeManager typeManager) {
@@ -47,6 +53,7 @@ public class TdsManagementApiController {
         this.didServiceSupplier = didServiceSupplier;
         this.contractServiceSupplier = contractServiceSupplier;
         this.auditServiceSupplier = auditServiceSupplier;
+        this.businessUsageServiceSupplier = businessUsageServiceSupplier;
         this.tokenRewardServiceSupplier = tokenRewardServiceSupplier;
         this.tokenEnabled = tokenEnabled;
         this.localDid = localDid;
@@ -58,12 +65,14 @@ public class TdsManagementApiController {
     public Response status() {
         var contractService = contractService();
         var auditService = auditService();
+        var businessUsageService = businessUsageService();
         var tokenRewardService = tokenRewardService();
         var body = new LinkedHashMap<String, Object>();
         body.put("blockchain", blockchainStatus());
         body.put("did", didStatus());
         body.put("contractAnchoring", serviceStatus(contractService != null && contractService.isReady(), "DataContractNotary"));
         body.put("audit", serviceStatus(auditService != null, "TransferAuditService"));
+        body.put("businessLedger", serviceStatus(businessUsageService != null && businessUsageService.isEnabled(), "BusinessUsageService"));
         body.put("token", serviceStatus(tokenRewardService != null && tokenRewardService.isChainReady(), "IncentiveToken"));
         return json(body);
     }
@@ -123,6 +132,67 @@ public class TdsManagementApiController {
             return failure("No audit log found for transferId=" + transferId, Response.Status.NOT_FOUND);
         }
         return json(mapAudit(auditLog));
+    }
+
+    @POST
+    @Path("/business/transfers")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response recordTransferContext(BusinessTransferContextRequest request) {
+        var businessUsageService = businessUsageService();
+        if (businessUsageService == null) {
+            return unavailable("BusinessUsageService is not registered");
+        }
+        if (request == null || request.getTransferId() == null || request.getTransferId().isBlank()) {
+            return failure("transferId is required", Response.Status.BAD_REQUEST);
+        }
+
+        var record = new PlatformUsageRecord();
+        record.setTransferId(request.getTransferId());
+        record.setContractId(request.getContractId());
+        record.setAssetId(request.getAssetId());
+        record.setRequesterUserId(request.getRequesterUserId());
+        record.setRequesterOrgId(request.getRequesterOrgId());
+        record.setApprovalTicket(request.getApprovalTicket());
+        record.setUsagePurpose(request.getUsagePurpose());
+
+        var result = businessUsageService.recordTransferContext(record);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_REQUEST);
+        }
+        return json(mapUsage(result.getContent()));
+    }
+
+    @GET
+    @Path("/business/transfers/{transferId}")
+    public Response businessTransfer(@PathParam("transferId") String transferId) {
+        var businessUsageService = businessUsageService();
+        if (businessUsageService == null) {
+            return unavailable("BusinessUsageService is not registered");
+        }
+
+        var record = businessUsageService.findByTransferId(transferId);
+        if (record == null) {
+            return failure("No business usage ledger found for transferId=" + transferId, Response.Status.NOT_FOUND);
+        }
+        return json(mapUsage(record));
+    }
+
+    @GET
+    @Path("/business/settlements")
+    public Response settlements(
+            @QueryParam("publisherUserId") String publisherUserId,
+            @QueryParam("requesterUserId") String requesterUserId,
+            @DefaultValue("20") @QueryParam("limit") int limit) {
+        var businessUsageService = businessUsageService();
+        if (businessUsageService == null) {
+            return unavailable("BusinessUsageService is not registered");
+        }
+
+        return json(Map.of(
+                "publisherUserId", publisherUserId == null ? "" : publisherUserId,
+                "requesterUserId", requesterUserId == null ? "" : requesterUserId,
+                "items", businessUsageService.findRecent(publisherUserId, requesterUserId, limit).stream().map(this::mapUsage).toList()
+        ));
     }
 
     @GET
@@ -185,7 +255,8 @@ public class TdsManagementApiController {
                 "databaseName", "tds_audit",
                 "tables", List.of(
                         store("audit_log", "Local transfer audit cache and reconciliation ledger"),
-                        store("token_ledger", "Reward settlement ledger and tx history"))));
+                        store("token_ledger", "Reward settlement ledger and tx history"),
+                        store("platform_usage_ledger", "Business publish/use/settlement ledger for platform accounts"))));
         body.put("blockchain", Map.of(
                 "network", "FISCO BCOS",
                 "contracts", List.of(
@@ -255,6 +326,10 @@ public class TdsManagementApiController {
         return auditServiceSupplier == null ? null : auditServiceSupplier.get();
     }
 
+    private BusinessUsageService businessUsageService() {
+        return businessUsageServiceSupplier == null ? null : businessUsageServiceSupplier.get();
+    }
+
     private TokenRewardService tokenRewardService() {
         return tokenRewardServiceSupplier == null ? null : tokenRewardServiceSupplier.get();
     }
@@ -297,8 +372,16 @@ public class TdsManagementApiController {
         body.put("id", auditLog.getId());
         body.put("transferId", auditLog.getTransferId());
         body.put("contractId", auditLog.getContractId());
+        body.put("assetId", auditLog.getAssetId());
         body.put("transferType", auditLog.getTransferType());
         body.put("nodeDid", auditLog.getNodeDid());
+        body.put("publisherUserId", auditLog.getPublisherUserId());
+        body.put("publisherOrgId", auditLog.getPublisherOrgId());
+        body.put("ownerDeptId", auditLog.getOwnerDeptId());
+        body.put("requesterUserId", auditLog.getRequesterUserId());
+        body.put("requesterOrgId", auditLog.getRequesterOrgId());
+        body.put("approvalTicket", auditLog.getApprovalTicket());
+        body.put("usagePurpose", auditLog.getUsagePurpose());
         body.put("blockHash", auditLog.getBlockHash());
         body.put("dataHash", auditLog.getDataHash());
         body.put("dataSizeBytes", auditLog.getDataSizeBytes());
@@ -323,6 +406,33 @@ public class TdsManagementApiController {
         body.put("txHash", reward.getTxHash());
         body.put("status", reward.getStatus());
         body.put("createTime", reward.getCreateTime());
+        return body;
+    }
+
+    private Map<String, Object> mapUsage(PlatformUsageRecord record) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("id", record.getId());
+        body.put("transferId", record.getTransferId());
+        body.put("contractId", record.getContractId());
+        body.put("assetId", record.getAssetId());
+        body.put("publisherUserId", record.getPublisherUserId());
+        body.put("publisherOrgId", record.getPublisherOrgId());
+        body.put("ownerDeptId", record.getOwnerDeptId());
+        body.put("requesterUserId", record.getRequesterUserId());
+        body.put("requesterOrgId", record.getRequesterOrgId());
+        body.put("approvalTicket", record.getApprovalTicket());
+        body.put("usagePurpose", record.getUsagePurpose());
+        body.put("providerNodeDid", record.getProviderNodeDid());
+        body.put("rewardNodeAddress", record.getRewardNodeAddress());
+        body.put("rewardNodeDid", record.getRewardNodeDid());
+        body.put("dataHash", record.getDataHash());
+        body.put("dataSizeBytes", record.getDataSizeBytes());
+        body.put("transferStatus", record.getTransferStatus());
+        body.put("rewardStatus", record.getRewardStatus());
+        body.put("rewardAmount", record.getRewardAmount());
+        body.put("rewardTxHash", record.getRewardTxHash());
+        body.put("createTime", record.getCreateTime());
+        body.put("updateTime", record.getUpdateTime());
         return body;
     }
 

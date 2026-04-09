@@ -10,8 +10,16 @@ public class AuditLog {
     private Long id;
     private String transferId;     // 数据面/传输过程ID
     private String contractId;     // 数据合约ID
+    private String assetId;        // 资产 ID
     private String transferType; // "IN" or "OUT"
     private String nodeDid;        // 通信方身份
+    private String publisherUserId;
+    private String publisherOrgId;
+    private String ownerDeptId;
+    private String requesterUserId;
+    private String requesterOrgId;
+    private String approvalTicket;
+    private String usagePurpose;
     private String blockHash;      // 上链后的区块链凭据
     private String createTime;     // 交易记录发生的时间
     private String dataHash;       // 传输载荷哈希
@@ -25,8 +33,16 @@ public class AuditLog {
     public Long getId() { return id; }
     public String getTransferId() { return transferId; }
     public String getContractId() { return contractId; }
+    public String getAssetId() { return assetId; }
     public String getTransferType() { return transferType; }
     public String getNodeDid() { return nodeDid; }
+    public String getPublisherUserId() { return publisherUserId; }
+    public String getPublisherOrgId() { return publisherOrgId; }
+    public String getOwnerDeptId() { return ownerDeptId; }
+    public String getRequesterUserId() { return requesterUserId; }
+    public String getRequesterOrgId() { return requesterOrgId; }
+    public String getApprovalTicket() { return approvalTicket; }
+    public String getUsagePurpose() { return usagePurpose; }
     public String getBlockHash() { return blockHash; }
     public String getCreateTime() { return createTime; }
     public String getDataHash() { return dataHash; }
@@ -40,8 +56,16 @@ public class AuditLog {
     public void setId(Long id) { this.id = id; }
     public void setTransferId(String transferId) { this.transferId = transferId; }
     public void setContractId(String contractId) { this.contractId = contractId; }
+    public void setAssetId(String assetId) { this.assetId = assetId; }
     public void setTransferType(String transferType) { this.transferType = transferType; }
     public void setNodeDid(String nodeDid) { this.nodeDid = nodeDid; }
+    public void setPublisherUserId(String publisherUserId) { this.publisherUserId = publisherUserId; }
+    public void setPublisherOrgId(String publisherOrgId) { this.publisherOrgId = publisherOrgId; }
+    public void setOwnerDeptId(String ownerDeptId) { this.ownerDeptId = ownerDeptId; }
+    public void setRequesterUserId(String requesterUserId) { this.requesterUserId = requesterUserId; }
+    public void setRequesterOrgId(String requesterOrgId) { this.requesterOrgId = requesterOrgId; }
+    public void setApprovalTicket(String approvalTicket) { this.approvalTicket = approvalTicket; }
+    public void setUsagePurpose(String usagePurpose) { this.usagePurpose = usagePurpose; }
     public void setBlockHash(String blockHash) { this.blockHash = blockHash; }
     public void setCreateTime(String createTime) { this.createTime = createTime; }
     public void setDataHash(String dataHash) { this.dataHash = dataHash; }

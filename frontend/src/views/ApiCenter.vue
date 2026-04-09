@@ -53,6 +53,9 @@ const governanceApis = [
   { method: 'GET', path: '/tds/dids/{did}', purpose: '查询 DID 文档和激活状态' },
   { method: 'GET', path: '/tds/contracts/{contractId}', purpose: '查询合同链上状态和本地审计关联' },
   { method: 'GET', path: '/tds/transfers/{transferId}', purpose: '查询传输审计、哈希、字节数和奖励节点' },
+  { method: 'POST', path: '/tds/business/transfers', purpose: '补录一次传输对应的平台申请人、机构、审批单和用途' },
+  { method: 'GET', path: '/tds/business/transfers/{transferId}', purpose: '查询一次传输对应的业务发布、申请和分账台账' },
+  { method: 'GET', path: '/tds/business/settlements', purpose: '按发布账号或申请账号查询近期业务分账台账' },
   { method: 'GET', path: '/tds/tokens', purpose: '查询最近 Token 奖励列表，可按节点过滤' },
   { method: 'GET', path: '/tds/tokens/{nodeAddress}', purpose: '查询节点余额和最近奖励' },
   { method: 'GET', path: '/tds/templates/policy', purpose: '生成策略定义模板，支持多个 consumerDid 并生成多条 permission' },
@@ -79,6 +82,11 @@ const fieldGuides = [
     title: '多个 Asset ID',
     summary: '页面支持一次填多个资产。',
     detail: '系统不会把多个不同资产 ID 硬塞进同一个 `assetsSelector`，而是自动批量创建多条合同定义，每个资产对应一条，便于运营核账与排障。',
+  },
+  {
+    title: 'publisherUserId / requesterUserId',
+    summary: '平台账号层责任归属字段。',
+    detail: '链上 DID 仍然代表连接器节点或机构节点；发布账号和申请账号保留在 MySQL 本地业务台账中，用于审批追溯、运营核账和二次分账。',
   },
 ]
 

@@ -1,8 +1,10 @@
 package org.tds.notary;
 
+import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.tds.contract.DataContractOnChainService;
+import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.audit.AuditLog;
 import org.tds.notary.audit.MyBatisAuditService;
 
@@ -29,14 +31,16 @@ public class TransferAuditService {
     private final MyBatisAuditService auditService;
     private final boolean auditEnabled;
     private final DataContractOnChainService onChainService;
+    private final BusinessUsageService businessUsageService;
     private final Map<String, AuditLog> auditCache = new ConcurrentHashMap<>();
 
     public TransferAuditService(Monitor monitor, MyBatisAuditService auditService, boolean auditEnabled,
-            DataContractOnChainService onChainService) {
+            DataContractOnChainService onChainService, BusinessUsageService businessUsageService) {
         this.monitor = monitor;
         this.auditService = auditService;
         this.auditEnabled = auditEnabled;
         this.onChainService = onChainService;
+        this.businessUsageService = businessUsageService;
     }
 
     /**
@@ -70,12 +74,23 @@ public class TransferAuditService {
         return ServiceResult.success(auditLog);
     }
 
+    public ServiceResult<AuditLog> finalizeTransfer(TransferProcess process) {
+        return finalizeTransfer(process == null ? null : process.getId(),
+                process == null ? null : process.getCorrelationId(),
+                process == null ? null : process.getContractId(), process);
+    }
+
     public ServiceResult<AuditLog> finalizeTransfer(String transferId, String correlationId, String contractId) {
+        return finalizeTransfer(transferId, correlationId, contractId, null);
+    }
+
+    public ServiceResult<AuditLog> finalizeTransfer(String transferId, String correlationId, String contractId, TransferProcess process) {
         var auditLog = findLatestAudit(transferId, correlationId, contractId);
         if (auditLog == null) {
             return ServiceResult.notFound("No audit log found for transfer " + transferId);
         }
 
+        mergeBusinessContext(auditLog, process);
         if (contractId != null && !contractId.isBlank()) {
             auditLog.setContractId(contractId);
         }
@@ -105,15 +120,27 @@ public class TransferAuditService {
         }
 
         updateAudit(auditLog);
+        syncBusinessLedger(auditLog);
         return ServiceResult.success(auditLog);
     }
 
+    public ServiceResult<AuditLog> markTransferFailed(TransferProcess process, String reason) {
+        return markTransferFailed(process == null ? null : process.getId(),
+                process == null ? null : process.getCorrelationId(),
+                process == null ? null : process.getContractId(), reason, process);
+    }
+
     public ServiceResult<AuditLog> markTransferFailed(String transferId, String correlationId, String contractId, String reason) {
+        return markTransferFailed(transferId, correlationId, contractId, reason, null);
+    }
+
+    public ServiceResult<AuditLog> markTransferFailed(String transferId, String correlationId, String contractId, String reason, TransferProcess process) {
         var auditLog = findLatestAudit(transferId, correlationId, contractId);
         if (auditLog == null) {
             return ServiceResult.notFound("No audit log found for transfer " + transferId);
         }
 
+        mergeBusinessContext(auditLog, process);
         if (contractId != null && !contractId.isBlank()) {
             auditLog.setContractId(contractId);
         }
@@ -125,6 +152,7 @@ public class TransferAuditService {
         }
 
         updateAudit(auditLog);
+        syncBusinessLedger(auditLog);
         return ServiceResult.success(auditLog);
     }
 
@@ -142,6 +170,10 @@ public class TransferAuditService {
 
     public boolean isChainReady() {
         return onChainService != null && onChainService.isReady();
+    }
+
+    public BusinessUsageService getBusinessUsageService() {
+        return businessUsageService;
     }
 
     private AuditLog lookupAudit(String transferId) {
@@ -180,5 +212,86 @@ public class TransferAuditService {
             }
         }
         remember(auditLog);
+    }
+
+    private void mergeBusinessContext(AuditLog auditLog, TransferProcess process) {
+        if (auditLog == null) {
+            return;
+        }
+
+        var existingContext = businessUsageService != null
+                ? businessUsageService.findByTransferId(auditLog.getTransferId())
+                : null;
+
+        if (auditLog.getAssetId() == null || auditLog.getAssetId().isBlank()) {
+            auditLog.setAssetId(firstNonBlank(
+                    existingContext == null ? null : existingContext.getAssetId(),
+                    assetId(process)));
+        }
+        auditLog.setRequesterUserId(firstNonBlank(
+                auditLog.getRequesterUserId(),
+                property(process, BusinessUsageService.PROP_REQUESTER_USER_ID),
+                existingContext == null ? null : existingContext.getRequesterUserId()));
+        auditLog.setRequesterOrgId(firstNonBlank(
+                auditLog.getRequesterOrgId(),
+                property(process, BusinessUsageService.PROP_REQUESTER_ORG_ID),
+                existingContext == null ? null : existingContext.getRequesterOrgId()));
+        auditLog.setApprovalTicket(firstNonBlank(
+                auditLog.getApprovalTicket(),
+                property(process, BusinessUsageService.PROP_APPROVAL_TICKET),
+                existingContext == null ? null : existingContext.getApprovalTicket()));
+        auditLog.setUsagePurpose(firstNonBlank(
+                auditLog.getUsagePurpose(),
+                property(process, BusinessUsageService.PROP_USAGE_PURPOSE),
+                existingContext == null ? null : existingContext.getUsagePurpose()));
+        auditLog.setPublisherUserId(firstNonBlank(
+                auditLog.getPublisherUserId(),
+                existingContext == null ? null : existingContext.getPublisherUserId()));
+        auditLog.setPublisherOrgId(firstNonBlank(
+                auditLog.getPublisherOrgId(),
+                existingContext == null ? null : existingContext.getPublisherOrgId()));
+        auditLog.setOwnerDeptId(firstNonBlank(
+                auditLog.getOwnerDeptId(),
+                existingContext == null ? null : existingContext.getOwnerDeptId()));
+    }
+
+    private void syncBusinessLedger(AuditLog auditLog) {
+        if (businessUsageService == null || auditLog == null) {
+            return;
+        }
+
+        var result = businessUsageService.synchronizeFromAudit(auditLog);
+        if (result.failed()) {
+            monitor.warning("[Business] Failed to sync usage ledger for transfer "
+                    + auditLog.getTransferId() + ": " + result.getFailureDetail());
+        }
+    }
+
+    private String property(TransferProcess process, String key) {
+        if (process == null || process.getPrivateProperties() == null) {
+            return null;
+        }
+        var value = process.getPrivateProperties().get(key);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String assetId(TransferProcess process) {
+        if (process == null) {
+            return null;
+        }
+        try {
+            return process.getAssetId();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private String firstNonBlank(String... values) {
+        for (var value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return "";
     }
 }

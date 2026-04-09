@@ -25,6 +25,9 @@ public record WarehouseExecutionPlan(
         String transferType,
         String rewardNodeAddress,
         String rewardNodeDid,
+        String publisherUserId,
+        String publisherOrgId,
+        String ownerDeptId,
         String jdbcUser,
         String jdbcPassword) {
 

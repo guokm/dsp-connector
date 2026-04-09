@@ -29,6 +29,9 @@ public class WarehouseDataSourceFactory implements DataSourceFactory {
     public static final String TRANSFER_TYPE = "transferType";
     public static final String REWARD_NODE_ADDRESS = "rewardNodeAddress";
     public static final String REWARD_NODE_DID = "rewardNodeDid";
+    public static final String PUBLISHER_USER_ID = "publisherUserId";
+    public static final String PUBLISHER_ORG_ID = "publisherOrgId";
+    public static final String OWNER_DEPT_ID = "ownerDeptId";
     public static final String JDBC_USER = "jdbcUser";
     public static final String JDBC_PASSWORD = "jdbcPassword";
 

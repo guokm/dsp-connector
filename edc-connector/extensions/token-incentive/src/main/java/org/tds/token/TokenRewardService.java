@@ -15,6 +15,7 @@ import org.fisco.bcos.sdk.v3.transaction.manager.TransactionProcessorFactory;
 import org.fisco.bcos.sdk.v3.transaction.model.dto.CallResponse;
 import org.fisco.bcos.sdk.v3.transaction.model.dto.TransactionResponse;
 import org.tds.core.bcos.BcosClientService;
+import org.tds.notary.audit.AuditDatabaseSchemaSupport;
 
 import java.math.BigInteger;
 import java.time.Instant;
@@ -82,6 +83,7 @@ public class TokenRewardService {
         ds.setPassword(pass);
         ds.setMinimumIdle(2);
         ds.setMaximumPoolSize(10);
+        AuditDatabaseSchemaSupport.ensureSchema(ds);
 
         Environment env = new Environment("TDS-Token-Env", new JdbcTransactionFactory(), ds);
         Configuration config = new Configuration(env);
@@ -100,14 +102,16 @@ public class TokenRewardService {
      * @param dataSizeBytes 传输的数据总字节数
      * @return ServiceResult 包含本地激励记录 ID 或错误信息
      */
-    public ServiceResult<Long> reward(String contractId, String nodeAddress,
+    public ServiceResult<TokenRewardOutcome> reward(String contractId, String nodeAddress,
                                        String nodeDid, long dataSizeBytes) {
         String resolvedContractId = contractId == null || contractId.isBlank() ? "unknown-transfer" : contractId;
         String rewardId = buildRewardId(resolvedContractId, nodeAddress);
         var existing = findByRewardId(rewardId);
         if (existing != null) {
             monitor.info("[Token] Reward already exists. rewardId=" + rewardId + " status=" + existing.getStatus());
-            return ServiceResult.success(existing.getId());
+            return ServiceResult.success(new TokenRewardOutcome(existing.getId(), rewardId, resolvedContractId,
+                    existing.getRewardAmount() == null ? 0L : existing.getRewardAmount(),
+                    existing.getTxHash(), existing.getStatus()));
         }
 
         long amount = Math.max(1L, (dataSizeBytes + bytesPerToken - 1) / bytesPerToken);
@@ -150,7 +154,7 @@ public class TokenRewardService {
         }
 
         return recordId != null
-                ? ServiceResult.success(recordId)
+                ? ServiceResult.success(new TokenRewardOutcome(recordId, rewardId, resolvedContractId, amount, record.getTxHash(), record.getStatus()))
                 : ServiceResult.unexpected("Failed to write token ledger record");
     }
 

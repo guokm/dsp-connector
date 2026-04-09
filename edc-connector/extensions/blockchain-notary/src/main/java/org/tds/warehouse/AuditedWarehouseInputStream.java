@@ -85,8 +85,12 @@ public class AuditedWarehouseInputStream extends FilterInputStream {
         var auditLog = new AuditLog();
         auditLog.setTransferId(requestId);
         auditLog.setContractId("");
+        auditLog.setAssetId(queryResult.assetId());
         auditLog.setNodeDid(queryResult.nodeDid());
         auditLog.setTransferType(queryResult.transferType());
+        auditLog.setPublisherUserId(queryResult.publisherUserId());
+        auditLog.setPublisherOrgId(queryResult.publisherOrgId());
+        auditLog.setOwnerDeptId(queryResult.ownerDeptId());
         auditLog.setBlockHash("");
         auditLog.setCreateTime(Instant.now().toString());
         var dataHash = HexFormat.of().formatHex(messageDigest.digest());

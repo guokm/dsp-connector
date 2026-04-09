@@ -15,7 +15,7 @@ public class TransferAuditListener implements TransferProcessListener {
 
     @Override
     public void completed(TransferProcess process) {
-        var result = transferAuditService.finalizeTransfer(process.getId(), process.getCorrelationId(), process.getContractId());
+        var result = transferAuditService.finalizeTransfer(process);
         if (result.failed()) {
             monitor.warning("[Audit] Unable to finalize transfer completion for process " + process.getId()
                     + ": " + result.getFailureDetail());
@@ -24,12 +24,12 @@ public class TransferAuditListener implements TransferProcessListener {
 
     @Override
     public void terminated(TransferProcess process) {
-        transferAuditService.markTransferFailed(process.getId(), process.getCorrelationId(), process.getContractId(), process.getErrorDetail());
+        transferAuditService.markTransferFailed(process, process.getErrorDetail());
     }
 
     @Override
     public void suspended(TransferProcess process) {
-        transferAuditService.markTransferFailed(process.getId(), process.getCorrelationId(), process.getContractId(),
+        transferAuditService.markTransferFailed(process,
                 process.getErrorDetail() == null ? "Transfer suspended" : process.getErrorDetail());
     }
 }

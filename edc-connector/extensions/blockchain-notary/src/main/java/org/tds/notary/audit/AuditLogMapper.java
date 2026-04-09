@@ -16,10 +16,14 @@ public interface AuditLogMapper {
 
     @Insert("""
             INSERT INTO audit_log (
-                transfer_id, contract_id, transfer_type, node_did, block_hash, create_time,
+                transfer_id, contract_id, asset_id, transfer_type, node_did,
+                publisher_user_id, publisher_org_id, owner_dept_id, requester_user_id, requester_org_id,
+                approval_ticket, usage_purpose, block_hash, create_time,
                 data_hash, data_size_bytes, status, error_detail, reward_node_address, reward_node_did, raw_query
             ) VALUES (
-                #{transferId}, #{contractId}, #{transferType}, #{nodeDid}, #{blockHash}, #{createTime},
+                #{transferId}, #{contractId}, #{assetId}, #{transferType}, #{nodeDid},
+                #{publisherUserId}, #{publisherOrgId}, #{ownerDeptId}, #{requesterUserId}, #{requesterOrgId},
+                #{approvalTicket}, #{usagePurpose}, #{blockHash}, #{createTime},
                 #{dataHash}, #{dataSizeBytes}, #{status}, #{errorDetail}, #{rewardNodeAddress}, #{rewardNodeDid}, #{rawQuery}
             )
             """)
@@ -30,8 +34,16 @@ public interface AuditLogMapper {
             UPDATE audit_log
             SET transfer_id = #{transferId},
                 contract_id = #{contractId},
+                asset_id = #{assetId},
                 transfer_type = #{transferType},
                 node_did = #{nodeDid},
+                publisher_user_id = #{publisherUserId},
+                publisher_org_id = #{publisherOrgId},
+                owner_dept_id = #{ownerDeptId},
+                requester_user_id = #{requesterUserId},
+                requester_org_id = #{requesterOrgId},
+                approval_ticket = #{approvalTicket},
+                usage_purpose = #{usagePurpose},
                 block_hash = #{blockHash},
                 create_time = #{createTime},
                 data_hash = #{dataHash},
@@ -49,8 +61,16 @@ public interface AuditLogMapper {
             SELECT id,
                    transfer_id AS transferId,
                    contract_id AS contractId,
+                   asset_id AS assetId,
                    transfer_type AS transferType,
                    node_did AS nodeDid,
+                   publisher_user_id AS publisherUserId,
+                   publisher_org_id AS publisherOrgId,
+                   owner_dept_id AS ownerDeptId,
+                   requester_user_id AS requesterUserId,
+                   requester_org_id AS requesterOrgId,
+                   approval_ticket AS approvalTicket,
+                   usage_purpose AS usagePurpose,
                    block_hash AS blockHash,
                    create_time AS createTime,
                    data_hash AS dataHash,
@@ -71,8 +91,16 @@ public interface AuditLogMapper {
             SELECT id,
                    transfer_id AS transferId,
                    contract_id AS contractId,
+                   asset_id AS assetId,
                    transfer_type AS transferType,
                    node_did AS nodeDid,
+                   publisher_user_id AS publisherUserId,
+                   publisher_org_id AS publisherOrgId,
+                   owner_dept_id AS ownerDeptId,
+                   requester_user_id AS requesterUserId,
+                   requester_org_id AS requesterOrgId,
+                   approval_ticket AS approvalTicket,
+                   usage_purpose AS usagePurpose,
                    block_hash AS blockHash,
                    create_time AS createTime,
                    data_hash AS dataHash,

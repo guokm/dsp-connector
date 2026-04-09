@@ -55,9 +55,10 @@ public class WarehouseQueryService {
                 } : queryResult.closeAction());
 
         monitor.info("Warehouse query prepared for asset " + assetId + " using mode " + plan.mode() + ".");
-        return Result.success(new WarehouseQueryResult(auditedInputStream, queryResult.fileName(), queryResult.mediaType(),
+        return Result.success(new WarehouseQueryResult(auditedInputStream, queryResult.assetId(), queryResult.fileName(), queryResult.mediaType(),
                 queryResult.rawQuery(), queryResult.nodeDid(), queryResult.transferType(),
-                queryResult.rewardNodeAddress(), queryResult.rewardNodeDid(), () -> {
+                queryResult.rewardNodeAddress(), queryResult.rewardNodeDid(),
+                queryResult.publisherUserId(), queryResult.publisherOrgId(), queryResult.ownerDeptId(), () -> {
                 }));
     }
 

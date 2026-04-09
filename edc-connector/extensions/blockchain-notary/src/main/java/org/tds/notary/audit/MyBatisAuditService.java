@@ -7,6 +7,8 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.tds.notary.business.PlatformUsageMapper;
+import org.tds.notary.business.PlatformUsageRecord;
 
 /**
  * 纯 Java EDC 环境下使用 MyBatis Plus 持久化的配置与单例启动器
@@ -19,6 +21,7 @@ public class MyBatisAuditService {
         dataSource.setJdbcUrl(url);
         dataSource.setUsername(user);
         dataSource.setPassword(pass);
+        AuditDatabaseSchemaSupport.ensureSchema(dataSource);
 
         // 利用 MyBatis 无 Spring 环境构建 SqlSession
         Environment environment = new Environment("TDS-Audit-Env", new JdbcTransactionFactory(), dataSource);
@@ -27,6 +30,7 @@ public class MyBatisAuditService {
 
         // 显式 SQL 映射，避免运行时依赖 MyBatis-Plus SQL 注入器。
         configuration.addMapper(AuditLogMapper.class);
+        configuration.addMapper(PlatformUsageMapper.class);
 
         sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(configuration);
         System.out.println("MyBatis-Plus MySQL 审计日志模块启动完成!");
@@ -71,6 +75,56 @@ public class MyBatisAuditService {
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             return session.getMapper(AuditLogMapper.class).findLatestByContractId(contractId);
+        }
+    }
+
+    public void insertUsage(PlatformUsageRecord record) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(PlatformUsageMapper.class).insert(record);
+        }
+    }
+
+    public void updateUsage(PlatformUsageRecord record) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(PlatformUsageMapper.class).updateById(record);
+        }
+    }
+
+    public PlatformUsageRecord findUsageByTransferId(String transferId) {
+        if (sqlSessionFactory == null || transferId == null || transferId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(PlatformUsageMapper.class).findByTransferId(transferId);
+        }
+    }
+
+    public PlatformUsageRecord findLatestUsageByContractId(String contractId) {
+        if (sqlSessionFactory == null || contractId == null || contractId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(PlatformUsageMapper.class).findLatestByContractId(contractId);
+        }
+    }
+
+    public java.util.List<PlatformUsageRecord> findRecentUsages(String publisherUserId, String requesterUserId, int limit) {
+        if (sqlSessionFactory == null) {
+            return java.util.List.of();
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(PlatformUsageMapper.class).findRecent(publisherUserId, requesterUserId, Math.max(1, limit));
         }
     }
 }

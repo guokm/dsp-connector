@@ -59,6 +59,9 @@ public class WarehouseAccessControlService {
         var transferType = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.TRANSFER_TYPE), template.transferType(), defaultTransferType);
         var rewardNodeAddress = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_ADDRESS), defaultRewardNodeAddress);
         var rewardNodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_DID), defaultRewardNodeDid, nodeDid);
+        var publisherUserId = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.PUBLISHER_USER_ID));
+        var publisherOrgId = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.PUBLISHER_ORG_ID));
+        var ownerDeptId = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.OWNER_DEPT_ID));
         var rawQuery = template.sql() != null ? template.sql() : "SELECT * FROM " + template.tableName();
         var bodyTemplate = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_BODY), template.bodyTemplate());
         var httpMethod = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_METHOD), template.httpMethod(), "GET");
@@ -70,6 +73,7 @@ public class WarehouseAccessControlService {
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.TIMEOUT_SECONDS, template.timeoutSeconds()),
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.FETCH_SIZE, template.fetchSize()),
                 rawQuery, nodeDid, transferType, rewardNodeAddress, rewardNodeDid,
+                publisherUserId, publisherOrgId, ownerDeptId,
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_USER),
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_PASSWORD));
     }
@@ -103,6 +107,9 @@ public class WarehouseAccessControlService {
         var nodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.NODE_DID), defaultNodeDid);
         var rewardNodeAddress = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_ADDRESS), defaultRewardNodeAddress);
         var rewardNodeDid = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.REWARD_NODE_DID), defaultRewardNodeDid, nodeDid);
+        var publisherUserId = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.PUBLISHER_USER_ID));
+        var publisherOrgId = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.PUBLISHER_ORG_ID));
+        var ownerDeptId = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.OWNER_DEPT_ID));
         var httpMethod = firstNonBlank(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_METHOD), "GET");
         var bodyTemplate = trimToNull(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_BODY));
         var headers = extractInlineHeaders(sourceDataAddress);
@@ -111,7 +118,7 @@ public class WarehouseAccessControlService {
                 httpMethod.toUpperCase(Locale.ROOT), bodyTemplate, headers, fileName, mediaType,
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.TIMEOUT_SECONDS, 30),
                 intProperty(sourceDataAddress, WarehouseDataSourceFactory.FETCH_SIZE, 500), rawQuery, nodeDid, transferType,
-                rewardNodeAddress, rewardNodeDid,
+                rewardNodeAddress, rewardNodeDid, publisherUserId, publisherOrgId, ownerDeptId,
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_USER),
                 sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.JDBC_PASSWORD)));
     }

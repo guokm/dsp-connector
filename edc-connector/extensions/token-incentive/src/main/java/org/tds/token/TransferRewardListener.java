@@ -5,6 +5,7 @@ import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.audit.AuditLog;
+import org.tds.notary.business.BusinessUsageService;
 
 /**
  * EDC 数据传输完成监听器 —— Token 激励触发点
@@ -37,17 +38,20 @@ public class TransferRewardListener implements TransferProcessListener {
     private final Monitor monitor;
     private final TokenRewardService tokenRewardService;
     private final TransferAuditService transferAuditService;
+    private final BusinessUsageService businessUsageService;
     private final String defaultNodeAddress;
     private final String defaultNodeDid;
 
     public TransferRewardListener(Monitor monitor,
             TokenRewardService tokenRewardService,
             TransferAuditService transferAuditService,
+            BusinessUsageService businessUsageService,
             String defaultNodeAddress,
             String defaultNodeDid) {
         this.monitor = monitor;
         this.tokenRewardService = tokenRewardService;
         this.transferAuditService = transferAuditService;
+        this.businessUsageService = businessUsageService;
         this.defaultNodeAddress = defaultNodeAddress;
         this.defaultNodeDid = defaultNodeDid;
     }
@@ -82,9 +86,14 @@ public class TransferRewardListener implements TransferProcessListener {
 
         var result = tokenRewardService.reward(contractId, nodeAddress, nodeDid, dataBytes);
         if (result.succeeded()) {
-            monitor.info("[Token] Reward issued. ledgerRecordId=" + result.getContent());
+            var outcome = result.getContent();
+            monitor.info("[Token] Reward issued. ledgerRecordId=" + outcome.recordId());
+            syncBusinessReward(process, auditLog, nodeAddress, nodeDid, outcome);
         } else {
             monitor.warning("[Token] Reward failed: " + result.getFailureDetail());
+            syncBusinessReward(process, auditLog, nodeAddress, nodeDid,
+                    new TokenRewardOutcome(null, contractId + ":" + nodeAddress, contractId, 0L,
+                            "CHAIN_ERROR:" + result.getFailureDetail(), "FAILED"));
         }
     }
 
@@ -128,5 +137,32 @@ public class TransferRewardListener implements TransferProcessListener {
             return null;
         }
         return extractor.apply(auditLog);
+    }
+
+    private void syncBusinessReward(TransferProcess process, AuditLog auditLog, String nodeAddress, String nodeDid, TokenRewardOutcome outcome) {
+        if (businessUsageService == null) {
+            return;
+        }
+
+        String transferId = process == null ? null : process.getId();
+        String contractId = firstNonBlank(
+                process == null ? null : process.getContractId(),
+                auditLog == null ? null : auditLog.getContractId(),
+                outcome.contractId());
+        String assetId = auditLog == null ? null : auditLog.getAssetId();
+
+        var result = businessUsageService.updateRewardOutcome(
+                transferId,
+                contractId,
+                assetId,
+                nodeAddress,
+                nodeDid,
+                outcome.rewardAmount(),
+                outcome.txHash(),
+                outcome.status());
+        if (result.failed()) {
+            monitor.warning("[Business] Failed to sync reward outcome for transfer "
+                    + transferId + ": " + result.getFailureDetail());
+        }
     }
 }

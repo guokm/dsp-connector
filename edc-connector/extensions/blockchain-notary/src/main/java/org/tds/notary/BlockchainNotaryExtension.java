@@ -5,6 +5,7 @@ import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.contract.DataContractOnChainService;
+import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.audit.MyBatisAuditService;
 
 @Extension("TDS Blockchain Notary Extension")
@@ -45,8 +46,10 @@ public class BlockchainNotaryExtension implements ServiceExtension {
         DataContractOnChainService onChainService = context.hasService(DataContractOnChainService.class)
                 ? context.getService(DataContractOnChainService.class)
                 : null;
-        var transferAuditService = new TransferAuditService(context.getMonitor(), auditService, auditEnabled, onChainService);
+        var businessUsageService = new BusinessUsageService(context.getMonitor(), auditService, auditEnabled);
+        var transferAuditService = new TransferAuditService(context.getMonitor(), auditService, auditEnabled, onChainService, businessUsageService);
         context.registerService(TransferAuditService.class, transferAuditService);
+        context.registerService(BusinessUsageService.class, businessUsageService);
         context.getMonitor().info("Transfer audit service registered.");
 
         if (context.hasService(TransferProcessObservable.class)) {

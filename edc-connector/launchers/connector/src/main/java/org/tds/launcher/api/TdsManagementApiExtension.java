@@ -11,6 +11,7 @@ import org.tds.contract.DataContractOnChainService;
 import org.tds.core.bcos.BcosClientService;
 import org.tds.identity.DidService;
 import org.tds.notary.TransferAuditService;
+import org.tds.notary.business.BusinessUsageService;
 import org.tds.token.TokenRewardService;
 
 @Extension("TDS Management API Extension")
@@ -41,6 +42,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
                 () -> context.hasService(DidService.class) ? context.getService(DidService.class) : null,
                 () -> context.hasService(DataContractOnChainService.class) ? context.getService(DataContractOnChainService.class) : null,
                 () -> context.hasService(TransferAuditService.class) ? context.getService(TransferAuditService.class) : null,
+                () -> context.hasService(BusinessUsageService.class) ? context.getService(BusinessUsageService.class) : null,
                 () -> context.hasService(TokenRewardService.class) ? context.getService(TokenRewardService.class) : null,
                 context.getSetting(TOKEN_ENABLED, false),
                 context.getSetting(LOCAL_NODE_DID, "did:tds:local-node"),

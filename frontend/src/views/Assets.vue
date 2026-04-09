@@ -22,6 +22,9 @@ function defaultForm() {
     queryTemplateId: '',
     queryParams: '',
     nodeDid: 'did:tds:warehouse-node',
+    publisherUserId: '',
+    publisherOrgId: '',
+    ownerDeptId: '',
     rewardNodeAddress: '',
     rewardNodeDid: '',
     fileName: '',
@@ -37,6 +40,9 @@ const payloadPreview = computed(() => {
     queryTemplateId: form.value.queryTemplateId || 'mockCustomerRisk',
     queryParams: form.value.queryParams,
     nodeDid: form.value.nodeDid,
+    publisherUserId: form.value.publisherUserId,
+    publisherOrgId: form.value.publisherOrgId,
+    ownerDeptId: form.value.ownerDeptId,
     rewardNodeAddress: form.value.rewardNodeAddress,
     rewardNodeDid: form.value.rewardNodeDid,
     fileName: form.value.fileName,
@@ -60,6 +66,20 @@ function getTemplateId(row) {
 function getRewardNode(row) {
   const address = getAddress(row)
   return address.rewardNodeDid || address.rewardNodeAddress || '-'
+}
+
+function getPublisher(row) {
+  const properties = getProperties(row)
+  const address = getAddress(row)
+  return properties.publisherUserId || address.publisherUserId || '-'
+}
+
+function getOwnership(row) {
+  const properties = getProperties(row)
+  const address = getAddress(row)
+  const org = properties.publisherOrgId || address.publisherOrgId || '-'
+  const dept = properties.ownerDeptId || address.ownerDeptId || '-'
+  return `${org} / ${dept}`
 }
 
 async function load() {
@@ -126,7 +146,7 @@ onMounted(load)
           <div class="panel-heading">
             <div>
               <h3 class="panel-title">资产清单</h3>
-              <p class="panel-subtitle">重点看 `queryTemplateId`、奖励节点信息和资产说明是否一致，这些会直接影响后续合同绑定与 Token 结算。</p>
+              <p class="panel-subtitle">重点看 `queryTemplateId`、发布归属、奖励节点信息和资产说明是否一致，这些会直接影响后续合同绑定、审计归责与 Token 结算。</p>
             </div>
           </div>
 
@@ -139,6 +159,12 @@ onMounted(load)
             </el-table-column>
             <el-table-column label="查询模板" min-width="170" show-overflow-tooltip>
               <template #default="{ row }">{{ getTemplateId(row) }}</template>
+            </el-table-column>
+            <el-table-column label="发布人" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ getPublisher(row) }}</template>
+            </el-table-column>
+            <el-table-column label="归属组织/部门" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">{{ getOwnership(row) }}</template>
             </el-table-column>
             <el-table-column label="奖励节点" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">{{ getRewardNode(row) }}</template>
@@ -182,6 +208,10 @@ onMounted(load)
                     <div class="help-item">
                       <div class="help-title">GroupWarehouse 类型</div>
                       <div class="help-text">表示这是“数仓查询型资产”。传输时不会直接读本地文件，而是先按模板去执行 JDBC/HTTP 查询，再把结果流式推给消费方。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">平台账号归属</div>
+                      <div class="help-text">发布时要把 `publisherUserId`、`publisherOrgId`、`ownerDeptId` 一起登记。链上仍记录节点 DID，但平台需要靠这三项做责任归属和二次分账。</div>
                     </div>
                     <div class="help-item">
                       <div class="help-title">奖励节点归属</div>
@@ -241,6 +271,17 @@ onMounted(load)
                 </template>
                 <el-input v-model="form.nodeDid" placeholder="did:tds:warehouse-node" />
                 <div class="form-tip">这是资产归属节点的身份标识，主要用于治理查询、审计和链上 DID 关联，不是数据库地址。</div>
+              </el-form-item>
+              <el-form-item label="发布账号">
+                <el-input v-model="form.publisherUserId" placeholder="user-provider-001" />
+                <div class="form-tip">平台内真正发布该资产的业务账号。它不直接上链，但会进入本地审计和业务台账。</div>
+              </el-form-item>
+              <el-form-item label="发布机构">
+                <el-input v-model="form.publisherOrgId" placeholder="org-provider" />
+              </el-form-item>
+              <el-form-item label="归属部门">
+                <el-input v-model="form.ownerDeptId" placeholder="dept-risk-center" />
+                <div class="form-tip">建议按实际收益归属部门维护，后续分账、统计和报表都用这个字段聚合。</div>
               </el-form-item>
               <el-form-item>
                 <template #label>

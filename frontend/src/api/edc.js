@@ -179,6 +179,9 @@ export function buildWarehouseAssetPayload({
   nodeDid,
   rewardNodeAddress,
   rewardNodeDid,
+  publisherUserId,
+  publisherOrgId,
+  ownerDeptId,
   fileName,
   mediaType = 'text/csv',
 }) {
@@ -191,6 +194,9 @@ export function buildWarehouseAssetPayload({
 
   if (rewardNodeAddress) dataAddress.rewardNodeAddress = rewardNodeAddress
   if (rewardNodeDid) dataAddress.rewardNodeDid = rewardNodeDid
+  if (publisherUserId) dataAddress.publisherUserId = publisherUserId
+  if (publisherOrgId) dataAddress.publisherOrgId = publisherOrgId
+  if (ownerDeptId) dataAddress.ownerDeptId = ownerDeptId
   if (fileName) dataAddress.fileName = fileName
   if (mediaType) dataAddress.mediaType = mediaType
 
@@ -202,6 +208,9 @@ export function buildWarehouseAssetPayload({
       description: description || '',
       contenttype: mediaType,
       version: '1.0',
+      publisherUserId: publisherUserId || '',
+      publisherOrgId: publisherOrgId || '',
+      ownerDeptId: ownerDeptId || '',
     },
     dataAddress,
   }
@@ -212,6 +221,10 @@ export function buildTransferRequestPayload({
   contractId,
   connectorAddress,
   destinationUrl,
+  requesterUserId,
+  requesterOrgId,
+  approvalTicket,
+  usagePurpose,
 }) {
   return {
     '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
@@ -224,6 +237,12 @@ export function buildTransferRequestPayload({
     dataDestination: {
       type: 'HttpData',
       baseUrl: destinationUrl,
+    },
+    privateProperties: {
+      'tds.business.requesterUserId': requesterUserId || '',
+      'tds.business.requesterOrgId': requesterOrgId || '',
+      'tds.business.approvalTicket': approvalTicket || '',
+      'tds.business.usagePurpose': usagePurpose || '',
     },
   }
 }
@@ -347,6 +366,21 @@ export async function getTdsContract(contractId) {
 
 export async function getTdsTransfer(transferId) {
   const response = await http.get(`/tds/transfers/${encodeURIComponent(transferId)}`)
+  return response.data
+}
+
+export async function recordTransferBusinessContext(payload) {
+  const response = await http.post('/tds/business/transfers', payload)
+  return response.data
+}
+
+export async function getTdsBusinessTransfer(transferId) {
+  const response = await http.get(`/tds/business/transfers/${encodeURIComponent(transferId)}`)
+  return response.data
+}
+
+export async function listTdsBusinessSettlements(params = {}) {
+  const response = await http.get('/tds/business/settlements', { params })
   return response.data
 }
 
