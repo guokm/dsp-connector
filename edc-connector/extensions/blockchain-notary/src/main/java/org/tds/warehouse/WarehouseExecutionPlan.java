@@ -25,6 +25,8 @@ public record WarehouseExecutionPlan(
         String transferType,
         String rewardNodeAddress,
         String rewardNodeDid,
+        String connectorId,
+        String connectorName,
         String publisherUserId,
         String publisherOrgId,
         String ownerDeptId,

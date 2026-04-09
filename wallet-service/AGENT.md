@@ -1,0 +1,22 @@
+# 联盟链个人钱包项目管理档案 (WALLET-SERVICE AGENT)
+
+## 模块定位
+独立于 Connector 之外的联盟链个人钱包服务，负责维护用户钱包主档、分账流水，以及把平台到个人钱包的分账事实写入联盟链。
+
+## 技术栈
+- JDK 21
+- Spring Boot 3.4.7
+- MyBatis + MySQL
+- FISCO BCOS Java SDK 3.5.0
+
+## 当前职责
+- 管理 `user_wallet_account` 钱包账户主档
+- 管理 `wallet_settlement_ledger` 分账流水
+- 提供钱包账户与分账流水 REST API
+- 提供分账触发接口，按 `publisherUserId + connectorId` 绑定关系落分账
+- 在链路可用时调用 `UserWalletSettlement` 合约完成链上存证
+- 对外暴露 `/api/wallet/status`、`/api/wallet/wallets*`、`/api/wallet/wallet-settlements*`
+- 默认使用 MySQL `tds_wallet`，并通过 `x-api-key` 与 Connector / 业务系统对接
+
+## 维护要求
+- 后续如果修改钱包表结构、REST 接口、链上存证逻辑或容器启动方式，必须同步更新本文件。

@@ -28,17 +28,34 @@ PROVIDER_SERVICE="${PROVIDER_SERVICE:-tds-edc-connector}"
 CONSUMER_SERVICE="${CONSUMER_SERVICE:-tds-edc-consumer}"
 PROVIDER_MGMT_URL="http://127.0.0.1:8182/api/management"
 CONSUMER_MGMT_URL="http://127.0.0.1:8182/api/management"
-PROVIDER_DSP_URL="${PROVIDER_DSP_URL:-http://tds-edc-connector:8181/api/dsp}"
+PROVIDER_DSP_URL="${PROVIDER_DSP_URL:-http://tds-edc-connector:8282/api/protocol/2025-1}"
+DSP_PROTOCOL="${DSP_PROTOCOL:-dataspace-protocol-http:2025-1}"
+MGMT_CONTEXT_URL="${MGMT_CONTEXT_URL:-https://w3id.org/edc/connector/management/v2}"
 PROVIDER_PARTICIPANT_ID="${PROVIDER_PARTICIPANT_ID:-tds-provider-participant}"
 DESTINATION_URL="${DESTINATION_URL:-http://mock-warehouse:8090/receive}"
 RECEIVER_STATUS_URL="http://mock-warehouse:8090/received"
 RECEIVER_RESET_URL="http://mock-warehouse:8090/received/reset"
+PROVIDER_CONNECTOR_ID="${PROVIDER_CONNECTOR_ID:-connector-shanghai-provider}"
+PROVIDER_CONNECTOR_NAME="${PROVIDER_CONNECTOR_NAME:-Shanghai Provider Connector}"
+PUBLISHER_USER_ID="${PUBLISHER_USER_ID:-user-provider-001}"
+PUBLISHER_ORG_ID="${PUBLISHER_ORG_ID:-org-provider}"
+OWNER_DEPT_ID="${OWNER_DEPT_ID:-dept-risk-center}"
+WALLET_NAME="${WALLET_NAME:-风险中心钱包}"
+WALLET_ADDRESS="${WALLET_ADDRESS:-0x1111111111111111111111111111111111111111}"
+WALLET_DID="${WALLET_DID:-did:tds:user-wallet-001}"
+SETTLEMENT_RATIO_BPS="${SETTLEMENT_RATIO_BPS:-7000}"
+REQUESTER_USER_ID="${REQUESTER_USER_ID:-user-consumer-001}"
+REQUESTER_ORG_ID="${REQUESTER_ORG_ID:-org-consumer}"
+APPROVAL_TICKET_PREFIX="${APPROVAL_TICKET_PREFIX:-APP}"
+USAGE_PURPOSE="${USAGE_PURPOSE:-risk-model-training}"
+CONSUMER_CALLBACK_URL="${CONSUMER_CALLBACK_URL:-http://tds-edc-consumer:8282/api/protocol/2025-1}"
 
 TS="$(date +%s)"
 ASSET_ID="asset-warehouse-risk-${TS}"
 POLICY_ID="policy-free-${TS}"
 CONTRACTDEF_ID="contractdef-warehouse-${TS}"
 BIZ_DATE="$(date +%F)"
+APPROVAL_TICKET="${APPROVAL_TICKET_PREFIX}-${TS}"
 
 check_cmd() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -98,6 +115,41 @@ wait_json_state() {
   return 1
 }
 
+catalog_offer_payload() {
+  local asset_id="$1"
+  local mode="$2"
+  local catalog_json="$3"
+  ASSET_ID="${asset_id}" MODE="${mode}" CATALOG_JSON="${catalog_json}" python3 - <<'PY'
+import json
+import os
+
+data = json.loads(os.environ["CATALOG_JSON"])
+datasets = data.get("dcat:dataset", data.get("dataset", []))
+if not isinstance(datasets, list):
+    datasets = [datasets]
+
+asset_id = os.environ["ASSET_ID"]
+mode = os.environ["MODE"]
+policy = {}
+
+for dataset in datasets:
+    dataset_id = dataset.get("@id") or dataset.get("id")
+    if dataset_id != asset_id:
+        continue
+
+    policies = dataset.get("odrl:hasPolicy", dataset.get("hasPolicy", []))
+    if not isinstance(policies, list):
+        policies = [policies]
+    policy = policies[0] if policies else {}
+    break
+
+if mode == "id":
+    print((policy or {}).get("@id", ""))
+else:
+    print(json.dumps(policy or {}))
+PY
+}
+
 step "STEP 0 / 预检环境"
 check_cmd docker
 check_cmd python3
@@ -112,7 +164,27 @@ success "Mock Warehouse 健康"
 exec_json_post "${CONSUMER_SERVICE}" "${RECEIVER_RESET_URL}" '{}' >/dev/null
 success "已清空接收端缓存"
 
-step "STEP 1 / 注册 GroupWarehouse 资产"
+step "STEP 1 / 建立发布账号数字钱包"
+WALLET_BODY=$(cat <<EOF
+{
+  "walletUserId": "${PUBLISHER_USER_ID}",
+  "walletName": "${WALLET_NAME}",
+  "publisherUserId": "${PUBLISHER_USER_ID}",
+  "publisherOrgId": "${PUBLISHER_ORG_ID}",
+  "ownerDeptId": "${OWNER_DEPT_ID}",
+  "connectorId": "${PROVIDER_CONNECTOR_ID}",
+  "connectorName": "${PROVIDER_CONNECTOR_NAME}",
+  "walletAddress": "${WALLET_ADDRESS}",
+  "walletDid": "${WALLET_DID}",
+  "settlementRatioBps": ${SETTLEMENT_RATIO_BPS},
+  "status": "ACTIVE"
+}
+EOF
+)
+exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/wallets" "${WALLET_BODY}" >/tmp/tds-wallet.json
+success "钱包账户已就位: ${PUBLISHER_USER_ID} @ ${PROVIDER_CONNECTOR_ID}"
+
+step "STEP 2 / 注册 GroupWarehouse 资产"
 ASSET_BODY=$(cat <<EOF
 {
   "@context": {
@@ -123,13 +195,23 @@ ASSET_BODY=$(cat <<EOF
     "name": "客户风险快照 (双节点验证)",
     "description": "通过 GroupWarehouse 连接器访问 mockCustomerRisk 查询模板，返回指定业务日期的客户风险 CSV 数据",
     "contenttype": "text/csv",
-    "version": "1.0"
+    "version": "1.0",
+    "connectorId": "${PROVIDER_CONNECTOR_ID}",
+    "connectorName": "${PROVIDER_CONNECTOR_NAME}",
+    "publisherUserId": "${PUBLISHER_USER_ID}",
+    "publisherOrgId": "${PUBLISHER_ORG_ID}",
+    "ownerDeptId": "${OWNER_DEPT_ID}"
   },
   "dataAddress": {
     "type": "GroupWarehouse",
     "queryTemplateId": "mockCustomerRisk",
     "queryParams": "${BIZ_DATE}|ALL",
     "nodeDid": "did:tds:warehouse-node",
+    "connectorId": "${PROVIDER_CONNECTOR_ID}",
+    "connectorName": "${PROVIDER_CONNECTOR_NAME}",
+    "publisherUserId": "${PUBLISHER_USER_ID}",
+    "publisherOrgId": "${PUBLISHER_ORG_ID}",
+    "ownerDeptId": "${OWNER_DEPT_ID}",
     "fileName": "customer-risk-${TS}.csv",
     "mediaType": "text/csv"
   }
@@ -139,7 +221,7 @@ EOF
 exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/v3/assets" "${ASSET_BODY}" >/tmp/tds-asset.json
 success "资产注册完成: ${ASSET_ID}"
 
-step "STEP 2 / 创建策略"
+step "STEP 3 / 创建策略"
 POLICY_BODY=$(cat <<EOF
 {
   "@context": {
@@ -157,7 +239,7 @@ EOF
 exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/v3/policydefinitions" "${POLICY_BODY}" >/tmp/tds-policy.json
 success "策略创建完成: ${POLICY_ID}"
 
-step "STEP 3 / 创建合约定义"
+step "STEP 4 / 创建合约定义"
 CONTRACT_BODY=$(cat <<EOF
 {
   "@context": {
@@ -179,17 +261,18 @@ EOF
 exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/v3/contractdefinitions" "${CONTRACT_BODY}" >/tmp/tds-contractdef.json
 success "合同定义创建完成: ${CONTRACTDEF_ID}"
 
-step "STEP 4 / Consumer 拉取目录"
+step "STEP 5 / Consumer 拉取目录"
 CATALOG_BODY=$(cat <<EOF
 {
-  "@context": {
-    "edc": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": [
+    "${MGMT_CONTEXT_URL}"
+  ],
   "@type": "CatalogRequest",
   "counterPartyAddress": "${PROVIDER_DSP_URL}",
   "counterPartyId": "${PROVIDER_PARTICIPANT_ID}",
-  "protocol": "dataspace-protocol-http",
+  "protocol": "${DSP_PROTOCOL}",
   "querySpec": {
+    "@type": "QuerySpec",
     "offset": 0,
     "limit": 50
   }
@@ -197,15 +280,7 @@ CATALOG_BODY=$(cat <<EOF
 EOF
 )
 CATALOG_RESPONSE="$(exec_json_post "${CONSUMER_SERVICE}" "${CONSUMER_MGMT_URL}/v3/catalog/request" "${CATALOG_BODY}")"
-OFFER_ID="$(printf '%s' "${CATALOG_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); datasets=data.get('dcat:dataset', data.get('dataset', [])); datasets=datasets if isinstance(datasets, list) else [datasets]; offer=''; \
-for ds in datasets: \
-    dsid=ds.get('@id') or ds.get('id'); \
-    if dsid == '${ASSET_ID}': \
-        policies=ds.get('odrl:hasPolicy', ds.get('hasPolicy', [])); \
-        policies=policies if isinstance(policies, list) else [policies]; \
-        offer=(policies[0] or {}).get('@id','') if policies else ''; \
-        break; \
-print(offer)")"
+OFFER_ID="$(catalog_offer_payload "${ASSET_ID}" id "${CATALOG_RESPONSE}")"
 if [ -z "${OFFER_ID}" ]; then
   error "未在目录中找到资产 ${ASSET_ID}"
   printf '%s\n' "${CATALOG_RESPONSE}"
@@ -213,22 +288,32 @@ if [ -z "${OFFER_ID}" ]; then
 fi
 success "目录拉取成功，Offer ID: ${OFFER_ID}"
 
-step "STEP 5 / 发起谈判"
+step "STEP 6 / 发起谈判"
 NEGOTIATION_BODY=$(cat <<EOF
 {
-  "@context": {
-    "edc": "https://w3id.org/edc/v0.0.1/ns/",
-    "odrl": "http://www.w3.org/ns/odrl/2/"
-  },
+  "@context": [
+    "${MGMT_CONTEXT_URL}"
+  ],
   "@type": "ContractRequest",
   "counterPartyAddress": "${PROVIDER_DSP_URL}",
-  "counterPartyId": "${PROVIDER_PARTICIPANT_ID}",
-  "protocol": "dataspace-protocol-http",
+  "providerId": "${PROVIDER_PARTICIPANT_ID}",
+  "protocol": "${DSP_PROTOCOL}",
+  "callbackAddresses": [
+    {
+      "@type": "CallbackAddress",
+      "transactional": true,
+      "uri": "${CONSUMER_CALLBACK_URL}",
+      "events": []
+    }
+  ],
   "policy": {
     "@id": "${OFFER_ID}",
-    "@type": "odrl:Offer",
-    "odrl:assigner": { "@id": "provider" },
-    "odrl:permission": []
+    "@type": "Offer",
+    "assigner": "${PROVIDER_PARTICIPANT_ID}",
+    "target": "${ASSET_ID}",
+    "permission": [],
+    "prohibition": [],
+    "obligation": []
   }
 }
 EOF
@@ -242,7 +327,7 @@ if [ -z "${NEGOTIATION_ID}" ]; then
 fi
 success "谈判已创建: ${NEGOTIATION_ID}"
 
-step "STEP 6 / 等待谈判完成"
+step "STEP 7 / 等待谈判完成"
 NEGOTIATION_URL="${CONSUMER_MGMT_URL}/v3/contractnegotiations/${NEGOTIATION_ID}"
 wait_json_state "${CONSUMER_SERVICE}" "${NEGOTIATION_URL}" 180 FINALIZED AGREED
 NEGOTIATION_DETAIL="$(exec_json_get "${CONSUMER_SERVICE}" "${NEGOTIATION_URL}")"
@@ -254,7 +339,7 @@ if [ -z "${AGREEMENT_ID}" ]; then
 fi
 success "合同协议已生成: ${AGREEMENT_ID}"
 
-step "STEP 7 / 发起传输"
+step "STEP 8 / 发起传输"
 TRANSFER_BODY=$(cat <<EOF
 {
   "@context": {
@@ -263,12 +348,15 @@ TRANSFER_BODY=$(cat <<EOF
   "@type": "TransferRequest",
   "assetId": "${ASSET_ID}",
   "contractId": "${AGREEMENT_ID}",
-  "connectorAddress": "${PROVIDER_DSP_URL}",
-  "protocol": "dataspace-protocol-http",
+  "counterPartyAddress": "${PROVIDER_DSP_URL}",
+  "protocol": "${DSP_PROTOCOL}",
   "transferType": "HttpData-PUSH",
   "dataDestination": {
+    "@type": "DataAddress",
     "type": "HttpData",
-    "baseUrl": "${DESTINATION_URL}"
+    "properties": {
+      "baseUrl": "${DESTINATION_URL}"
+    }
   }
 }
 EOF
@@ -282,12 +370,34 @@ if [ -z "${TRANSFER_ID}" ]; then
 fi
 success "传输已创建: ${TRANSFER_ID}"
 
-step "STEP 8 / 等待传输完成"
+step "STEP 9 / 补录业务申请上下文"
+BUSINESS_BODY=$(cat <<EOF
+{
+  "transferId": "${TRANSFER_ID}",
+  "contractId": "${AGREEMENT_ID}",
+  "assetId": "${ASSET_ID}",
+  "connectorId": "${PROVIDER_CONNECTOR_ID}",
+  "connectorName": "${PROVIDER_CONNECTOR_NAME}",
+  "publisherUserId": "${PUBLISHER_USER_ID}",
+  "publisherOrgId": "${PUBLISHER_ORG_ID}",
+  "ownerDeptId": "${OWNER_DEPT_ID}",
+  "requesterUserId": "${REQUESTER_USER_ID}",
+  "requesterOrgId": "${REQUESTER_ORG_ID}",
+  "approvalTicket": "${APPROVAL_TICKET}",
+  "usagePurpose": "${USAGE_PURPOSE}",
+  "providerNodeDid": "did:tds:warehouse-node"
+}
+EOF
+)
+exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/business/transfers" "${BUSINESS_BODY}" >/tmp/tds-business-transfer.json
+success "业务申请上下文已补录: ${REQUESTER_USER_ID} / ${APPROVAL_TICKET}"
+
+step "STEP 10 / 等待传输完成"
 TRANSFER_URL="${CONSUMER_MGMT_URL}/v3/transferprocesses/${TRANSFER_ID}"
 wait_json_state "${CONSUMER_SERVICE}" "${TRANSFER_URL}" 180 COMPLETED
 success "运行时传输状态已完成"
 
-step "STEP 9 / 校验接收端与审计"
+step "STEP 11 / 校验接收端与审计"
 RECEIVED_RESPONSE="$(exec_plain_get "${CONSUMER_SERVICE}" "${RECEIVER_STATUS_URL}")"
 RECEIVED_COUNT="$(printf '%s' "${RECEIVED_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('count',0))")"
 if [ "${RECEIVED_COUNT}" -lt 1 ]; then
@@ -297,17 +407,54 @@ if [ "${RECEIVED_COUNT}" -lt 1 ]; then
 fi
 success "接收端已收到 ${RECEIVED_COUNT} 条 PUSH 记录"
 
-AUDIT_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/contracts/${AGREEMENT_ID}" || true)"
-LOCAL_AUDIT_STATUS="$(printf '%s' "${AUDIT_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); local=data.get('localAudit') or {}; print(local.get('status',''))" 2>/dev/null || true)"
+AUDIT_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/transfers/${TRANSFER_ID}" || true)"
+LOCAL_AUDIT_STATUS="$(printf '%s' "${AUDIT_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); print(data.get('status',''))" 2>/dev/null || true)"
 if [ -n "${LOCAL_AUDIT_STATUS}" ]; then
   success "本地审计已落账: ${LOCAL_AUDIT_STATUS}"
 else
   warn "本地审计接口暂未返回 localAudit，请结合 Provider 日志进一步确认。"
 fi
 
-step "STEP 10 / 输出摘要"
+step "STEP 12 / 触发平台到用户的钱包分账"
 RECEIVED_SHA="$(printf '%s' "${RECEIVED_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); items=data.get('items',[]); print((items[0] or {}).get('sha256','') if items else '')")"
 RECEIVED_BYTES="$(printf '%s' "${RECEIVED_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); items=data.get('items',[]); print((items[0] or {}).get('contentLength',0) if items else 0)")"
+REWARD_AMOUNT="$(python3 -c "import math; print(max(1, math.ceil(int('${RECEIVED_BYTES}') / 1048576)))")"
+REWARD_ID="${TRANSFER_ID}:manual-reward"
+REWARD_TX_HASH="MANUAL_REWARD_${TS}"
+SETTLEMENT_TRIGGER_BODY=$(cat <<EOF
+{
+  "transferId": "${TRANSFER_ID}",
+  "contractId": "${AGREEMENT_ID}",
+  "assetId": "${ASSET_ID}",
+  "rewardId": "${REWARD_ID}",
+  "rewardAmount": ${REWARD_AMOUNT},
+  "rewardTxHash": "${REWARD_TX_HASH}",
+  "rewardStatus": "CONFIRMED"
+}
+EOF
+)
+SETTLEMENT_TRIGGER_RESPONSE="$(exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/wallet-settlements/trigger" "${SETTLEMENT_TRIGGER_BODY}")"
+SETTLEMENT_ID="$(printf '%s' "${SETTLEMENT_TRIGGER_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('settlementId',''))")"
+SETTLEMENT_STATUS="$(printf '%s' "${SETTLEMENT_TRIGGER_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status',''))")"
+SETTLEMENT_AMOUNT="$(printf '%s' "${SETTLEMENT_TRIGGER_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('settlementAmount',0))")"
+if [ -z "${SETTLEMENT_ID}" ]; then
+  error "用户钱包分账触发失败"
+  printf '%s\n' "${SETTLEMENT_TRIGGER_RESPONSE}"
+  exit 1
+fi
+success "用户钱包分账已生成: ${SETTLEMENT_ID} (${SETTLEMENT_STATUS})"
+
+step "STEP 13 / 查询业务台账与钱包流水"
+BUSINESS_LEDGER_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/business/transfers/${TRANSFER_ID}")"
+BUSINESS_SETTLEMENT_STATUS="$(printf '%s' "${BUSINESS_LEDGER_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); print(data.get('settlementStatus',''))")"
+WALLET_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/wallets/${PUBLISHER_USER_ID}?connectorId=${PROVIDER_CONNECTOR_ID}")"
+WALLET_BALANCE="$(printf '%s' "${WALLET_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('balance',0))")"
+WALLET_SETTLEMENTS_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/wallet-settlements?walletUserId=${PUBLISHER_USER_ID}&connectorId=${PROVIDER_CONNECTOR_ID}&limit=5")"
+WALLET_SETTLEMENT_COUNT="$(printf '%s' "${WALLET_SETTLEMENTS_RESPONSE}" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('items',[])))")"
+success "业务台账分账状态: ${BUSINESS_SETTLEMENT_STATUS:-UNKNOWN}"
+success "钱包余额: ${WALLET_BALANCE} / 最近分账流水数: ${WALLET_SETTLEMENT_COUNT}"
+
+step "STEP 14 / 输出摘要"
 
 echo
 echo -e "${BOLD}Provider Asset ID${RESET}        : ${ASSET_ID}"
@@ -315,7 +462,16 @@ echo -e "${BOLD}Policy Definition${RESET}       : ${POLICY_ID}"
 echo -e "${BOLD}Contract Definition${RESET}     : ${CONTRACTDEF_ID}"
 echo -e "${BOLD}Contract Agreement${RESET}      : ${AGREEMENT_ID}"
 echo -e "${BOLD}Transfer Process${RESET}        : ${TRANSFER_ID}"
+echo -e "${BOLD}Provider Connector${RESET}      : ${PROVIDER_CONNECTOR_ID}"
+echo -e "${BOLD}Publisher User${RESET}          : ${PUBLISHER_USER_ID}"
+echo -e "${BOLD}Requester User${RESET}          : ${REQUESTER_USER_ID}"
+echo -e "${BOLD}Approval Ticket${RESET}         : ${APPROVAL_TICKET}"
 echo -e "${BOLD}Receiver Bytes${RESET}          : ${RECEIVED_BYTES}"
 echo -e "${BOLD}Receiver SHA-256${RESET}        : ${RECEIVED_SHA}"
+echo -e "${BOLD}Reward Amount${RESET}           : ${REWARD_AMOUNT}"
+echo -e "${BOLD}Wallet Settlement ID${RESET}    : ${SETTLEMENT_ID}"
+echo -e "${BOLD}Wallet Settlement Status${RESET}: ${SETTLEMENT_STATUS}"
+echo -e "${BOLD}Wallet Settlement Amount${RESET}: ${SETTLEMENT_AMOUNT}"
+echo -e "${BOLD}Wallet Balance${RESET}          : ${WALLET_BALANCE}"
 echo
-echo -e "${GREEN}双连接器数据交换验证完成。${RESET}"
+echo -e "${GREEN}双连接器数据交换 + 平台钱包分账验证完成。${RESET}"

@@ -17,11 +17,13 @@ public interface AuditLogMapper {
     @Insert("""
             INSERT INTO audit_log (
                 transfer_id, contract_id, asset_id, transfer_type, node_did,
+                connector_id, connector_name,
                 publisher_user_id, publisher_org_id, owner_dept_id, requester_user_id, requester_org_id,
                 approval_ticket, usage_purpose, block_hash, create_time,
                 data_hash, data_size_bytes, status, error_detail, reward_node_address, reward_node_did, raw_query
             ) VALUES (
                 #{transferId}, #{contractId}, #{assetId}, #{transferType}, #{nodeDid},
+                #{connectorId}, #{connectorName},
                 #{publisherUserId}, #{publisherOrgId}, #{ownerDeptId}, #{requesterUserId}, #{requesterOrgId},
                 #{approvalTicket}, #{usagePurpose}, #{blockHash}, #{createTime},
                 #{dataHash}, #{dataSizeBytes}, #{status}, #{errorDetail}, #{rewardNodeAddress}, #{rewardNodeDid}, #{rawQuery}
@@ -37,6 +39,8 @@ public interface AuditLogMapper {
                 asset_id = #{assetId},
                 transfer_type = #{transferType},
                 node_did = #{nodeDid},
+                connector_id = #{connectorId},
+                connector_name = #{connectorName},
                 publisher_user_id = #{publisherUserId},
                 publisher_org_id = #{publisherOrgId},
                 owner_dept_id = #{ownerDeptId},
@@ -64,6 +68,8 @@ public interface AuditLogMapper {
                    asset_id AS assetId,
                    transfer_type AS transferType,
                    node_did AS nodeDid,
+                   connector_id AS connectorId,
+                   connector_name AS connectorName,
                    publisher_user_id AS publisherUserId,
                    publisher_org_id AS publisherOrgId,
                    owner_dept_id AS ownerDeptId,
@@ -94,6 +100,8 @@ public interface AuditLogMapper {
                    asset_id AS assetId,
                    transfer_type AS transferType,
                    node_did AS nodeDid,
+                   connector_id AS connectorId,
+                   connector_name AS connectorName,
                    publisher_user_id AS publisherUserId,
                    publisher_org_id AS publisherOrgId,
                    owner_dept_id AS ownerDeptId,

@@ -12,12 +12,16 @@
   - 本地 `token_ledger` 台账查询
   - 余额查询
 - `TransferRewardListener` 在真实 `TransferProcess.completed` 事件中触发奖励
+- 奖励确认后会继续调用 `WalletServiceClient`，按 `publisherUserId + connectorId` 远程触发独立钱包服务生成用户分账流水
 
 ## 数据落点
 - MySQL `tds_audit.token_ledger`
 - 链上 `IncentiveToken`
+- 远程钱包服务 `tds_wallet.wallet_settlement_ledger`
+- 链上 `UserWalletSettlement`
 
 ## 逻辑变更记录
 - Init: 创建扩展实体框架。
 - Feature: 补齐奖励幂等、台账记录和余额查询。
+- Feature: 奖励闭环已扩展到用户钱包二次分账，成功奖励后会自动调用独立 `wallet-service` 写用户分账流水和链上分账存证，并把结果回写到 `platform_usage_ledger`。
 - Feature: 已通过 `@Extension` 明确扩展身份，避免运行时发现漂移。

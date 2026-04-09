@@ -4,7 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY server.py .
 ENV MOCK_WAREHOUSE_PORT=8090
-ENV MOCK_WAREHOUSE_WORKERS=2
+ENV MOCK_WAREHOUSE_WORKERS=1
 ENV MOCK_WAREHOUSE_THREADS=4
 EXPOSE 8090
 HEALTHCHECK --interval=10s --timeout=5s --retries=6 \

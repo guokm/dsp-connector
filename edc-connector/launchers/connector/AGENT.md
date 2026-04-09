@@ -2,8 +2,50 @@
 ## 职责: 应用程序启动包，负责将所有定制的 EDC 扩展与原生依赖合服。
 ## 逻辑变更记录:
 - Init: 创建配置文件。
-- Feature: 运行时已显式装配 `boot`、`connector-core`、`control-plane-core`、`dsp`、`management-api`、`data-plane-http` 和全部 TDS 自定义扩展，形成可启动的 fat jar。
+- Feature: 运行时已显式装配 `boot`、`connector-core`、`control-plane-core`、`management-api`、`data-plane-http`、DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 和全部 TDS 自定义扩展，形成可启动的 fat jar。
+- Feature: 新增 `TdsJsonTransformerExtension`，通过 launcher 自身的 SPI 资源把 `JsonValue -> Object` 泛型转换器注册进运行时，修复 PUSH 传输完成阶段的 DataAddress 反序列化问题。
 - Feature: 新增 `TdsManagementApiExtension`，通过 launcher 自身的 SPI 资源把只读治理接口注册进 management API context。
 - Feature: 引入 EDC 官方 Postgres SQL store 与 `sql-bootstrapper`，策略、合同定义、合同谈判、传输过程与 EDR 不再使用内存态；`config.properties` 默认区分 Postgres 状态库与 MySQL 审计库。
-- Feature: 管理接口标准端口已固定为 `8182`，基础 API / DSP 入口为 `8181`；健康检查改走 `/api/management/tds/status`。
+- Feature: Provider 默认对外端口仍为 `8181/8182`，双节点演示中的 Consumer 映射为 `8281/8282`；容器健康检查继续使用 `/api/check/health`，而 `/api/management/tds/status` 作为治理状态查询接口保留。
 - Feature: 统一接口说明位置为 `frontend` 的“接口总览”页和 `docs/接口总览与存储说明.md`。
+- Feature: 管理接口已新增钱包能力：`/tds/wallets` 与 `/tds/wallet-settlements` 当前作为独立 `wallet-service` 的代理入口，并在 `/tds/status`、`/tds/persistence` 中暴露钱包服务状态与落点。
+- Feature: 管理接口已补齐业务补录与分账触发能力：`/tds/business/transfers` 用于回填业务申请上下文，`/tds/wallet-settlements/trigger` 用于平台到用户钱包的手工/补偿分账。
+- Feature: `tools/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
+- Feature: 当前 `config.properties` 已改为通过 `tds.wallet.service.*` 指向外部钱包服务；Launcher 不再把钱包主档/分账流水落到 Connector 自己的 `tds_audit` 库里。
+
+## 常见问题补充
+
+### 1. Connector 暴露哪些端口，各自做什么
+- `8181`：业务口 / 协议口。对应 `web.http.port=8181`、`web.http.path=/api`，主要承载健康检查、DSP 协议入口和对外业务接口，例如 `/api/check/health`、`/api/dsp`。
+- `8182`：管理口。对应 `web.http.management.port=8182`、`web.http.management.path=/api/management`，主要承载 EDC management API 和 TDS 自定义治理接口，例如 `/api/management/v3/*`、`/api/management/tds/*`。
+- 双 Connector 演示中，Provider 宿主机映射仍是 `8181/8182`，Consumer 为 `8281 -> 8181`、`8282 -> 8182`，便于同机启动两套节点。
+
+### 2. 注册到链上的地址是什么
+- 当前仓库默认没有写死任何真实链上合约地址，以下配置项都需要在部署合约后自行回填：
+  - `tds.did.contract.registry.address`
+  - `tds.blockchain.contract.notary.address`
+  - `tds.blockchain.contract.token.address`
+  - `tds.blockchain.contract.wallet-settlement.address`
+- 节点身份默认配置为 `did:tds:local-node`，默认对外服务地址是 `http://localhost:8181/api/dsp`。如果开启 DID 注册，写到链上的通常就是这个 DID 及其 service endpoint。
+- 默认链能力开关均为关闭状态，只有在 `tds.blockchain.enabled=true`、`tds.did.enabled=true` 等开关打开且地址配置完整后，才会真正发起链上注册 / 存证。
+
+### 3. 哪些流程有回调 / 监听功能
+- 合同谈判流程有回调：`NegotiationAnchorListener` 实现 `ContractNegotiationListener`，在 `requested/finalized/terminated` 状态变更时被 EDC 回调。当前最关键的是 `finalized`，Provider 会在这里尝试把合约锚定上链。
+- 传输流程有两套回调：
+  - `TransferAuditListener` 实现 `TransferProcessListener`，在 `completed/terminated/suspended` 时补审计台账。
+  - `TransferRewardListener` 实现 `TransferProcessListener`，在 `completed/terminated` 时做 Token 奖励和钱包分账。
+- DSP 协议本身也支持 HTTP callback。`tools/demo-flow.sh` 发起谈判请求时会传 `callbackAddresses`，默认回调到 Consumer 的 `/api/protocol/2025-1`。
+
+### 4. launchers 在 Eclipse 里怎么启动
+- Launcher fat jar 的主类是 `org.eclipse.edc.boot.system.runtime.BaseRuntime`，不是项目里单独写的 `main` 类。
+- 推荐方式：
+  1. 将 `edc-connector` 作为 Maven 多模块项目导入 Eclipse。
+  2. 新建 `Run Configurations -> Java Application`。
+  3. `Main class` 填 `org.eclipse.edc.boot.system.runtime.BaseRuntime`。
+  4. `Project` 选择 `launchers/connector` 所在模块。
+  5. `Working directory` 设为 `edc-connector/launchers/connector`。
+  6. `VM arguments` 填 `-Dedc.fs.config=config.properties`。
+- 如果工作目录不是 `launchers/connector`，则把 VM 参数改成绝对路径，例如：
+  `-Dedc.fs.config=/Users/guokemeng/own/code/dsp-connector/edc-connector/launchers/connector/config.properties`
+- 这和容器里的启动方式一致，本质上就是执行：
+  `java -Dedc.fs.config=config.properties -jar app.jar`

@@ -62,6 +62,7 @@ public class JdbcWarehouseQueryExecutor implements WarehouseQueryExecutor {
             return Result.success(new WarehouseQueryResult(inputStream, executionPlan.assetId(), executionPlan.fileName(), executionPlan.mediaType(),
                     sql, executionPlan.nodeDid(), executionPlan.transferType(),
                     executionPlan.rewardNodeAddress(), executionPlan.rewardNodeDid(),
+                    executionPlan.connectorId(), executionPlan.connectorName(),
                     executionPlan.publisherUserId(), executionPlan.publisherOrgId(), executionPlan.ownerDeptId(), closeAction));
         } catch (Exception e) {
             return Result.failure("Failed to execute JDBC warehouse query: " + e.getMessage());

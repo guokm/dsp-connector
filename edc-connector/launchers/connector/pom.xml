@@ -41,6 +41,36 @@
             <artifactId>dsp</artifactId>
             <version>${edc.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>dsp-http-api-base-configuration</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>dsp-http-api-configuration-2025</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>dsp-version-http-api</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>dsp-catalog-http-api-2025</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>dsp-negotiation-http-api-2025</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>dsp-transfer-process-http-api-2025</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
         <!-- Management API：暴露 /v2/assets, /v2/contractdefinitions 等管理端点 -->
         <dependency>
             <groupId>org.eclipse.edc</groupId>
@@ -78,6 +108,11 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.edc</groupId>
+            <artifactId>transform-lib</artifactId>
+            <version>${edc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
             <artifactId>api-core</artifactId>
         </dependency>
         <dependency>
@@ -87,6 +122,11 @@
         <dependency>
             <groupId>org.eclipse.edc</groupId>
             <artifactId>control-api-configuration</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.edc</groupId>
+            <artifactId>control-plane-api</artifactId>
+            <version>${edc.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.edc</groupId>

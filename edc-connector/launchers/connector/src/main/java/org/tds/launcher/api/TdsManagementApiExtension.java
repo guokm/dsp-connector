@@ -13,6 +13,7 @@ import org.tds.identity.DidService;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.business.BusinessUsageService;
 import org.tds.token.TokenRewardService;
+import org.tds.wallet.client.WalletServiceClient;
 
 @Extension("TDS Management API Extension")
 public class TdsManagementApiExtension implements ServiceExtension {
@@ -44,6 +45,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
                 () -> context.hasService(TransferAuditService.class) ? context.getService(TransferAuditService.class) : null,
                 () -> context.hasService(BusinessUsageService.class) ? context.getService(BusinessUsageService.class) : null,
                 () -> context.hasService(TokenRewardService.class) ? context.getService(TokenRewardService.class) : null,
+                () -> context.hasService(WalletServiceClient.class) ? context.getService(WalletServiceClient.class) : null,
                 context.getSetting(TOKEN_ENABLED, false),
                 context.getSetting(LOCAL_NODE_DID, "did:tds:local-node"),
                 typeManager);

@@ -54,6 +54,10 @@ services:
       TDS_AUDIT_DB_URL: jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
       TDS_AUDIT_DB_USER: root
       TDS_AUDIT_DB_PASS: "${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"
+      TDS_WALLET_ENABLED: "true"
+      TDS_WALLET_SERVICE_BASE_URL: http://tds-wallet-service:8091/api/wallet
+      TDS_WALLET_SERVICE_API_KEY: "${TDS_WALLET_API_KEY:-password}"
+      TDS_WALLET_SERVICE_TIMEOUT_MS: "15000"
       EDC_DATASOURCE_STATE_URL: jdbc:postgresql://tds-consumer-postgres:5432/${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}
       EDC_DATASOURCE_STATE_USER: "${TDS_CONSUMER_STATE_DB_USER:-postgres}"
       EDC_DATASOURCE_STATE_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD:-TDS_Consumer_State_Change_Me_2024}"
@@ -66,6 +70,8 @@ services:
       tds-consumer-postgres:
         condition: service_healthy
       mock-warehouse:
+        condition: service_healthy
+      tds-wallet-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]

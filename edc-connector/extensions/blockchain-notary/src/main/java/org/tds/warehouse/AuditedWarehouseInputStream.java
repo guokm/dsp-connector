@@ -88,6 +88,8 @@ public class AuditedWarehouseInputStream extends FilterInputStream {
         auditLog.setAssetId(queryResult.assetId());
         auditLog.setNodeDid(queryResult.nodeDid());
         auditLog.setTransferType(queryResult.transferType());
+        auditLog.setConnectorId(queryResult.connectorId());
+        auditLog.setConnectorName(queryResult.connectorName());
         auditLog.setPublisherUserId(queryResult.publisherUserId());
         auditLog.setPublisherOrgId(queryResult.publisherOrgId());
         auditLog.setOwnerDeptId(queryResult.ownerDeptId());

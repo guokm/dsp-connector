@@ -58,6 +58,11 @@ const governanceApis = [
   { method: 'GET', path: '/tds/business/settlements', purpose: '按发布账号或申请账号查询近期业务分账台账' },
   { method: 'GET', path: '/tds/tokens', purpose: '查询最近 Token 奖励列表，可按节点过滤' },
   { method: 'GET', path: '/tds/tokens/{nodeAddress}', purpose: '查询节点余额和最近奖励' },
+  { method: 'POST', path: '/tds/wallets', purpose: '创建或更新用户数字钱包账户' },
+  { method: 'GET', path: '/tds/wallets', purpose: '按钱包账号或 Connector 查询钱包账户' },
+  { method: 'GET', path: '/tds/wallets/{walletUserId}', purpose: '读取某个钱包账号在指定 Connector 下的钱包信息' },
+  { method: 'GET', path: '/tds/wallet-settlements', purpose: '按钱包账号或 Connector 查询用户分账流水' },
+  { method: 'GET', path: '/tds/wallet-settlements/{settlementId}', purpose: '读取单条用户分账流水' },
   { method: 'GET', path: '/tds/templates/policy', purpose: '生成策略定义模板，支持多个 consumerDid 并生成多条 permission' },
   { method: 'GET', path: '/tds/templates/contract-definition', purpose: '生成合同定义模板，多个 assetId 会展开成多条合同定义' },
 ]
@@ -88,6 +93,11 @@ const fieldGuides = [
     summary: '平台账号层责任归属字段。',
     detail: '链上 DID 仍然代表连接器节点或机构节点；发布账号和申请账号保留在 MySQL 本地业务台账中，用于审批追溯、运营核账和二次分账。',
   },
+  {
+    title: 'connectorId',
+    summary: '业务可识别的发布 Connector 标识。',
+    detail: '`nodeDid` 解决的是可信身份，`connectorId` 解决的是平台路由和核账口径。数字钱包与用户分账会按 `publisherUserId + connectorId` 绑定，而不是只靠 DID 推断。',
+  },
 ]
 
 const storageHighlights = computed(() => {
@@ -101,12 +111,12 @@ const storageHighlights = computed(() => {
     },
     {
       title: '审计与奖励台账',
-      description: '本地审计、奖励结算和 DID 缓存保留在 MySQL，方便联调、补偿和运营核账。',
+      description: '本地审计、奖励结算、数字钱包和用户分账流水保留在 MySQL，方便联调、补偿和运营核账。',
       payload: persistence.value.auditAndRewards,
     },
     {
       title: '链上事实',
-      description: '身份、合同存证和 Token 余额最终以 FISCO BCOS 合约状态为准。',
+      description: '身份、合同存证、Token 奖励和用户分账存证最终以 FISCO BCOS 合约状态为准。',
       payload: persistence.value.blockchain,
     },
   ]
@@ -243,7 +253,7 @@ onMounted(load)
           <div class="panel-heading">
             <div>
               <h3 class="panel-title">治理状态快照</h3>
-              <p class="panel-subtitle">启动验证时，优先看这段 JSON；它已经覆盖链、身份、合同、审计和 Token 五条链路。</p>
+              <p class="panel-subtitle">启动验证时，优先看这段 JSON；它已经覆盖链、身份、合同、审计、Token 和数字钱包六条链路。</p>
             </div>
           </div>
           <pre class="data-pre">{{ JSON.stringify(status, null, 2) }}</pre>

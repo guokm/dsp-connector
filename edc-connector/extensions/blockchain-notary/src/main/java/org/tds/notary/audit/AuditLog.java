@@ -13,6 +13,8 @@ public class AuditLog {
     private String assetId;        // 资产 ID
     private String transferType; // "IN" or "OUT"
     private String nodeDid;        // 通信方身份
+    private String connectorId;
+    private String connectorName;
     private String publisherUserId;
     private String publisherOrgId;
     private String ownerDeptId;
@@ -36,6 +38,8 @@ public class AuditLog {
     public String getAssetId() { return assetId; }
     public String getTransferType() { return transferType; }
     public String getNodeDid() { return nodeDid; }
+    public String getConnectorId() { return connectorId; }
+    public String getConnectorName() { return connectorName; }
     public String getPublisherUserId() { return publisherUserId; }
     public String getPublisherOrgId() { return publisherOrgId; }
     public String getOwnerDeptId() { return ownerDeptId; }
@@ -59,6 +63,8 @@ public class AuditLog {
     public void setAssetId(String assetId) { this.assetId = assetId; }
     public void setTransferType(String transferType) { this.transferType = transferType; }
     public void setNodeDid(String nodeDid) { this.nodeDid = nodeDid; }
+    public void setConnectorId(String connectorId) { this.connectorId = connectorId; }
+    public void setConnectorName(String connectorName) { this.connectorName = connectorName; }
     public void setPublisherUserId(String publisherUserId) { this.publisherUserId = publisherUserId; }
     public void setPublisherOrgId(String publisherOrgId) { this.publisherOrgId = publisherOrgId; }
     public void setOwnerDeptId(String ownerDeptId) { this.ownerDeptId = ownerDeptId; }

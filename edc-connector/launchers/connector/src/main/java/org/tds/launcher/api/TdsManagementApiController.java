@@ -22,7 +22,14 @@ import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.business.PlatformUsageRecord;
 import org.tds.token.TokenLedgerRecord;
 import org.tds.token.TokenRewardService;
+import org.tds.wallet.client.WalletServiceClient;
+import org.tds.wallet.client.WalletServiceHttpResponse;
+import org.tds.wallet.client.WalletServiceStatus;
+import org.tds.wallet.client.WalletSettlementOutcome;
+import org.tds.wallet.client.WalletSettlementRequest;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +44,7 @@ public class TdsManagementApiController {
     private final Supplier<TransferAuditService> auditServiceSupplier;
     private final Supplier<BusinessUsageService> businessUsageServiceSupplier;
     private final Supplier<TokenRewardService> tokenRewardServiceSupplier;
+    private final Supplier<WalletServiceClient> walletServiceClientSupplier;
     private final boolean tokenEnabled;
     private final String localDid;
     private final TypeManager typeManager;
@@ -47,6 +55,7 @@ public class TdsManagementApiController {
             Supplier<TransferAuditService> auditServiceSupplier,
             Supplier<BusinessUsageService> businessUsageServiceSupplier,
             Supplier<TokenRewardService> tokenRewardServiceSupplier,
+            Supplier<WalletServiceClient> walletServiceClientSupplier,
             boolean tokenEnabled,
             String localDid, TypeManager typeManager) {
         this.bcosClientServiceSupplier = bcosClientServiceSupplier;
@@ -55,6 +64,7 @@ public class TdsManagementApiController {
         this.auditServiceSupplier = auditServiceSupplier;
         this.businessUsageServiceSupplier = businessUsageServiceSupplier;
         this.tokenRewardServiceSupplier = tokenRewardServiceSupplier;
+        this.walletServiceClientSupplier = walletServiceClientSupplier;
         this.tokenEnabled = tokenEnabled;
         this.localDid = localDid;
         this.typeManager = typeManager;
@@ -67,6 +77,7 @@ public class TdsManagementApiController {
         var auditService = auditService();
         var businessUsageService = businessUsageService();
         var tokenRewardService = tokenRewardService();
+        var walletServiceClient = walletServiceClient();
         var body = new LinkedHashMap<String, Object>();
         body.put("blockchain", blockchainStatus());
         body.put("did", didStatus());
@@ -74,6 +85,7 @@ public class TdsManagementApiController {
         body.put("audit", serviceStatus(auditService != null, "TransferAuditService"));
         body.put("businessLedger", serviceStatus(businessUsageService != null && businessUsageService.isEnabled(), "BusinessUsageService"));
         body.put("token", serviceStatus(tokenRewardService != null && tokenRewardService.isChainReady(), "IncentiveToken"));
+        body.put("wallet", walletStatus(walletServiceClient));
         return json(body);
     }
 
@@ -150,10 +162,16 @@ public class TdsManagementApiController {
         record.setTransferId(request.getTransferId());
         record.setContractId(request.getContractId());
         record.setAssetId(request.getAssetId());
+        record.setConnectorId(request.getConnectorId());
+        record.setConnectorName(request.getConnectorName());
+        record.setPublisherUserId(request.getPublisherUserId());
+        record.setPublisherOrgId(request.getPublisherOrgId());
+        record.setOwnerDeptId(request.getOwnerDeptId());
         record.setRequesterUserId(request.getRequesterUserId());
         record.setRequesterOrgId(request.getRequesterOrgId());
         record.setApprovalTicket(request.getApprovalTicket());
         record.setUsagePurpose(request.getUsagePurpose());
+        record.setProviderNodeDid(request.getProviderNodeDid());
 
         var result = businessUsageService.recordTransferContext(record);
         if (result.failed()) {
@@ -193,6 +211,142 @@ public class TdsManagementApiController {
                 "requesterUserId", requesterUserId == null ? "" : requesterUserId,
                 "items", businessUsageService.findRecent(publisherUserId, requesterUserId, limit).stream().map(this::mapUsage).toList()
         ));
+    }
+
+    @POST
+    @Path("/wallets")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response upsertWallet(WalletAccountRequest request) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        if (request == null) {
+            return failure("wallet request is required", Response.Status.BAD_REQUEST);
+        }
+        // 对前端仍然保留 /tds/wallets 入口，但运行时实际转发到独立钱包服务。
+        return proxyWalletPost("/wallets", request);
+    }
+
+    @GET
+    @Path("/wallets")
+    public Response wallets(
+            @QueryParam("walletUserId") String walletUserId,
+            @QueryParam("connectorId") String connectorId,
+            @DefaultValue("20") @QueryParam("limit") int limit) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        return proxyWalletGet("/wallets", Map.of(
+                "walletUserId", firstNonBlank(walletUserId),
+                "connectorId", firstNonBlank(connectorId),
+                "limit", String.valueOf(limit)));
+    }
+
+    @GET
+    @Path("/wallets/{walletUserId}")
+    public Response wallet(@PathParam("walletUserId") String walletUserId,
+            @QueryParam("connectorId") String connectorId) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        return proxyWalletGet("/wallets/" + encodePathSegment(walletUserId), Map.of(
+                "connectorId", firstNonBlank(connectorId)));
+    }
+
+    @GET
+    @Path("/wallet-settlements")
+    public Response walletSettlements(
+            @QueryParam("walletUserId") String walletUserId,
+            @QueryParam("connectorId") String connectorId,
+            @DefaultValue("20") @QueryParam("limit") int limit) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        return proxyWalletGet("/wallet-settlements", Map.of(
+                "walletUserId", firstNonBlank(walletUserId),
+                "connectorId", firstNonBlank(connectorId),
+                "limit", String.valueOf(limit)));
+    }
+
+    @GET
+    @Path("/wallet-settlements/{settlementId}")
+    public Response walletSettlement(@PathParam("settlementId") String settlementId) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        return proxyWalletGet("/wallet-settlements/" + encodePathSegment(settlementId), Map.of());
+    }
+
+    @POST
+    @Path("/wallet-settlements/trigger")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response triggerWalletSettlement(WalletSettlementTriggerRequest request) {
+        var walletServiceClient = walletServiceClient();
+        var businessUsageService = businessUsageService();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        if (businessUsageService == null) {
+            return unavailable("BusinessUsageService is not registered");
+        }
+        if (request == null) {
+            return failure("wallet settlement trigger request is required", Response.Status.BAD_REQUEST);
+        }
+        if (isBlank(request.getTransferId()) && isBlank(request.getContractId())) {
+            return failure("transferId or contractId is required", Response.Status.BAD_REQUEST);
+        }
+        if (request.getRewardAmount() == null || request.getRewardAmount() <= 0) {
+            return failure("rewardAmount must be greater than 0", Response.Status.BAD_REQUEST);
+        }
+
+        var usageRecord = !isBlank(request.getTransferId()) ? businessUsageService.findByTransferId(request.getTransferId()) : null;
+        if (usageRecord == null && !isBlank(request.getContractId())) {
+            usageRecord = businessUsageService.findLatestByContractId(request.getContractId());
+        }
+        if (usageRecord != null && (isBlank(usageRecord.getPublisherUserId()) || isBlank(usageRecord.getConnectorId()))) {
+            var transferAuditService = auditService();
+            var audit = transferAuditService == null ? null
+                    : transferAuditService.findLatestAudit(request.getTransferId(), null, request.getContractId());
+            if (audit != null) {
+                var syncResult = businessUsageService.synchronizeFromAudit(audit);
+                if (syncResult.succeeded()) {
+                    usageRecord = syncResult.getContent();
+                }
+            }
+        }
+        if (usageRecord == null) {
+            var transferAuditService = auditService();
+            var audit = transferAuditService == null ? null
+                    : transferAuditService.findLatestAudit(request.getTransferId(), null, request.getContractId());
+            if (audit != null) {
+                var syncResult = businessUsageService.synchronizeFromAudit(audit);
+                if (syncResult.succeeded()) {
+                    usageRecord = syncResult.getContent();
+                }
+            }
+        }
+        if (usageRecord == null) {
+            return failure("No business usage ledger found for the provided transfer/contract", Response.Status.NOT_FOUND);
+        }
+
+        if (isBlank(usageRecord.getAssetId()) && !isBlank(request.getAssetId())) {
+            usageRecord.setAssetId(request.getAssetId());
+        }
+
+        var settlementRequest = buildWalletSettlementRequest(usageRecord, request);
+        var result = walletServiceClient.triggerSettlement(settlementRequest);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
+        }
+
+        // 手工触发场景下也要同步回写业务台账，保证运营侧查询口径不分自动/补偿。
+        syncBusinessWalletOutcome(businessUsageService, usageRecord, result.getContent());
+        return json(mapWalletSettlement(result.getContent()));
     }
 
     @GET
@@ -257,12 +411,22 @@ public class TdsManagementApiController {
                         store("audit_log", "Local transfer audit cache and reconciliation ledger"),
                         store("token_ledger", "Reward settlement ledger and tx history"),
                         store("platform_usage_ledger", "Business publish/use/settlement ledger for platform accounts"))));
+        body.put("walletService", Map.of(
+                "service", "tds-wallet-service",
+                "engine", "Spring Boot 3.4.7",
+                "runtime", "JDK 21",
+                "database", "tds-mysql",
+                "databaseName", "tds_wallet",
+                "tables", List.of(
+                        store("user_wallet_account", "Digital wallet account registry for publishers"),
+                        store("wallet_settlement_ledger", "Connector-to-user settlement ledger"))));
         body.put("blockchain", Map.of(
                 "network", "FISCO BCOS",
                 "contracts", List.of(
                         store("DIDRegistry", "DID identities and service endpoints"),
                         store("DataContractNotary", "Contract anchoring and transfer state"),
-                        store("IncentiveToken", "TDST balance and on-chain reward minting"))));
+                        store("IncentiveToken", "TDST balance and on-chain reward minting"),
+                        store("UserWalletSettlement", "Connector-to-user settlement anchoring"))));
         return json(body);
     }
 
@@ -334,10 +498,46 @@ public class TdsManagementApiController {
         return tokenRewardServiceSupplier == null ? null : tokenRewardServiceSupplier.get();
     }
 
+    private WalletServiceClient walletServiceClient() {
+        return walletServiceClientSupplier == null ? null : walletServiceClientSupplier.get();
+    }
+
     private Map<String, Object> serviceStatus(boolean ready, String name) {
         var body = new LinkedHashMap<String, Object>();
         body.put("service", name);
         body.put("ready", ready);
+        return body;
+    }
+
+    private Map<String, Object> walletStatus(WalletServiceClient walletServiceClient) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("service", "AllianceChainPersonalWallet");
+        body.put("enabled", walletServiceClient != null && walletServiceClient.isEnabled());
+        body.put("ready", false);
+        body.put("chainReady", false);
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return body;
+        }
+
+        var statusResult = walletServiceClient.getStatus();
+        if (statusResult.failed()) {
+            body.put("message", statusResult.getFailureDetail());
+            return body;
+        }
+
+        var status = statusResult.getContent();
+        body.put("service", firstNonBlank(status.getService(), "AllianceChainPersonalWallet"));
+        body.put("enabled", status.isEnabled());
+        body.put("ready", status.isReady());
+        body.put("chainEnabled", status.isChainEnabled());
+        body.put("chainReady", status.isChainReady());
+        body.put("peer", status.getPeer());
+        body.put("group", status.getGroup());
+        body.put("certPath", status.getCertPath());
+        body.put("keyStoreDir", status.getKeyStoreDir());
+        body.put("smCrypto", status.isSmCrypto());
+        body.put("settlementContractAddress", status.getSettlementContractAddress());
+        body.put("lastError", status.getLastError());
         return body;
     }
 
@@ -375,6 +575,8 @@ public class TdsManagementApiController {
         body.put("assetId", auditLog.getAssetId());
         body.put("transferType", auditLog.getTransferType());
         body.put("nodeDid", auditLog.getNodeDid());
+        body.put("connectorId", auditLog.getConnectorId());
+        body.put("connectorName", auditLog.getConnectorName());
         body.put("publisherUserId", auditLog.getPublisherUserId());
         body.put("publisherOrgId", auditLog.getPublisherOrgId());
         body.put("ownerDeptId", auditLog.getOwnerDeptId());
@@ -415,6 +617,8 @@ public class TdsManagementApiController {
         body.put("transferId", record.getTransferId());
         body.put("contractId", record.getContractId());
         body.put("assetId", record.getAssetId());
+        body.put("connectorId", record.getConnectorId());
+        body.put("connectorName", record.getConnectorName());
         body.put("publisherUserId", record.getPublisherUserId());
         body.put("publisherOrgId", record.getPublisherOrgId());
         body.put("ownerDeptId", record.getOwnerDeptId());
@@ -431,9 +635,79 @@ public class TdsManagementApiController {
         body.put("rewardStatus", record.getRewardStatus());
         body.put("rewardAmount", record.getRewardAmount());
         body.put("rewardTxHash", record.getRewardTxHash());
+        body.put("walletUserId", record.getWalletUserId());
+        body.put("walletName", record.getWalletName());
+        body.put("walletAddress", record.getWalletAddress());
+        body.put("walletDid", record.getWalletDid());
+        body.put("settlementRatioBps", record.getSettlementRatioBps());
+        body.put("settlementStatus", record.getSettlementStatus());
+        body.put("settlementAmount", record.getSettlementAmount());
+        body.put("settlementTxHash", record.getSettlementTxHash());
         body.put("createTime", record.getCreateTime());
         body.put("updateTime", record.getUpdateTime());
         return body;
+    }
+
+    private Map<String, Object> mapWalletSettlement(WalletSettlementOutcome record) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("recorded", record.isRecorded());
+        body.put("message", record.getMessage());
+        body.put("id", record.getId());
+        body.put("settlementId", record.getSettlementId());
+        body.put("transferId", record.getTransferId());
+        body.put("contractId", record.getContractId());
+        body.put("assetId", record.getAssetId());
+        body.put("connectorId", record.getConnectorId());
+        body.put("connectorName", record.getConnectorName());
+        body.put("providerNodeDid", record.getProviderNodeDid());
+        body.put("publisherUserId", record.getPublisherUserId());
+        body.put("publisherOrgId", record.getPublisherOrgId());
+        body.put("ownerDeptId", record.getOwnerDeptId());
+        body.put("requesterUserId", record.getRequesterUserId());
+        body.put("requesterOrgId", record.getRequesterOrgId());
+        body.put("walletUserId", record.getWalletUserId());
+        body.put("walletName", record.getWalletName());
+        body.put("walletAddress", record.getWalletAddress());
+        body.put("walletDid", record.getWalletDid());
+        body.put("sourceRewardId", record.getSourceRewardId());
+        body.put("sourceRewardAmount", record.getSourceRewardAmount());
+        body.put("settlementRatioBps", record.getSettlementRatioBps());
+        body.put("settlementAmount", record.getSettlementAmount());
+        body.put("status", record.getStatus());
+        body.put("txHash", record.getTxHash());
+        body.put("createTime", record.getCreateTime());
+        body.put("updateTime", record.getUpdateTime());
+        return body;
+    }
+
+    private Response proxyWalletGet(String path, Map<String, String> queryParams) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+
+        var result = walletServiceClient.proxyGet(path, queryParams);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
+        }
+        return proxyResponse(result.getContent());
+    }
+
+    private Response proxyWalletPost(String path, Object payload) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+
+        var result = walletServiceClient.proxyPost(path, payload);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
+        }
+        return proxyResponse(result.getContent());
+    }
+
+    private Response proxyResponse(WalletServiceHttpResponse response) {
+        return Response.status(response.statusCode()).entity(response.body()).type(MediaType.APPLICATION_JSON).build();
     }
 
     private Response unavailable(String message) {
@@ -580,6 +854,71 @@ public class TdsManagementApiController {
     private String sanitizeIdSegment(String rawValue, int fallbackIndex) {
         var normalized = rawValue == null ? "" : rawValue.trim().replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^-+|-+$", "");
         return normalized.isBlank() ? "asset-" + fallbackIndex : normalized;
+    }
+
+    private String buildManualRewardId(PlatformUsageRecord usageRecord) {
+        return firstNonBlank(
+                usageRecord == null ? null : usageRecord.getTransferId(),
+                usageRecord == null ? null : usageRecord.getContractId(),
+                "manual-wallet-settlement") + ":manual";
+    }
+
+    private WalletSettlementRequest buildWalletSettlementRequest(PlatformUsageRecord usageRecord, WalletSettlementTriggerRequest request) {
+        var settlementRequest = new WalletSettlementRequest();
+        settlementRequest.setTransferId(firstNonBlank(request.getTransferId(), usageRecord.getTransferId()));
+        settlementRequest.setContractId(firstNonBlank(request.getContractId(), usageRecord.getContractId()));
+        settlementRequest.setAssetId(firstNonBlank(request.getAssetId(), usageRecord.getAssetId()));
+        settlementRequest.setConnectorId(firstNonBlank(usageRecord.getConnectorId(), usageRecord.getProviderNodeDid()));
+        settlementRequest.setConnectorName(usageRecord.getConnectorName());
+        settlementRequest.setProviderNodeDid(usageRecord.getProviderNodeDid());
+        settlementRequest.setPublisherUserId(firstNonBlank(usageRecord.getPublisherUserId(), usageRecord.getWalletUserId()));
+        settlementRequest.setPublisherOrgId(usageRecord.getPublisherOrgId());
+        settlementRequest.setOwnerDeptId(usageRecord.getOwnerDeptId());
+        settlementRequest.setRequesterUserId(usageRecord.getRequesterUserId());
+        settlementRequest.setRequesterOrgId(usageRecord.getRequesterOrgId());
+        settlementRequest.setRewardId(firstNonBlank(request.getRewardId(), buildManualRewardId(usageRecord)));
+        settlementRequest.setRewardAmount(request.getRewardAmount());
+        settlementRequest.setRewardTxHash(firstNonBlank(request.getRewardTxHash(), "MANUAL_TRIGGER"));
+        settlementRequest.setRewardStatus(firstNonBlank(request.getRewardStatus(), "CONFIRMED"));
+        return settlementRequest;
+    }
+
+    private void syncBusinessWalletOutcome(BusinessUsageService businessUsageService, PlatformUsageRecord usageRecord,
+            WalletSettlementOutcome outcome) {
+        var result = businessUsageService.updateWalletSettlementOutcome(
+                firstNonBlank(usageRecord.getTransferId(), outcome.getTransferId()),
+                firstNonBlank(usageRecord.getContractId(), outcome.getContractId()),
+                firstNonBlank(usageRecord.getAssetId(), outcome.getAssetId()),
+                firstNonBlank(outcome.getConnectorId(), usageRecord.getConnectorId()),
+                firstNonBlank(outcome.getConnectorName(), usageRecord.getConnectorName()),
+                firstNonBlank(outcome.getWalletUserId()),
+                firstNonBlank(outcome.getWalletName()),
+                firstNonBlank(outcome.getWalletAddress()),
+                firstNonBlank(outcome.getWalletDid()),
+                outcome.getSettlementRatioBps(),
+                outcome.getSettlementAmount() == null ? 0L : outcome.getSettlementAmount(),
+                firstNonBlank(outcome.getTxHash()),
+                firstNonBlank(outcome.getStatus(), "NOT_TRIGGERED"));
+        if (result.failed()) {
+            throw new IllegalStateException("Failed to sync business wallet settlement outcome: " + result.getFailureDetail());
+        }
+    }
+
+    private String encodePathSegment(String value) {
+        return URLEncoder.encode(firstNonBlank(value), StandardCharsets.UTF_8);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String firstNonBlank(String... values) {
+        for (var value : values) {
+            if (!isBlank(value)) {
+                return value;
+            }
+        }
+        return "";
     }
 
     private Map<String, Object> store(String name, String description) {

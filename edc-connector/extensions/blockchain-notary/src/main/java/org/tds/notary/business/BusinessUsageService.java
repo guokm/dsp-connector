@@ -17,6 +17,7 @@ public class BusinessUsageService {
 
     public static final String TRANSFER_STATUS_REQUESTED = "REQUESTED";
     public static final String REWARD_STATUS_NOT_TRIGGERED = "NOT_TRIGGERED";
+    public static final String SETTLEMENT_STATUS_NOT_TRIGGERED = "NOT_TRIGGERED";
 
     private final Monitor monitor;
     private final MyBatisAuditService auditService;
@@ -51,6 +52,10 @@ public class BusinessUsageService {
             target.setRewardStatus(REWARD_STATUS_NOT_TRIGGERED);
             target.setRewardAmount(0L);
             target.setRewardTxHash("");
+            target.setSettlementRatioBps(0);
+            target.setSettlementStatus(SETTLEMENT_STATUS_NOT_TRIGGERED);
+            target.setSettlementAmount(0L);
+            target.setSettlementTxHash("");
         }
 
         merge(target, request);
@@ -77,11 +82,17 @@ public class BusinessUsageService {
             target.setRewardStatus(REWARD_STATUS_NOT_TRIGGERED);
             target.setRewardAmount(0L);
             target.setRewardTxHash("");
+            target.setSettlementRatioBps(0);
+            target.setSettlementStatus(SETTLEMENT_STATUS_NOT_TRIGGERED);
+            target.setSettlementAmount(0L);
+            target.setSettlementTxHash("");
         }
 
         target.setTransferId(firstNonBlank(auditLog.getTransferId(), target.getTransferId()));
         target.setContractId(firstNonBlank(auditLog.getContractId(), target.getContractId()));
         target.setAssetId(firstNonBlank(auditLog.getAssetId(), target.getAssetId()));
+        target.setConnectorId(firstNonBlank(auditLog.getConnectorId(), target.getConnectorId()));
+        target.setConnectorName(firstNonBlank(auditLog.getConnectorName(), target.getConnectorName()));
         target.setPublisherUserId(firstNonBlank(auditLog.getPublisherUserId(), target.getPublisherUserId()));
         target.setPublisherOrgId(firstNonBlank(auditLog.getPublisherOrgId(), target.getPublisherOrgId()));
         target.setOwnerDeptId(firstNonBlank(auditLog.getOwnerDeptId(), target.getOwnerDeptId()));
@@ -117,6 +128,10 @@ public class BusinessUsageService {
             target.setTransferId(firstNonBlank(transferId, contractId));
             target.setCreateTime(now);
             target.setTransferStatus(TRANSFER_STATUS_REQUESTED);
+            target.setSettlementRatioBps(0);
+            target.setSettlementStatus(SETTLEMENT_STATUS_NOT_TRIGGERED);
+            target.setSettlementAmount(0L);
+            target.setSettlementTxHash("");
         }
 
         target.setTransferId(firstNonBlank(transferId, target.getTransferId()));
@@ -127,6 +142,47 @@ public class BusinessUsageService {
         target.setRewardAmount(Math.max(rewardAmount, target.getRewardAmount() == null ? 0L : target.getRewardAmount()));
         target.setRewardTxHash(firstNonBlank(rewardTxHash, target.getRewardTxHash()));
         target.setRewardStatus(firstNonBlank(rewardStatus, target.getRewardStatus(), REWARD_STATUS_NOT_TRIGGERED));
+        target.setUpdateTime(now);
+        persist(target);
+        return ServiceResult.success(target);
+    }
+
+    public ServiceResult<PlatformUsageRecord> updateWalletSettlementOutcome(String transferId, String contractId, String assetId,
+            String connectorId, String connectorName, String walletUserId, String walletName, String walletAddress,
+            String walletDid, Integer settlementRatioBps, long settlementAmount, String settlementTxHash, String settlementStatus) {
+        if (isBlank(transferId) && isBlank(contractId)) {
+            return ServiceResult.badRequest("transferId or contractId is required");
+        }
+        if (!isEnabled()) {
+            return ServiceResult.unexpected("Business usage ledger is disabled");
+        }
+
+        var existing = findExisting(transferId, contractId);
+        var now = Instant.now().toString();
+        PlatformUsageRecord target = existing != null ? existing : new PlatformUsageRecord();
+
+        if (existing == null) {
+            target.setTransferId(firstNonBlank(transferId, contractId));
+            target.setCreateTime(now);
+            target.setTransferStatus(TRANSFER_STATUS_REQUESTED);
+            target.setRewardStatus(REWARD_STATUS_NOT_TRIGGERED);
+            target.setRewardAmount(0L);
+            target.setRewardTxHash("");
+        }
+
+        target.setTransferId(firstNonBlank(transferId, target.getTransferId()));
+        target.setContractId(firstNonBlank(contractId, target.getContractId()));
+        target.setAssetId(firstNonBlank(assetId, target.getAssetId()));
+        target.setConnectorId(firstNonBlank(connectorId, target.getConnectorId()));
+        target.setConnectorName(firstNonBlank(connectorName, target.getConnectorName()));
+        target.setWalletUserId(firstNonBlank(walletUserId, target.getWalletUserId()));
+        target.setWalletName(firstNonBlank(walletName, target.getWalletName()));
+        target.setWalletAddress(firstNonBlank(walletAddress, target.getWalletAddress()));
+        target.setWalletDid(firstNonBlank(walletDid, target.getWalletDid()));
+        target.setSettlementRatioBps(firstPositive(settlementRatioBps, target.getSettlementRatioBps(), 0));
+        target.setSettlementAmount(Math.max(settlementAmount, target.getSettlementAmount() == null ? 0L : target.getSettlementAmount()));
+        target.setSettlementTxHash(firstNonBlank(settlementTxHash, target.getSettlementTxHash()));
+        target.setSettlementStatus(firstNonBlank(settlementStatus, target.getSettlementStatus(), SETTLEMENT_STATUS_NOT_TRIGGERED));
         target.setUpdateTime(now);
         persist(target);
         return ServiceResult.success(target);
@@ -166,6 +222,8 @@ public class BusinessUsageService {
         target.setTransferId(firstNonBlank(source.getTransferId(), target.getTransferId()));
         target.setContractId(firstNonBlank(source.getContractId(), target.getContractId()));
         target.setAssetId(firstNonBlank(source.getAssetId(), target.getAssetId()));
+        target.setConnectorId(firstNonBlank(source.getConnectorId(), target.getConnectorId()));
+        target.setConnectorName(firstNonBlank(source.getConnectorName(), target.getConnectorName()));
         target.setPublisherUserId(firstNonBlank(source.getPublisherUserId(), target.getPublisherUserId()));
         target.setPublisherOrgId(firstNonBlank(source.getPublisherOrgId(), target.getPublisherOrgId()));
         target.setOwnerDeptId(firstNonBlank(source.getOwnerDeptId(), target.getOwnerDeptId()));
@@ -182,6 +240,14 @@ public class BusinessUsageService {
         target.setRewardStatus(firstNonBlank(source.getRewardStatus(), target.getRewardStatus(), REWARD_STATUS_NOT_TRIGGERED));
         target.setRewardAmount(firstPositive(source.getRewardAmount(), target.getRewardAmount(), 0L));
         target.setRewardTxHash(firstNonBlank(source.getRewardTxHash(), target.getRewardTxHash()));
+        target.setWalletUserId(firstNonBlank(source.getWalletUserId(), target.getWalletUserId()));
+        target.setWalletName(firstNonBlank(source.getWalletName(), target.getWalletName()));
+        target.setWalletAddress(firstNonBlank(source.getWalletAddress(), target.getWalletAddress()));
+        target.setWalletDid(firstNonBlank(source.getWalletDid(), target.getWalletDid()));
+        target.setSettlementRatioBps(firstPositive(source.getSettlementRatioBps(), target.getSettlementRatioBps(), 0));
+        target.setSettlementStatus(firstNonBlank(source.getSettlementStatus(), target.getSettlementStatus(), SETTLEMENT_STATUS_NOT_TRIGGERED));
+        target.setSettlementAmount(firstPositive(source.getSettlementAmount(), target.getSettlementAmount(), 0L));
+        target.setSettlementTxHash(firstNonBlank(source.getSettlementTxHash(), target.getSettlementTxHash()));
     }
 
     private String firstNonBlank(String... values) {
@@ -200,6 +266,15 @@ public class BusinessUsageService {
             }
         }
         return 0L;
+    }
+
+    private Integer firstPositive(Integer... values) {
+        for (var value : values) {
+            if (value != null && value >= 0) {
+                return value;
+            }
+        }
+        return 0;
     }
 
     private boolean isBlank(String value) {

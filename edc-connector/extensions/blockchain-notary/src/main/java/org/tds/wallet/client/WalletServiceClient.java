@@ -1,0 +1,190 @@
+package org.tds.wallet.client;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.result.ServiceResult;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class WalletServiceClient {
+    // Connector 只保留业务编排，钱包主档/流水读写全部经由这个远程客户端转发到独立项目。
+    private final Monitor monitor;
+    private final boolean enabled;
+    private final String baseUrl;
+    private final String apiKey;
+    private final Duration timeout;
+    private final HttpClient httpClient;
+    private final ObjectMapper objectMapper;
+
+    public WalletServiceClient(Monitor monitor, boolean enabled, String baseUrl, String apiKey, long timeoutMs) {
+        this.monitor = monitor;
+        this.enabled = enabled;
+        this.baseUrl = trimTrailingSlash(baseUrl);
+        this.apiKey = apiKey;
+        this.timeout = Duration.ofMillis(Math.max(1000L, timeoutMs));
+        this.httpClient = HttpClient.newBuilder().connectTimeout(this.timeout).build();
+        this.objectMapper = new ObjectMapper().findAndRegisterModules();
+    }
+
+    public boolean isEnabled() {
+        return enabled && baseUrl != null && !baseUrl.isBlank();
+    }
+
+    public ServiceResult<WalletServiceStatus> getStatus() {
+        if (!isEnabled()) {
+            var status = new WalletServiceStatus();
+            status.setService("AllianceChainPersonalWallet");
+            status.setEnabled(false);
+            status.setReady(false);
+            status.setChainEnabled(false);
+            status.setChainReady(false);
+            status.setLastError("Wallet service integration is disabled");
+            return ServiceResult.success(status);
+        }
+
+        var result = proxyGet("/status", Map.of());
+        if (result.failed()) {
+            return ServiceResult.unexpected(result.getFailureDetail());
+        }
+
+        var response = result.getContent();
+        if (!response.successful()) {
+            return ServiceResult.unexpected(extractError(response.body(), response.statusCode()));
+        }
+
+        try {
+            return ServiceResult.success(objectMapper.readValue(response.body(), WalletServiceStatus.class));
+        } catch (Exception exception) {
+            return ServiceResult.unexpected("Failed to parse wallet status: " + exception.getMessage());
+        }
+    }
+
+    public ServiceResult<WalletServiceHttpResponse> proxyGet(String path, Map<String, String> queryParams) {
+        return send("GET", path, queryParams, null);
+    }
+
+    public ServiceResult<WalletServiceHttpResponse> proxyPost(String path, Object payload) {
+        return send("POST", path, Map.of(), payload);
+    }
+
+    public ServiceResult<WalletSettlementOutcome> triggerSettlement(WalletSettlementRequest request) {
+        var responseResult = proxyPost("/wallet-settlements/trigger", request);
+        if (responseResult.failed()) {
+            return ServiceResult.unexpected(responseResult.getFailureDetail());
+        }
+
+        var response = responseResult.getContent();
+        if (!response.successful()) {
+            return ServiceResult.unexpected(extractError(response.body(), response.statusCode()));
+        }
+
+        try {
+            return ServiceResult.success(objectMapper.readValue(response.body(), WalletSettlementOutcome.class));
+        } catch (Exception exception) {
+            return ServiceResult.unexpected("Failed to parse wallet settlement response: " + exception.getMessage());
+        }
+    }
+
+    private ServiceResult<WalletServiceHttpResponse> send(String method, String path, Map<String, String> queryParams, Object payload) {
+        if (!isEnabled()) {
+            return ServiceResult.unexpected("Wallet service integration is disabled");
+        }
+
+        try {
+            // 统一在这里补齐 API Key、超时和 JSON 处理，避免各调用点重复拼 HTTP 细节。
+            var requestBuilder = HttpRequest.newBuilder()
+                    .uri(buildUri(path, queryParams))
+                    .timeout(timeout)
+                    .header("Accept", "application/json");
+
+            if (apiKey != null && !apiKey.isBlank()) {
+                requestBuilder.header("x-api-key", apiKey);
+            }
+
+            if ("POST".equalsIgnoreCase(method)) {
+                var requestBody = payload == null ? "" : objectMapper.writeValueAsString(payload);
+                requestBuilder.header("Content-Type", "application/json");
+                requestBuilder.POST(HttpRequest.BodyPublishers.ofString(requestBody));
+            } else {
+                requestBuilder.GET();
+            }
+
+            var response = httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            return ServiceResult.success(new WalletServiceHttpResponse(response.statusCode(), response.body()));
+        } catch (Exception exception) {
+            monitor.warning("[Wallet] Remote wallet service call failed: " + exception.getMessage());
+            return ServiceResult.unexpected(exception.getMessage());
+        }
+    }
+
+    private URI buildUri(String path, Map<String, String> queryParams) {
+        var resolvedPath = path == null ? "" : path;
+        var builder = new StringBuilder(baseUrl);
+        if (!resolvedPath.startsWith("/")) {
+            builder.append('/');
+        }
+        builder.append(resolvedPath);
+
+        var params = new LinkedHashMap<String, String>();
+        if (queryParams != null) {
+            for (var entry : queryParams.entrySet()) {
+                if (entry.getValue() != null && !entry.getValue().isBlank()) {
+                    params.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+
+        if (!params.isEmpty()) {
+            builder.append('?');
+            boolean first = true;
+            for (var entry : params.entrySet()) {
+                if (!first) {
+                    builder.append('&');
+                }
+                first = false;
+                builder.append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8));
+                builder.append('=');
+                builder.append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
+            }
+        }
+        return URI.create(builder.toString());
+    }
+
+    private String extractError(String body, int statusCode) {
+        if (body != null && !body.isBlank()) {
+            try {
+                JsonNode root = objectMapper.readTree(body);
+                if (root.hasNonNull("error")) {
+                    return root.get("error").asText();
+                }
+                if (root.hasNonNull("message")) {
+                    return root.get("message").asText();
+                }
+            } catch (Exception ignored) {
+                // Keep the raw body fallback below.
+            }
+            return "Wallet service returned " + statusCode + ": " + body;
+        }
+        return "Wallet service returned " + statusCode;
+    }
+
+    private String trimTrailingSlash(String value) {
+        if (value == null) {
+            return "";
+        }
+        String result = value.trim();
+        while (result.endsWith("/")) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result;
+    }
+}

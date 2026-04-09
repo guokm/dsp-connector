@@ -36,6 +36,10 @@ public class MyBatisAuditService {
         System.out.println("MyBatis-Plus MySQL 审计日志模块启动完成!");
     }
 
+    public boolean isInitialized() {
+        return sqlSessionFactory != null;
+    }
+
     // 提供给外部拦截器的保存操作
     public void insertLog(AuditLog log) {
         if (sqlSessionFactory == null) {

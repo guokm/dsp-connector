@@ -41,6 +41,12 @@ const readiness = computed(() => {
       ready: Boolean(status.token?.ready),
       detail: status.token?.service || '未接入',
     },
+    {
+      key: 'wallet',
+      label: '数字钱包',
+      ready: Boolean(status.wallet?.ready),
+      detail: status.wallet?.chainReady ? 'MySQL + 链上' : status.wallet?.enabled ? 'MySQL 台账已启用' : '未接入',
+    },
   ]
 })
 

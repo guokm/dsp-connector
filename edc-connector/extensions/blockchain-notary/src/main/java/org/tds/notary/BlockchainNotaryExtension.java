@@ -7,6 +7,7 @@ import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.audit.MyBatisAuditService;
+import org.tds.wallet.client.WalletServiceClient;
 
 @Extension("TDS Blockchain Notary Extension")
 public class BlockchainNotaryExtension implements ServiceExtension {
@@ -14,6 +15,10 @@ public class BlockchainNotaryExtension implements ServiceExtension {
     private static final String AUDIT_DB_URL = "tds.audit.db.url";
     private static final String AUDIT_DB_USER = "tds.audit.db.user";
     private static final String AUDIT_DB_PASS = "tds.audit.db.pass";
+    private static final String WALLET_ENABLED = "tds.wallet.enabled";
+    private static final String WALLET_SERVICE_BASE_URL = "tds.wallet.service.base-url";
+    private static final String WALLET_SERVICE_API_KEY = "tds.wallet.service.api-key";
+    private static final String WALLET_SERVICE_TIMEOUT_MS = "tds.wallet.service.timeout.ms";
     private MyBatisAuditService auditService;
 
     @Override
@@ -48,8 +53,15 @@ public class BlockchainNotaryExtension implements ServiceExtension {
                 : null;
         var businessUsageService = new BusinessUsageService(context.getMonitor(), auditService, auditEnabled);
         var transferAuditService = new TransferAuditService(context.getMonitor(), auditService, auditEnabled, onChainService, businessUsageService);
+        var walletServiceClient = new WalletServiceClient(
+                context.getMonitor(),
+                context.getSetting(WALLET_ENABLED, true),
+                context.getSetting(WALLET_SERVICE_BASE_URL, ""),
+                context.getSetting(WALLET_SERVICE_API_KEY, ""),
+                Long.parseLong(context.getSetting(WALLET_SERVICE_TIMEOUT_MS, "15000")));
         context.registerService(TransferAuditService.class, transferAuditService);
         context.registerService(BusinessUsageService.class, businessUsageService);
+        context.registerService(WalletServiceClient.class, walletServiceClient);
         context.getMonitor().info("Transfer audit service registered.");
 
         if (context.hasService(TransferProcessObservable.class)) {

@@ -247,6 +247,12 @@ public class TransferAuditService {
         auditLog.setPublisherUserId(firstNonBlank(
                 auditLog.getPublisherUserId(),
                 existingContext == null ? null : existingContext.getPublisherUserId()));
+        auditLog.setConnectorId(firstNonBlank(
+                auditLog.getConnectorId(),
+                existingContext == null ? null : existingContext.getConnectorId()));
+        auditLog.setConnectorName(firstNonBlank(
+                auditLog.getConnectorName(),
+                existingContext == null ? null : existingContext.getConnectorName()));
         auditLog.setPublisherOrgId(firstNonBlank(
                 auditLog.getPublisherOrgId(),
                 existingContext == null ? null : existingContext.getPublisherOrgId()));

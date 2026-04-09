@@ -6,6 +6,10 @@ import org.eclipse.edc.spi.monitor.Monitor;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.audit.AuditLog;
 import org.tds.notary.business.BusinessUsageService;
+import org.tds.notary.business.PlatformUsageRecord;
+import org.tds.wallet.client.WalletServiceClient;
+import org.tds.wallet.client.WalletSettlementOutcome;
+import org.tds.wallet.client.WalletSettlementRequest;
 
 /**
  * EDC 数据传输完成监听器 —— Token 激励触发点
@@ -39,6 +43,7 @@ public class TransferRewardListener implements TransferProcessListener {
     private final TokenRewardService tokenRewardService;
     private final TransferAuditService transferAuditService;
     private final BusinessUsageService businessUsageService;
+    private final WalletServiceClient walletServiceClient;
     private final String defaultNodeAddress;
     private final String defaultNodeDid;
 
@@ -46,12 +51,14 @@ public class TransferRewardListener implements TransferProcessListener {
             TokenRewardService tokenRewardService,
             TransferAuditService transferAuditService,
             BusinessUsageService businessUsageService,
+            WalletServiceClient walletServiceClient,
             String defaultNodeAddress,
             String defaultNodeDid) {
         this.monitor = monitor;
         this.tokenRewardService = tokenRewardService;
         this.transferAuditService = transferAuditService;
         this.businessUsageService = businessUsageService;
+        this.walletServiceClient = walletServiceClient;
         this.defaultNodeAddress = defaultNodeAddress;
         this.defaultNodeDid = defaultNodeDid;
     }
@@ -89,12 +96,41 @@ public class TransferRewardListener implements TransferProcessListener {
             var outcome = result.getContent();
             monitor.info("[Token] Reward issued. ledgerRecordId=" + outcome.recordId());
             syncBusinessReward(process, auditLog, nodeAddress, nodeDid, outcome);
+            syncWalletSettlement(process, outcome);
         } else {
             monitor.warning("[Token] Reward failed: " + result.getFailureDetail());
             syncBusinessReward(process, auditLog, nodeAddress, nodeDid,
                     new TokenRewardOutcome(null, contractId + ":" + nodeAddress, contractId, 0L,
                             "CHAIN_ERROR:" + result.getFailureDetail(), "FAILED"));
         }
+    }
+
+    private void syncWalletSettlement(TransferProcess process, TokenRewardOutcome outcome) {
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()
+                || businessUsageService == null || process == null || outcome == null) {
+            return;
+        }
+
+        var usageRecord = businessUsageService.findByTransferId(process.getId());
+        if (usageRecord == null) {
+            usageRecord = businessUsageService.findLatestByContractId(firstNonBlank(process.getContractId(), outcome.contractId()));
+        }
+        if (usageRecord == null) {
+            monitor.warning("[Wallet] No business usage ledger found for transfer " + process.getId()
+                    + "; skipping remote wallet settlement.");
+            return;
+        }
+
+        // 先把 Connector 侧掌握的业务上下文补齐，再交给独立钱包服务落主档/流水/链上存证。
+        var request = buildWalletSettlementRequest(usageRecord, outcome);
+        var result = walletServiceClient.triggerSettlement(request);
+        if (result.failed()) {
+            monitor.warning("[Wallet] Failed to record wallet settlement for transfer "
+                    + process.getId() + ": " + result.getFailureDetail());
+            return;
+        }
+
+        syncBusinessWallet(usageRecord, result.getContent());
     }
 
     /**
@@ -163,6 +199,52 @@ public class TransferRewardListener implements TransferProcessListener {
         if (result.failed()) {
             monitor.warning("[Business] Failed to sync reward outcome for transfer "
                     + transferId + ": " + result.getFailureDetail());
+        }
+    }
+
+    private WalletSettlementRequest buildWalletSettlementRequest(PlatformUsageRecord usageRecord, TokenRewardOutcome outcome) {
+        var request = new WalletSettlementRequest();
+        request.setTransferId(usageRecord.getTransferId());
+        request.setContractId(firstNonBlank(usageRecord.getContractId(), outcome.contractId()));
+        request.setAssetId(usageRecord.getAssetId());
+        request.setConnectorId(firstNonBlank(usageRecord.getConnectorId(), usageRecord.getProviderNodeDid()));
+        request.setConnectorName(usageRecord.getConnectorName());
+        request.setProviderNodeDid(usageRecord.getProviderNodeDid());
+        request.setPublisherUserId(firstNonBlank(usageRecord.getPublisherUserId(), usageRecord.getWalletUserId()));
+        request.setPublisherOrgId(usageRecord.getPublisherOrgId());
+        request.setOwnerDeptId(usageRecord.getOwnerDeptId());
+        request.setRequesterUserId(usageRecord.getRequesterUserId());
+        request.setRequesterOrgId(usageRecord.getRequesterOrgId());
+        request.setRewardId(outcome.rewardId());
+        request.setRewardAmount(outcome.rewardAmount());
+        request.setRewardTxHash(outcome.txHash());
+        request.setRewardStatus(outcome.status());
+        return request;
+    }
+
+    private void syncBusinessWallet(PlatformUsageRecord usageRecord, WalletSettlementOutcome outcome) {
+        if (businessUsageService == null || usageRecord == null || outcome == null) {
+            return;
+        }
+
+        // 钱包服务写完自己的账后，再把关键结果镜像回 platform_usage_ledger，方便运营统一查账。
+        var result = businessUsageService.updateWalletSettlementOutcome(
+                firstNonBlank(usageRecord.getTransferId(), outcome.getTransferId()),
+                firstNonBlank(usageRecord.getContractId(), outcome.getContractId()),
+                firstNonBlank(usageRecord.getAssetId(), outcome.getAssetId()),
+                firstNonBlank(outcome.getConnectorId(), usageRecord.getConnectorId()),
+                firstNonBlank(outcome.getConnectorName(), usageRecord.getConnectorName()),
+                outcome.getWalletUserId(),
+                outcome.getWalletName(),
+                outcome.getWalletAddress(),
+                outcome.getWalletDid(),
+                outcome.getSettlementRatioBps(),
+                outcome.getSettlementAmount() == null ? 0L : outcome.getSettlementAmount(),
+                firstNonBlank(outcome.getTxHash()),
+                firstNonBlank(outcome.getStatus(), "NOT_TRIGGERED"));
+        if (result.failed()) {
+            monitor.warning("[Business] Failed to sync wallet settlement outcome for transfer "
+                    + usageRecord.getTransferId() + ": " + result.getFailureDetail());
         }
     }
 }

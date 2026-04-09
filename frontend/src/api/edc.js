@@ -177,6 +177,8 @@ export function buildWarehouseAssetPayload({
   queryTemplateId,
   queryParams,
   nodeDid,
+  connectorId,
+  connectorName,
   rewardNodeAddress,
   rewardNodeDid,
   publisherUserId,
@@ -192,6 +194,8 @@ export function buildWarehouseAssetPayload({
     nodeDid,
   }
 
+  if (connectorId) dataAddress.connectorId = connectorId
+  if (connectorName) dataAddress.connectorName = connectorName
   if (rewardNodeAddress) dataAddress.rewardNodeAddress = rewardNodeAddress
   if (rewardNodeDid) dataAddress.rewardNodeDid = rewardNodeDid
   if (publisherUserId) dataAddress.publisherUserId = publisherUserId
@@ -208,6 +212,8 @@ export function buildWarehouseAssetPayload({
       description: description || '',
       contenttype: mediaType,
       version: '1.0',
+      connectorId: connectorId || '',
+      connectorName: connectorName || '',
       publisherUserId: publisherUserId || '',
       publisherOrgId: publisherOrgId || '',
       ownerDeptId: ownerDeptId || '',
@@ -403,6 +409,33 @@ export async function getPolicyTemplate(params = {}) {
 
 export async function getContractDefinitionTemplate(params = {}) {
   const response = await http.get('/tds/templates/contract-definition', { params })
+  return response.data
+}
+
+export async function upsertTdsWallet(payload) {
+  const response = await http.post('/tds/wallets', payload)
+  return response.data
+}
+
+export async function listTdsWallets(params = {}) {
+  const response = await http.get('/tds/wallets', { params })
+  return response.data
+}
+
+export async function getTdsWallet(walletUserId, connectorId = '') {
+  const response = await http.get(`/tds/wallets/${encodeURIComponent(walletUserId)}`, {
+    params: connectorId ? { connectorId } : {},
+  })
+  return response.data
+}
+
+export async function listTdsWalletSettlements(params = {}) {
+  const response = await http.get('/tds/wallet-settlements', { params })
+  return response.data
+}
+
+export async function getTdsWalletSettlement(settlementId) {
+  const response = await http.get(`/tds/wallet-settlements/${encodeURIComponent(settlementId)}`)
   return response.data
 }
 

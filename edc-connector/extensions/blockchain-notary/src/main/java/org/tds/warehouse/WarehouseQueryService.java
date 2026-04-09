@@ -58,6 +58,7 @@ public class WarehouseQueryService {
         return Result.success(new WarehouseQueryResult(auditedInputStream, queryResult.assetId(), queryResult.fileName(), queryResult.mediaType(),
                 queryResult.rawQuery(), queryResult.nodeDid(), queryResult.transferType(),
                 queryResult.rewardNodeAddress(), queryResult.rewardNodeDid(),
+                queryResult.connectorId(), queryResult.connectorName(),
                 queryResult.publisherUserId(), queryResult.publisherOrgId(), queryResult.ownerDeptId(), () -> {
                 }));
     }

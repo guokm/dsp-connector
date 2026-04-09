@@ -5,6 +5,7 @@
 # Maven 构建产物 (edc-connector 多模块)
 edc-connector/target/
 edc-connector/**/target/
+wallet-service/target/
 # 兼容旧路径 (backend -> edc-connector 迁移期)
 backend/target/
 

@@ -55,6 +55,7 @@ public class HttpWarehouseQueryExecutor implements WarehouseQueryExecutor {
             return Result.success(new WarehouseQueryResult(response.body(), executionPlan.assetId(), executionPlan.fileName(), mediaType,
                     method + " " + resolvedEndpoint, executionPlan.nodeDid(), executionPlan.transferType(),
                     executionPlan.rewardNodeAddress(), executionPlan.rewardNodeDid(),
+                    executionPlan.connectorId(), executionPlan.connectorName(),
                     executionPlan.publisherUserId(), executionPlan.publisherOrgId(), executionPlan.ownerDeptId(), () -> {
                     }));
         } catch (Exception e) {

@@ -32,6 +32,8 @@ public class WarehouseDataSourceFactory implements DataSourceFactory {
     public static final String PUBLISHER_USER_ID = "publisherUserId";
     public static final String PUBLISHER_ORG_ID = "publisherOrgId";
     public static final String OWNER_DEPT_ID = "ownerDeptId";
+    public static final String CONNECTOR_ID = "connectorId";
+    public static final String CONNECTOR_NAME = "connectorName";
     public static final String JDBC_USER = "jdbcUser";
     public static final String JDBC_PASSWORD = "jdbcPassword";
 

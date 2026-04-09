@@ -11,6 +11,8 @@ public class PlatformUsageRecord {
     private String transferId;
     private String contractId;
     private String assetId;
+    private String connectorId;
+    private String connectorName;
     private String publisherUserId;
     private String publisherOrgId;
     private String ownerDeptId;
@@ -27,6 +29,14 @@ public class PlatformUsageRecord {
     private String rewardStatus;
     private Long rewardAmount;
     private String rewardTxHash;
+    private String walletUserId;
+    private String walletName;
+    private String walletAddress;
+    private String walletDid;
+    private Integer settlementRatioBps;
+    private String settlementStatus;
+    private Long settlementAmount;
+    private String settlementTxHash;
     private String createTime;
     private String updateTime;
 
@@ -41,6 +51,12 @@ public class PlatformUsageRecord {
 
     public String getAssetId() { return assetId; }
     public void setAssetId(String assetId) { this.assetId = assetId; }
+
+    public String getConnectorId() { return connectorId; }
+    public void setConnectorId(String connectorId) { this.connectorId = connectorId; }
+
+    public String getConnectorName() { return connectorName; }
+    public void setConnectorName(String connectorName) { this.connectorName = connectorName; }
 
     public String getPublisherUserId() { return publisherUserId; }
     public void setPublisherUserId(String publisherUserId) { this.publisherUserId = publisherUserId; }
@@ -89,6 +105,30 @@ public class PlatformUsageRecord {
 
     public String getRewardTxHash() { return rewardTxHash; }
     public void setRewardTxHash(String rewardTxHash) { this.rewardTxHash = rewardTxHash; }
+
+    public String getWalletUserId() { return walletUserId; }
+    public void setWalletUserId(String walletUserId) { this.walletUserId = walletUserId; }
+
+    public String getWalletName() { return walletName; }
+    public void setWalletName(String walletName) { this.walletName = walletName; }
+
+    public String getWalletAddress() { return walletAddress; }
+    public void setWalletAddress(String walletAddress) { this.walletAddress = walletAddress; }
+
+    public String getWalletDid() { return walletDid; }
+    public void setWalletDid(String walletDid) { this.walletDid = walletDid; }
+
+    public Integer getSettlementRatioBps() { return settlementRatioBps; }
+    public void setSettlementRatioBps(Integer settlementRatioBps) { this.settlementRatioBps = settlementRatioBps; }
+
+    public String getSettlementStatus() { return settlementStatus; }
+    public void setSettlementStatus(String settlementStatus) { this.settlementStatus = settlementStatus; }
+
+    public Long getSettlementAmount() { return settlementAmount; }
+    public void setSettlementAmount(Long settlementAmount) { this.settlementAmount = settlementAmount; }
+
+    public String getSettlementTxHash() { return settlementTxHash; }
+    public void setSettlementTxHash(String settlementTxHash) { this.settlementTxHash = settlementTxHash; }
 
     public String getCreateTime() { return createTime; }
     public void setCreateTime(String createTime) { this.createTime = createTime; }

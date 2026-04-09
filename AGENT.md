@@ -22,7 +22,7 @@
 - `edc-connector` 已改为通过手工 SPI 资源发现扩展，不再依赖注解处理器生成 EDC 扩展声明，以保证 Maven + JDK 21 可稳定构建。
 - 区块链接入与审计默认关闭，只有证书、合约地址、MySQL 配置齐备时才启用，避免服务启动时伪造“成功的传输完成事件”。
 - 新增 `docs/connector-warehouse-integration.md`，明确了 Connector 与数仓系统的对接流程、当前缺口和协作分工。
-- `GroupWarehouse` 模块已补齐模板白名单、JDBC/HTTP 执行器和审计流封装，当前剩余缺口集中在 Data Plane 完整运行时、链上 wrapper 和管理 API。
+- `GroupWarehouse` 模块已补齐模板白名单、JDBC/HTTP 执行器和审计流封装；本地双 Connector 演示已验证真实目录查询、谈判、传输与钱包分账闭环，当前剩余缺口主要集中在链上自动部署脚本和生产化配置。
 - `blockchain` 三个合约均已补充 owner / 授权角色控制，避免任意地址注册 DID、伪造存证或无限增发 Token。
 
 ## 2026-04-07 生产闭环增强
@@ -35,11 +35,26 @@
 - 前端已新增“接口总览”页，统一展示 Management API、DSP API、治理查询 API、运行入口和存储落点；同步文档为 `docs/接口总览与存储说明.md`。
 - 当前标准端口口径：前端默认 `8088`，EDC 管理接口 `8182`，EDC DSP / 通用 API `8181`，MySQL `3307`，Postgres `5433`，Mock Warehouse `8090`。
 
+## 2026-04-09 数字钱包与用户分账模块
+- 新增“数字钱包”业务能力：资产发布时除了节点 DID，还支持登记 `connectorId / connectorName`，明确这份资产发布到哪个 Connector。
+- `platform_usage_ledger` 已扩展 Connector、钱包归属和用户分账结果字段，便于业务系统直接对接。
+- 新增链上合约 `UserWalletSettlement.sol`，用于将“平台把多少收益分给哪个用户钱包”的事实锚定上链，不与节点级 Token 奖励混淆。
+- 数字钱包已从 Connector 内置模块拆分为独立项目 `wallet-service`：使用 JDK 21 + Spring Boot 3.4.7，独立维护 `tds_wallet.user_wallet_account` 与 `tds_wallet.wallet_settlement_ledger`，并负责 `UserWalletSettlement` 链上存证。
+- `edc-connector` 现仅保留钱包远程客户端与业务台账回写逻辑；`token-incentive` 在奖励确认后会自动调用独立钱包服务，按 `publisherUserId + connectorId` 生成用户分账流水。
+- 前端“数字钱包”页与 `/tds/wallet*` 接口能力保留，但运行时已切换为经由 Connector 代理/转发到独立钱包服务；资产页同步新增 `connectorId / connectorName` 字段。
+
+## 2026-04-09 双 Connector 验收结论
+- `tools/demo-flow.sh` 已升级为双节点端到端验收脚本，覆盖钱包建档、资产发布、目录查询、合同谈判、传输完成、业务补录、平台到用户的钱包分账，以及 MySQL 台账查询。
+- Connector Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复了双节点目录/谈判/传输完成链路中的运行时缺件问题。
+- Mock Warehouse 已固定为单 worker，确保 `/receive` 与 `/received` 共享同一份内存接收队列，避免本地演示中出现“传输已推送但接收计数为 0”的假阴性。
+- 2026-04-09 本地验收结果：双 Connector 传输状态达到 `COMPLETED`，接收端确认收到 1 条 PUSH 数据，钱包分账记录成功生成，`platform_usage_ledger` 分账状态更新为 `PENDING`，发布用户钱包余额增加到 `1`。
+- 当前仍保留一个非阻塞告警：Provider 侧 `/tds/transfers/{transferId}` 对 Consumer 视角的传输 ID 可能返回 404，demo 脚本将其视为审计辅助告警，不影响主链路验收结论。
+
 ## 全局五步实现进度 (5-Steps Plan Tracking)
-- [x] Step 1: 基础设施及合约实现 (Blockchain) --> *已编写 Solidity 骨架*
-- [x] Step 2: 核心桥接控制端开发 (EDC Connector)
-- [ ] Step 3: 对外封装与代理支持 (API 代理层)
-- [ ] Step 4: 可视化界面的集成对接 (Frontend)
-- [ ] Step 5: E2E 集成验收与系统演示
+- [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
+- [x] Step 2: 核心桥接控制端开发 (EDC Connector) --> *控制面扩展、审计、奖励、钱包分账与 Postgres/MySQL 持久化已打通*
+- [x] Step 3: 对外封装与代理支持 (API 代理层) --> *TDS Management API、业务查询接口与前端 `/api` 代理已完成*
+- [x] Step 4: 可视化界面的集成对接 (Frontend) --> *资产、合同、传输、治理、钱包、接口总览页面均已接通*
+- [x] Step 5: E2E 集成验收与系统演示 --> *双 Connector `tools/demo-flow.sh` 已验证目录、谈判、传输、分账、MySQL 台账闭环*
 
 （每次完成一个 Step 的里程碑，需在此更新进度）

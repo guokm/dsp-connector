@@ -7,6 +7,7 @@ import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.core.bcos.BcosClientService;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.business.BusinessUsageService;
+import org.tds.wallet.client.WalletServiceClient;
 
 /**
  * TDS Token 激励扩展 —— FISCO BCOS IncentiveToken + MySQL 台账
@@ -94,7 +95,8 @@ public class TokenIncentiveExtension implements ServiceExtension {
         if (observable != null) {
             var transferAuditService = context.hasService(TransferAuditService.class) ? context.getService(TransferAuditService.class) : null;
             var businessUsageService = context.hasService(BusinessUsageService.class) ? context.getService(BusinessUsageService.class) : null;
-            var listener = new TransferRewardListener(monitor, tokenRewardService, transferAuditService, businessUsageService, defaultAddress, defaultDid);
+            var walletServiceClient = context.hasService(WalletServiceClient.class) ? context.getService(WalletServiceClient.class) : null;
+            var listener = new TransferRewardListener(monitor, tokenRewardService, transferAuditService, businessUsageService, walletServiceClient, defaultAddress, defaultDid);
             observable.registerListener(listener);
             monitor.info("[Token] TransferRewardListener registered. TDST rewards will be issued on transfer COMPLETED.");
         } else {

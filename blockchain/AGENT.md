@@ -8,6 +8,7 @@
 - **`DIDRegistry.sol`**: 分布式身份字典，现已增加 `owner` / `registrar` 权限控制，并支持 DID 的 `register / update / reactivate / deactivate` 全生命周期及元数据查询。
 - **`DataContractNotary.sol`**: 操作记录机，现已增加 `owner` / `recorder` 权限控制，并支持 `INITIATED / COMPLETED / FAILED` 生命周期状态、失败原因记录与完整链上查询。
 - **`IncentiveToken.sol`**: TDS 项目内循环流转的结算积分 / Token 机制，现已增加 `owner` / `minter` 权限控制，并新增基于 `rewardId` 的幂等奖励接口 `rewardTransfer`。
+- **`UserWalletSettlement.sol`**: 用户钱包分账存证合约，现已增加 `owner` / `recorder` 权限控制，用于记录某次传输在某个 Connector 上分给哪个用户钱包、分账数量和比例。
 
 ## 链上数据查看说明
 
@@ -17,6 +18,7 @@
   - `DIDRegistry`: DID 文档与激活状态。
   - `DataContractNotary`: 数据交换存证记录。
   - `IncentiveToken`: Token 总量与账户余额。
+  - `UserWalletSettlement`: 用户钱包分账存证记录。
 - **合约事件**:
   - `DIDRegistered`
   - `DIDDeactivated`
@@ -29,6 +31,7 @@
 1. 先执行 `./blockchain/start_network.sh` 启动本地 FISCO BCOS 网络。
 2. 使用 **FISCO Console** 或 **WeBASE** 部署 `./solidity/contracts/` 下的合约。
 3. 拿到合约地址后，再将地址回填到 `edc-connector/launchers/connector/config.properties` 中对应的 `tds.blockchain.contract.*.address` 配置。
+4. 如果启用独立钱包服务链上存证，还需要把 `UserWalletSettlement` 合约地址回填到 `wallet-service` 的 `wallet.chain.settlement-contract-address` 配置。
 
 ### 推荐查看方式
 - **WeBASE**: 适合看区块、交易、事件、合约调用记录，界面更直观。
@@ -47,11 +50,13 @@
   - `call IncentiveToken 0x<tokenAddr> totalSupply`
   - `call IncentiveToken 0x<tokenAddr> balanceOf 0x<account>`
   - `call IncentiveToken 0x<tokenAddr> getRewardReceipt CN-1712345678901:0x<account>`
+  - `call UserWalletSettlement 0x<walletSettlementAddr> getSettlement tp-001:user-provider-001:connector-shanghai-provider`
 
 ### 在本项目中最关键的链上观测点
 - **身份上链情况**: 通过 `DIDRegistry` 查看某个 DID 是否已注册、当前文档内容是什么。
 - **交换存证情况**: 通过 `DataContractNotary.transferLogs(contractId)` 查看某个数据交换流程是否已发起、是否完成、对应哈希是什么。
 - **激励结算情况**: 通过 `IncentiveToken.balanceOf(address)` 和 `totalSupply` 查看余额与增发情况。
+- **用户分账情况**: 通过 `UserWalletSettlement.getSettlement(settlementId)` 查看某次传输给用户钱包分了多少、分账比例是多少。
 
 ### 当前仓库的限制
 - 仓库内目前只有建链脚本和 Solidity 合约，没有现成的“部署合约并查询”的自动化脚本。
@@ -62,6 +67,8 @@
 - Init: 搭建了本结构，并用纯 Solidity 初步实现了三个逻辑合约。尚未部署到真实存活的节点网络上。
 - Fix: 为 DID、Notary、Token 三个合约补充最基础的治理权限控制，避免任意地址执行高风险操作。
 - Feature: DID 合约补齐版本化更新、重新激活和元数据查询接口；Notary 合约补齐失败状态与查询接口；Token 合约补齐奖励幂等收据。
+- Feature: 新增 `UserWalletSettlement` 合约，支持按 `settlementId` 记录 Connector 向用户数字钱包分账的链上事实。
+- Feature: `UserWalletSettlement` 当前由独立 `wallet-service` 负责调用；Connector 不再直接维护钱包链上存证事务。
 - Doc: 补充了链上数据查看说明，明确了基础链数据、合约状态、事件的查看路径，以及本项目当前的前置条件与限制。
 
 *注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

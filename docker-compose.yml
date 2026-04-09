@@ -67,6 +67,44 @@ services:
       - dsp-network
     restart: unless-stopped
 
+  # 独立联盟链个人钱包服务
+  tds-wallet-service:
+    build:
+      context: ./wallet-service
+      dockerfile: Dockerfile
+    container_name: tds-wallet-service
+    ports:
+      - "${TDS_WALLET_SERVICE_PORT:-8091}:8091"
+    environment:
+      - SERVER_PORT=8091
+      - TZ=Asia/Shanghai
+      - SPRING_DATASOURCE_URL=jdbc:mysql://tds-mysql:3306/tds_wallet?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
+      - WALLET_ENABLED=true
+      - WALLET_API_KEY=${TDS_WALLET_API_KEY:-password}
+      - WALLET_CHAIN_ENABLED=false
+      - WALLET_CHAIN_PEER_IP_PORT=127.0.0.1:20200
+      - WALLET_CHAIN_GROUP=group0
+      - WALLET_CHAIN_CERT_PATH=/app/conf/certs
+      - WALLET_CHAIN_KEY_STORE_DIR=/app/conf/certs
+      - WALLET_CHAIN_SM_CRYPTO=false
+      - WALLET_CHAIN_SETTLEMENT_CONTRACT_ADDRESS=
+    volumes:
+      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8091/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
   # 后台核心引擎: EDC 可信空间连接器
   tds-edc-connector:
     build:
@@ -92,6 +130,10 @@ services:
       - TDS_AUDIT_DB_URL=jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
       - TDS_AUDIT_DB_USER=root
       - TDS_AUDIT_DB_PASS=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
+      - TDS_WALLET_ENABLED=true
+      - TDS_WALLET_SERVICE_BASE_URL=http://tds-wallet-service:8091/api/wallet
+      - TDS_WALLET_SERVICE_API_KEY=${TDS_WALLET_API_KEY:-password}
+      - TDS_WALLET_SERVICE_TIMEOUT_MS=15000
       - EDC_DATASOURCE_STATE_URL=jdbc:postgresql://tds-edc-postgres:5432/${TDS_EDC_STATE_DB_NAME:-tds_edc}
       - EDC_DATASOURCE_STATE_USER=${TDS_EDC_STATE_DB_USER:-postgres}
       - EDC_DATASOURCE_STATE_PASSWORD=${TDS_EDC_STATE_DB_PASSWORD:-TDS_Edc_State_Change_Me_2024}
@@ -104,6 +146,8 @@ services:
       tds-edc-postgres:
         condition: service_healthy
       mock-warehouse:
+        condition: service_healthy
+      tds-wallet-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
@@ -124,6 +168,8 @@ services:
       - "${TDS_FRONTEND_PORT:-8088}:80"     # 宿主机访问 http://localhost:${TDS_FRONTEND_PORT:-8088}
     depends_on:
       tds-edc-connector:
+        condition: service_healthy
+      tds-wallet-service:
         condition: service_healthy
     networks:
       - dsp-network

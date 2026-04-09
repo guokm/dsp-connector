@@ -36,6 +36,12 @@ const routes = [
     meta: { title: 'Token 激励', icon: 'Coin' },
   },
   {
+    path: '/wallets',
+    name: 'Wallets',
+    component: () => import('../views/Wallets.vue'),
+    meta: { title: '数字钱包', icon: 'WalletFilled' },
+  },
+  {
     path: '/trust',
     name: 'Trust',
     component: () => import('../views/Trust.vue'),

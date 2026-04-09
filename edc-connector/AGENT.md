@@ -9,10 +9,12 @@
 2. **`blockchain-identity`**: 已接入真实 DID 认证解析，支持 DID 注册、更新、重新激活、停用，以及链上解析缓存。
 3. **`blockchain-contract`**: 已挂接 `ContractNegotiationObservable`，支持谈判完成时写入 `initiateTransfer`，并提供链上状态查询和失败标记。
 4. **`blockchain-notary`**: 已注册 `TransferAuditService` 与 `TransferAuditListener`；数据面先落本地审计，控制面在真实 `TransferProcess` 完成/终止时补齐 `contractId` 并完成上链封存或失败标记。
+   - 现已改为注册 `WalletServiceClient`，负责把钱包账户、分账流水和链上钱包存证请求转发到独立 `wallet-service` 项目。
 5. **`warehouse`**: 已具备 `WarehouseQueryService`、JDBC/HTTP 执行器、模板白名单、inline 安全校验和 `GroupWarehouse` 数据源装配；数据流关闭时会采集字节数、哈希和奖励目标，供控制面后续闭环。
 6. **`token-incentive`**: 已接入真实链上结算，支持幂等奖励 `rewardTransfer`、本地台账去重、链上余额查询，并通过控制面完成事件触发奖励。
+   - 奖励确认后会继续触发用户钱包二次分账：按 `publisherUserId + connectorId` 命中钱包账户，并通过远程钱包服务写分账流水和链上分账存证。
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
-8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；MySQL 仅保留给自定义审计与 Token 台账。
+8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；`tds_audit` 仅保留 Connector 自定义审计、奖励与业务台账，钱包主档/分账流水已迁到独立 `tds_wallet` 库。
 9. **统一接口说明**: 前端 `/api-center` 与 `docs/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
 
 ## 逻辑修改变更日志 (Changelog)
@@ -20,10 +22,15 @@
 - Fix: 移除对注解处理器生成扩展元数据的依赖，改成手工 `META-INF/services`，修复 JDK 21 下由旧版 Lombok 触发的编译失败。
 - Fix: `blockchain-notary` 不再在启动时伪造一条传输完成记录，改为注册可复用的 `TransferAuditService`。
 - Fix: `GroupWarehouse` 从错误的 `DataFlowController` 草稿改为符合 EDC SPI 的 `DataSourceFactory` 骨架，并补充对接文档。
+- Fix: Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复双节点目录查询、合同谈判、数据推送完成回调以及 `JsonObject -> Object` 转换失败问题。
+- Fix: 钱包分账触发链路现在会优先保留并回填 `connectorId / connectorName / publisherUserId / publisherOrgId / ownerDeptId / providerNodeDid` 等业务字段；分账金额按向上取整且最小为 `1` 的规则计算，避免奖励值较小时出现 `SKIPPED_ZERO_REWARD` 假失败。
 - Feature: `GroupWarehouse` 已新增真实 JDBC / HTTP 查询执行器、模板白名单配置、inline SQL 安全限制，以及输入流关闭后的审计封装。
 - Feature: 审计与 Token 已按真实控制面事件闭环，使用 `TransferProcessObservable` 在 `completed / terminated / suspended` 事件中完成链上封存、失败标记和奖励发放。
+- Feature: 新增用户数字钱包与分账闭环，现已进一步拆分为独立 `wallet-service` 项目；`blockchain-notary` 改为远程钱包客户端，`token-incentive` 在奖励确认后自动触发二次分账。
 - Feature: Launcher 新增 `TdsManagementApiExtension`，在 management API context 下暴露 `/tds/status`、`/tds/dids/{did}`、`/tds/contracts/{contractId}`、`/tds/transfers/{transferId}`、`/tds/tokens/{nodeAddress}`。
+- Feature: Launcher 已补充钱包接口：`/tds/wallets`、`/tds/wallet-settlements`，当前由 Connector 转发到独立钱包服务，并在 `/tds/persistence` 中明确钱包主档和分账流水落点。
 - Feature: Launcher 已补充 `sql-core`、`sql-bootstrapper`、`sql-pool-apache-commons`、`asset-index-sql`、`policy-definition-store-sql`、`contract-definition-store-sql`、`contract-negotiation-store-sql`、`transfer-process-store-sql`、`edr-index-sql`、`accesstokendata-store-sql` 与 `postgresql` 驱动，控制面核心状态默认写入 Postgres。
 - Feature: 已明确控制面状态表落点：`edc_asset`、`edc_policydefinitions`、`edc_contract_definitions`、`edc_contract_negotiation`、`edc_contract_agreement`、`edc_transfer_process`、`edc_edr_entry`、`edc_accesstokendata`。
+- Feature: 钱包模块已拆成独立 Spring Boot 3.4.7 项目 `wallet-service`，可单独打包部署；Connector 本地编译已验证不再依赖内置 `UserWalletService`。
 
 *注：后续在上述 4 大扩展内新增 Java 逻辑设计或任何对 EDC 原生核心机制的覆写，必须在此文件予以说明。*

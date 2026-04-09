@@ -132,6 +132,7 @@ onMounted(loadStatus)
             <span class="chip">DID: {{ readyText(status.did?.ready) }}</span>
             <span class="chip">合同存证: {{ readyText(status.contractAnchoring?.ready) }}</span>
             <span class="chip">Token: {{ readyText(status.token?.ready) }}</span>
+            <span class="chip">数字钱包: {{ readyText(status.wallet?.ready) }}</span>
           </div>
           <pre class="data-pre">{{ JSON.stringify(status, null, 2) }}</pre>
         </div>
@@ -254,7 +255,7 @@ onMounted(loadStatus)
               <div class="help-title">1. 走管理 API</div>
               <div class="help-text">
                 `curl -H "x-api-key: password" http://localhost:8182/api/management/tds/status`，
-                `.../persistence`，`.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../business/transfers/{transferId}`，`.../tokens/{nodeAddress}`。
+                `.../persistence`，`.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../business/transfers/{transferId}`，`.../tokens/{nodeAddress}`，`.../wallets`，`.../wallet-settlements`。
               </div>
             </div>
             <div class="help-item">

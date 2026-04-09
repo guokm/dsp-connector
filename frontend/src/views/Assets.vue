@@ -22,6 +22,8 @@ function defaultForm() {
     queryTemplateId: '',
     queryParams: '',
     nodeDid: 'did:tds:warehouse-node',
+    connectorId: '',
+    connectorName: '',
     publisherUserId: '',
     publisherOrgId: '',
     ownerDeptId: '',
@@ -40,6 +42,8 @@ const payloadPreview = computed(() => {
     queryTemplateId: form.value.queryTemplateId || 'mockCustomerRisk',
     queryParams: form.value.queryParams,
     nodeDid: form.value.nodeDid,
+    connectorId: form.value.connectorId,
+    connectorName: form.value.connectorName,
     publisherUserId: form.value.publisherUserId,
     publisherOrgId: form.value.publisherOrgId,
     ownerDeptId: form.value.ownerDeptId,
@@ -66,6 +70,12 @@ function getTemplateId(row) {
 function getRewardNode(row) {
   const address = getAddress(row)
   return address.rewardNodeDid || address.rewardNodeAddress || '-'
+}
+
+function getConnector(row) {
+  const properties = getProperties(row)
+  const address = getAddress(row)
+  return properties.connectorName || address.connectorName || properties.connectorId || address.connectorId || '-'
 }
 
 function getPublisher(row) {
@@ -157,6 +167,9 @@ onMounted(load)
                 {{ getProperties(row).name || row['@id'] }}
               </template>
             </el-table-column>
+            <el-table-column label="发布 Connector" min-width="170" show-overflow-tooltip>
+              <template #default="{ row }">{{ getConnector(row) }}</template>
+            </el-table-column>
             <el-table-column label="查询模板" min-width="170" show-overflow-tooltip>
               <template #default="{ row }">{{ getTemplateId(row) }}</template>
             </el-table-column>
@@ -211,7 +224,11 @@ onMounted(load)
                     </div>
                     <div class="help-item">
                       <div class="help-title">平台账号归属</div>
-                      <div class="help-text">发布时要把 `publisherUserId`、`publisherOrgId`、`ownerDeptId` 一起登记。链上仍记录节点 DID，但平台需要靠这三项做责任归属和二次分账。</div>
+                      <div class="help-text">发布时要把 `publisherUserId`、`publisherOrgId`、`ownerDeptId` 一起登记。链上仍记录节点 DID，但平台需要靠这三项做责任归属、钱包绑定和二次分账。</div>
+                    </div>
+                    <div class="help-item">
+                      <div class="help-title">发布 Connector</div>
+                      <div class="help-text">`connectorId` 用来表达这份资产最终挂到哪个 Connector。后续数字钱包和分账流水会按 `publisherUserId + connectorId` 归集，而不是只靠 DID 猜测。</div>
                     </div>
                     <div class="help-item">
                       <div class="help-title">奖励节点归属</div>
@@ -271,6 +288,13 @@ onMounted(load)
                 </template>
                 <el-input v-model="form.nodeDid" placeholder="did:tds:warehouse-node" />
                 <div class="form-tip">这是资产归属节点的身份标识，主要用于治理查询、审计和链上 DID 关联，不是数据库地址。</div>
+              </el-form-item>
+              <el-form-item label="发布 Connector">
+                <el-input v-model="form.connectorId" placeholder="connector-shanghai-provider" />
+                <div class="form-tip">用业务能识别的 connector 标识表达“这份资产发布到哪个 Connector”。后续用户钱包和分账流水会以它为主键之一。</div>
+              </el-form-item>
+              <el-form-item label="Connector 名称">
+                <el-input v-model="form.connectorName" placeholder="上海生产 Connector" />
               </el-form-item>
               <el-form-item label="发布账号">
                 <el-input v-model="form.publisherUserId" placeholder="user-provider-001" />
