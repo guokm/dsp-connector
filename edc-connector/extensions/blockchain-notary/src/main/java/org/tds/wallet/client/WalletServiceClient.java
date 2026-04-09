@@ -53,7 +53,7 @@ public class WalletServiceClient {
 
         var result = proxyGet("/status", Map.of());
         if (result.failed()) {
-            return ServiceResult.unexpected(result.getFailureDetail());
+            return ServiceResult.unexpected(nonBlank(result.getFailureDetail(), "Wallet status request failed"));
         }
 
         var response = result.getContent();
@@ -64,7 +64,7 @@ public class WalletServiceClient {
         try {
             return ServiceResult.success(objectMapper.readValue(response.body(), WalletServiceStatus.class));
         } catch (Exception exception) {
-            return ServiceResult.unexpected("Failed to parse wallet status: " + exception.getMessage());
+            return ServiceResult.unexpected("Failed to parse wallet status: " + describeException(exception));
         }
     }
 
@@ -79,7 +79,7 @@ public class WalletServiceClient {
     public ServiceResult<WalletSettlementOutcome> triggerSettlement(WalletSettlementRequest request) {
         var responseResult = proxyPost("/wallet-settlements/trigger", request);
         if (responseResult.failed()) {
-            return ServiceResult.unexpected(responseResult.getFailureDetail());
+            return ServiceResult.unexpected(nonBlank(responseResult.getFailureDetail(), "Wallet settlement request failed"));
         }
 
         var response = responseResult.getContent();
@@ -90,7 +90,7 @@ public class WalletServiceClient {
         try {
             return ServiceResult.success(objectMapper.readValue(response.body(), WalletSettlementOutcome.class));
         } catch (Exception exception) {
-            return ServiceResult.unexpected("Failed to parse wallet settlement response: " + exception.getMessage());
+            return ServiceResult.unexpected("Failed to parse wallet settlement response: " + describeException(exception));
         }
     }
 
@@ -121,8 +121,10 @@ public class WalletServiceClient {
             var response = httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
             return ServiceResult.success(new WalletServiceHttpResponse(response.statusCode(), response.body()));
         } catch (Exception exception) {
-            monitor.warning("[Wallet] Remote wallet service call failed: " + exception.getMessage());
-            return ServiceResult.unexpected(exception.getMessage());
+            var errorDetail = "Wallet service call failed for " + method + " " + nonBlank(path, "/")
+                    + ": " + describeException(exception);
+            monitor.warning("[Wallet] " + errorDetail);
+            return ServiceResult.unexpected(errorDetail);
         }
     }
 
@@ -186,5 +188,23 @@ public class WalletServiceClient {
             result = result.substring(0, result.length() - 1);
         }
         return result;
+    }
+
+    private String describeException(Throwable exception) {
+        var message = exception.getMessage();
+        if (message != null && !message.isBlank()) {
+            return exception.getClass().getSimpleName() + ": " + message;
+        }
+
+        var cause = exception.getCause();
+        if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+            return exception.getClass().getSimpleName() + " (" + cause.getClass().getSimpleName() + "): " + cause.getMessage();
+        }
+
+        return exception.getClass().getSimpleName();
+    }
+
+    private String nonBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 }

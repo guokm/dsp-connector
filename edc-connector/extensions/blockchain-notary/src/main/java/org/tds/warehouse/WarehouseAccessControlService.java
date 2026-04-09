@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 public class WarehouseAccessControlService {
@@ -15,16 +16,16 @@ public class WarehouseAccessControlService {
     private static final List<String> INLINE_SQL_BANNED_TOKENS = List.of(
             " update ", " insert ", " delete ", " drop ", " alter ", " truncate ", " merge ", " grant ", " revoke ", "--", "/*", "*/", ";");
 
-    private final WarehouseTemplateRegistry templateRegistry;
+    private final Supplier<WarehouseTemplateService> templateServiceSupplier;
     private final boolean allowInlineQueries;
     private final String defaultNodeDid;
     private final String defaultTransferType;
     private final String defaultRewardNodeAddress;
     private final String defaultRewardNodeDid;
 
-    public WarehouseAccessControlService(WarehouseTemplateRegistry templateRegistry, boolean allowInlineQueries,
+    public WarehouseAccessControlService(Supplier<WarehouseTemplateService> templateServiceSupplier, boolean allowInlineQueries,
             String defaultNodeDid, String defaultTransferType, String defaultRewardNodeAddress, String defaultRewardNodeDid) {
-        this.templateRegistry = templateRegistry;
+        this.templateServiceSupplier = templateServiceSupplier;
         this.allowInlineQueries = allowInlineQueries;
         this.defaultNodeDid = defaultNodeDid;
         this.defaultTransferType = defaultTransferType;
@@ -39,7 +40,12 @@ public class WarehouseAccessControlService {
         var queryParameters = parseQueryParameters(sourceDataAddress.getStringProperty(WarehouseDataSourceFactory.QUERY_PARAMS));
 
         if (templateId != null) {
-            return templateRegistry.findTemplate(templateId)
+            var templateService = templateServiceSupplier == null ? null : templateServiceSupplier.get();
+            if (templateService == null) {
+                return Result.failure("Warehouse template service is unavailable.");
+            }
+
+            return templateService.findActiveTemplate(templateId)
                     .map(template -> Result.success(buildTemplatePlan(requestId, assetId, sourceDataAddress, template, queryParameters)))
                     .orElseGet(() -> Result.failure("Unknown warehouse query template: " + templateId));
         }

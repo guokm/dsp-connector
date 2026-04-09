@@ -5,6 +5,8 @@ import java.util.Map;
 
 public record WarehouseQueryTemplate(
         String id,
+        String name,
+        String description,
         WarehouseQueryMode mode,
         String endpoint,
         String sql,
@@ -17,7 +19,10 @@ public record WarehouseQueryTemplate(
         int timeoutSeconds,
         int fetchSize,
         String nodeDid,
-        String transferType) {
+        String transferType,
+        String parameterExample,
+        String parameterDescription,
+        boolean enabled) {
 
     public WarehouseQueryTemplate {
         headers = Map.copyOf(new LinkedHashMap<>(headers));

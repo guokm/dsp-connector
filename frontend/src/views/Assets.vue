@@ -208,7 +208,7 @@ onMounted(load)
                   <div class="help-list">
                     <div class="help-item">
                       <div class="help-title">查询模板 ID</div>
-                      <div class="help-text">例如 `mockCustomerRisk`。它不是 SQL 本身，而是白名单模板编号。当前仓库里它会映射到 `/query/customer_risk?bizDate=${0}&region=${1}` 这条 mock 数仓接口。</div>
+                      <div class="help-text">例如 `mockCustomerRisk`。它不是 SQL 本身，而是白名单模板编号。现在优先从 MySQL 的 `warehouse_query_template` 表维护，找不到时才回退到 `warehouse-queries.properties`。</div>
                     </div>
                     <div class="help-item">
                       <div class="help-title">参数约定</div>
@@ -263,7 +263,8 @@ onMounted(load)
                   </span>
                 </template>
                 <el-input v-model="form.queryTemplateId" placeholder="mockCustomerRisk / customerRiskDaily" />
-                <div class="form-tip">对应 `conf/warehouse-queries.properties` 里的白名单模板。比如 `mockCustomerRisk` 实际会映射到 mock 数仓接口 `/query/customer_risk?bizDate=${0}&region=${1}`。这里统一使用 `queryTemplateId`，同时兼容旧字段 `queryTemplate`。</div>
+                <div class="form-tip">优先对应 MySQL `warehouse_query_template` 表里的模板；数据库里没有时才回退到 `conf/warehouse-queries.properties`。比如 `mockCustomerRisk` 实际会映射到 mock 数仓接口 `/query/customer_risk?bizDate=${0}&region=${1}`。</div>
+                <div class="form-tip">推荐先去“查询模板”页维护模板，再回到这里注册资产；这样模板改动不会和资产定义耦在一起。</div>
               </el-form-item>
               <el-form-item>
                 <template #label>

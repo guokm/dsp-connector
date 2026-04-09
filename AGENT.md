@@ -43,6 +43,13 @@
 - `edc-connector` 现仅保留钱包远程客户端与业务台账回写逻辑；`token-incentive` 在奖励确认后会自动调用独立钱包服务，按 `publisherUserId + connectorId` 生成用户分账流水。
 - 前端“数字钱包”页与 `/tds/wallet*` 接口能力保留，但运行时已切换为经由 Connector 代理/转发到独立钱包服务；资产页同步新增 `connectorId / connectorName` 字段。
 
+## 2026-04-09 数仓查询模板在线化
+- `warehouse-queries.properties` 不再是唯一模板来源；运行时已新增 `warehouse_query_template` MySQL 维护表，优先从数据库读取 `queryTemplateId -> JDBC/HTTP 执行映射`。
+- `warehouse-queries.properties` 保留为启动种子和兜底配置：当数据库表为空时自动导入默认模板；当数据库不可写时仍可作为只读回退源。
+- `warehouse-queries.properties` 已补齐模板名称、说明、参数示例等维护元数据；仓库新增 `sql/warehouse_query_template_seed.sql`，可手工把默认模板种子写入 `tds_audit.warehouse_query_template`。
+- Connector Management API 已新增 `/tds/warehouse-templates`、`/tds/warehouse-templates/bootstrap` 等接口，支持模板列表、详情、增改删和默认模板导入。
+- 前端已新增“查询模板”页，供运营维护模板编号、参数示例、执行模式、目标地址、Header/Body 模板和启停状态；资产页继续只负责引用 `queryTemplateId`。
+
 ## 2026-04-09 双 Connector 验收结论
 - `tools/demo-flow.sh` 已升级为双节点端到端验收脚本，覆盖钱包建档、资产发布、目录查询、合同谈判、传输完成、业务补录、平台到用户的钱包分账，以及 MySQL 台账查询。
 - Connector Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复了双节点目录/谈判/传输完成链路中的运行时缺件问题。

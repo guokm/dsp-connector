@@ -37,11 +37,8 @@ public class WarehouseDataPlaneExtension implements ServiceExtension {
             return;
         }
 
-        var templateRegistry = WarehouseTemplateRegistry.load(
-                context.getSetting(WAREHOUSE_TEMPLATES_FILE, "conf/warehouse-queries.properties"),
-                context.getMonitor());
         var accessControlService = new WarehouseAccessControlService(
-                templateRegistry,
+                () -> context.hasService(WarehouseTemplateService.class) ? context.getService(WarehouseTemplateService.class) : null,
                 context.getSetting(WAREHOUSE_ALLOW_INLINE, false),
                 context.getSetting(WAREHOUSE_DEFAULT_NODE_DID, "did:tds:" + context.getRuntimeId()),
                 context.getSetting(WAREHOUSE_DEFAULT_TRANSFER_TYPE, "OUT"),

@@ -10,6 +10,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.contract.OnChainTransferStatus;
@@ -22,6 +23,8 @@ import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.business.PlatformUsageRecord;
 import org.tds.token.TokenLedgerRecord;
 import org.tds.token.TokenRewardService;
+import org.tds.warehouse.WarehouseTemplateRecord;
+import org.tds.warehouse.WarehouseTemplateService;
 import org.tds.wallet.client.WalletServiceClient;
 import org.tds.wallet.client.WalletServiceHttpResponse;
 import org.tds.wallet.client.WalletServiceStatus;
@@ -44,6 +47,7 @@ public class TdsManagementApiController {
     private final Supplier<TransferAuditService> auditServiceSupplier;
     private final Supplier<BusinessUsageService> businessUsageServiceSupplier;
     private final Supplier<TokenRewardService> tokenRewardServiceSupplier;
+    private final Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier;
     private final Supplier<WalletServiceClient> walletServiceClientSupplier;
     private final boolean tokenEnabled;
     private final String localDid;
@@ -55,6 +59,7 @@ public class TdsManagementApiController {
             Supplier<TransferAuditService> auditServiceSupplier,
             Supplier<BusinessUsageService> businessUsageServiceSupplier,
             Supplier<TokenRewardService> tokenRewardServiceSupplier,
+            Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier,
             Supplier<WalletServiceClient> walletServiceClientSupplier,
             boolean tokenEnabled,
             String localDid, TypeManager typeManager) {
@@ -64,6 +69,7 @@ public class TdsManagementApiController {
         this.auditServiceSupplier = auditServiceSupplier;
         this.businessUsageServiceSupplier = businessUsageServiceSupplier;
         this.tokenRewardServiceSupplier = tokenRewardServiceSupplier;
+        this.warehouseTemplateServiceSupplier = warehouseTemplateServiceSupplier;
         this.walletServiceClientSupplier = walletServiceClientSupplier;
         this.tokenEnabled = tokenEnabled;
         this.localDid = localDid;
@@ -410,6 +416,7 @@ public class TdsManagementApiController {
                 "tables", List.of(
                         store("audit_log", "Local transfer audit cache and reconciliation ledger"),
                         store("token_ledger", "Reward settlement ledger and tx history"),
+                        store("warehouse_query_template", "Warehouse query template whitelist and runtime mapping registry"),
                         store("platform_usage_ledger", "Business publish/use/settlement ledger for platform accounts"))));
         body.put("walletService", Map.of(
                 "service", "tds-wallet-service",
@@ -450,6 +457,92 @@ public class TdsManagementApiController {
             @DefaultValue("policy-custom-demo") @QueryParam("contractPolicyId") String contractPolicyId,
             @QueryParam("assetId") String assetId) {
         return json(buildContractDefinitionTemplate(definitionId, accessPolicyId, contractPolicyId, assetId));
+    }
+
+    @GET
+    @Path("/warehouse-templates")
+    public Response warehouseTemplates(
+            @QueryParam("keyword") String keyword,
+            @DefaultValue("false") @QueryParam("includeDisabled") boolean includeDisabled,
+            @DefaultValue("50") @QueryParam("limit") int limit) {
+        var warehouseTemplateService = warehouseTemplateService();
+        if (warehouseTemplateService == null) {
+            return unavailable("WarehouseTemplateService is not registered");
+        }
+
+        return json(Map.of(
+                "editable", warehouseTemplateService.isWritable(),
+                "sourceOfTruth", warehouseTemplateService.isWritable() ? "DATABASE" : "FILE_FALLBACK",
+                "items", warehouseTemplateService.listTemplates(keyword, includeDisabled, limit).stream()
+                        .map(this::mapWarehouseTemplate)
+                        .toList()));
+    }
+
+    @GET
+    @Path("/warehouse-templates/{templateId}")
+    public Response warehouseTemplate(@PathParam("templateId") String templateId) {
+        var warehouseTemplateService = warehouseTemplateService();
+        if (warehouseTemplateService == null) {
+            return unavailable("WarehouseTemplateService is not registered");
+        }
+
+        var record = warehouseTemplateService.getTemplate(templateId);
+        if (record == null) {
+            return failure("No warehouse template found for templateId=" + templateId, Response.Status.NOT_FOUND);
+        }
+        return json(mapWarehouseTemplate(record));
+    }
+
+    @POST
+    @Path("/warehouse-templates")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response upsertWarehouseTemplate(WarehouseTemplateRequest request) {
+        var warehouseTemplateService = warehouseTemplateService();
+        if (warehouseTemplateService == null) {
+            return unavailable("WarehouseTemplateService is not registered");
+        }
+
+        var result = warehouseTemplateService.upsertTemplate(mapWarehouseTemplateRequest(request));
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), warehouseTemplateService.isWritable()
+                    ? Response.Status.BAD_REQUEST
+                    : Response.Status.SERVICE_UNAVAILABLE);
+        }
+        return json(mapWarehouseTemplate(result.getContent()));
+    }
+
+    @POST
+    @Path("/warehouse-templates/bootstrap")
+    public Response bootstrapWarehouseTemplates() {
+        var warehouseTemplateService = warehouseTemplateService();
+        if (warehouseTemplateService == null) {
+            return unavailable("WarehouseTemplateService is not registered");
+        }
+
+        var result = warehouseTemplateService.bootstrapDefaults();
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), warehouseTemplateService.isWritable()
+                    ? Response.Status.BAD_REQUEST
+                    : Response.Status.SERVICE_UNAVAILABLE);
+        }
+        return json(result.getContent());
+    }
+
+    @jakarta.ws.rs.DELETE
+    @Path("/warehouse-templates/{templateId}")
+    public Response deleteWarehouseTemplate(@PathParam("templateId") String templateId) {
+        var warehouseTemplateService = warehouseTemplateService();
+        if (warehouseTemplateService == null) {
+            return unavailable("WarehouseTemplateService is not registered");
+        }
+
+        var result = warehouseTemplateService.deleteTemplate(templateId);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), warehouseTemplateService.isWritable()
+                    ? Response.Status.BAD_REQUEST
+                    : Response.Status.SERVICE_UNAVAILABLE);
+        }
+        return json(Map.of("deleted", true, "templateId", templateId));
     }
 
     private Map<String, Object> blockchainStatus() {
@@ -498,6 +591,10 @@ public class TdsManagementApiController {
         return tokenRewardServiceSupplier == null ? null : tokenRewardServiceSupplier.get();
     }
 
+    private WarehouseTemplateService warehouseTemplateService() {
+        return warehouseTemplateServiceSupplier == null ? null : warehouseTemplateServiceSupplier.get();
+    }
+
     private WalletServiceClient walletServiceClient() {
         return walletServiceClientSupplier == null ? null : walletServiceClientSupplier.get();
     }
@@ -519,9 +616,20 @@ public class TdsManagementApiController {
             return body;
         }
 
-        var statusResult = walletServiceClient.getStatus();
+        ServiceResult<WalletServiceStatus> statusResult;
+        try {
+            statusResult = walletServiceClient.getStatus();
+        } catch (Exception exception) {
+            var errorDetail = "Wallet status check failed: " + safeExceptionMessage(exception);
+            body.put("message", errorDetail);
+            body.put("lastError", errorDetail);
+            return body;
+        }
+
         if (statusResult.failed()) {
-            body.put("message", statusResult.getFailureDetail());
+            var errorDetail = firstNonBlank(statusResult.getFailureDetail(), "Wallet status check failed");
+            body.put("message", errorDetail);
+            body.put("lastError", errorDetail);
             return body;
         }
 
@@ -539,6 +647,14 @@ public class TdsManagementApiController {
         body.put("settlementContractAddress", status.getSettlementContractAddress());
         body.put("lastError", status.getLastError());
         return body;
+    }
+
+    private String safeExceptionMessage(Throwable exception) {
+        var message = exception.getMessage();
+        if (message != null && !message.isBlank()) {
+            return exception.getClass().getSimpleName() + ": " + message;
+        }
+        return exception.getClass().getSimpleName();
     }
 
     private Map<String, Object> mapDid(DidDocument document) {
@@ -675,6 +791,36 @@ public class TdsManagementApiController {
         body.put("settlementAmount", record.getSettlementAmount());
         body.put("status", record.getStatus());
         body.put("txHash", record.getTxHash());
+        body.put("createTime", record.getCreateTime());
+        body.put("updateTime", record.getUpdateTime());
+        return body;
+    }
+
+    private Map<String, Object> mapWarehouseTemplate(WarehouseTemplateRecord record) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("id", record.getId());
+        body.put("templateId", record.getTemplateId());
+        body.put("name", record.getName());
+        body.put("description", record.getDescription());
+        body.put("mode", record.getMode());
+        body.put("endpoint", record.getEndpoint());
+        body.put("sqlText", record.getSqlText());
+        body.put("tableName", record.getTableName());
+        body.put("httpMethod", record.getHttpMethod());
+        body.put("bodyTemplate", record.getBodyTemplate());
+        body.put("headersJson", record.getHeadersJson());
+        body.put("headers", record.getHeaders());
+        body.put("fileName", record.getFileName());
+        body.put("mediaType", record.getMediaType());
+        body.put("timeoutSeconds", record.getTimeoutSeconds());
+        body.put("fetchSize", record.getFetchSize());
+        body.put("nodeDid", record.getNodeDid());
+        body.put("transferType", record.getTransferType());
+        body.put("parameterExample", record.getParameterExample());
+        body.put("parameterDescription", record.getParameterDescription());
+        body.put("enabled", record.getEnabled());
+        body.put("source", record.getSource());
+        body.put("editable", record.getEditable());
         body.put("createTime", record.getCreateTime());
         body.put("updateTime", record.getUpdateTime());
         return body;
@@ -881,6 +1027,34 @@ public class TdsManagementApiController {
         settlementRequest.setRewardTxHash(firstNonBlank(request.getRewardTxHash(), "MANUAL_TRIGGER"));
         settlementRequest.setRewardStatus(firstNonBlank(request.getRewardStatus(), "CONFIRMED"));
         return settlementRequest;
+    }
+
+    private WarehouseTemplateRecord mapWarehouseTemplateRequest(WarehouseTemplateRequest request) {
+        var record = new WarehouseTemplateRecord();
+        if (request == null) {
+            return record;
+        }
+
+        record.setTemplateId(request.getTemplateId());
+        record.setName(request.getName());
+        record.setDescription(request.getDescription());
+        record.setMode(request.getMode());
+        record.setEndpoint(request.getEndpoint());
+        record.setSqlText(request.getSqlText());
+        record.setTableName(request.getTableName());
+        record.setHttpMethod(request.getHttpMethod());
+        record.setBodyTemplate(request.getBodyTemplate());
+        record.setHeadersJson(request.getHeadersJson());
+        record.setFileName(request.getFileName());
+        record.setMediaType(request.getMediaType());
+        record.setTimeoutSeconds(request.getTimeoutSeconds());
+        record.setFetchSize(request.getFetchSize());
+        record.setNodeDid(request.getNodeDid());
+        record.setTransferType(request.getTransferType());
+        record.setParameterExample(request.getParameterExample());
+        record.setParameterDescription(request.getParameterDescription());
+        record.setEnabled(request.getEnabled());
+        return record;
     }
 
     private void syncBusinessWalletOutcome(BusinessUsageService businessUsageService, PlatformUsageRecord usageRecord,

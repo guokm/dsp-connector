@@ -11,5 +11,8 @@ The connector keeps blockchain support disabled by default. Turn it on in `confi
 only after the certificates and contract addresses are ready.
 
 Warehouse query templates live in `conf/warehouse-queries.properties`.
+The file now carries both runtime fields and maintenance metadata, and serves as the fallback source plus
+the default seed for `tds_audit.warehouse_query_template`.
 Use `queryTemplateId` in `GroupWarehouse` assets to reference a reviewed template.
+If you want to seed MySQL manually, run `sql/warehouse_query_template_seed.sql`.
 Keep `tds.warehouse.allow.inline=false` in production unless you have an additional approval layer.

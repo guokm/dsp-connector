@@ -14,9 +14,9 @@ const runtimeEndpoints = [
     purpose: '资产、策略、合同定义、谈判、传输，以及 `/tds/*` 治理查询统一从这里进入。',
   },
   {
-    name: 'EDC DSP API',
-    baseUrl: 'http://localhost:8181/api/dsp',
-    purpose: 'Consumer 与 Provider 做 catalog、negotiation、transfer 时的协议入口。',
+    name: 'EDC DSP 2025 API',
+    baseUrl: 'http://tds-edc-connector:8282/api/protocol/2025-1',
+    purpose: '双 Connector 演示中，Consumer 通过这个 Provider 协议地址做 catalog、negotiation、transfer。',
   },
   {
     name: 'Frontend Console',
@@ -58,6 +58,11 @@ const governanceApis = [
   { method: 'GET', path: '/tds/business/settlements', purpose: '按发布账号或申请账号查询近期业务分账台账' },
   { method: 'GET', path: '/tds/tokens', purpose: '查询最近 Token 奖励列表，可按节点过滤' },
   { method: 'GET', path: '/tds/tokens/{nodeAddress}', purpose: '查询节点余额和最近奖励' },
+  { method: 'GET', path: '/tds/warehouse-templates', purpose: '分页查询数仓查询模板，数据库优先、文件兜底' },
+  { method: 'GET', path: '/tds/warehouse-templates/{templateId}', purpose: '读取单个查询模板详情' },
+  { method: 'POST', path: '/tds/warehouse-templates', purpose: '创建或更新查询模板映射' },
+  { method: 'POST', path: '/tds/warehouse-templates/bootstrap', purpose: '把 properties 默认模板导入 MySQL 维护表' },
+  { method: 'DELETE', path: '/tds/warehouse-templates/{templateId}', purpose: '删除一个数据库维护的查询模板' },
   { method: 'POST', path: '/tds/wallets', purpose: '创建或更新用户数字钱包账户' },
   { method: 'GET', path: '/tds/wallets', purpose: '按钱包账号或 Connector 查询钱包账户' },
   { method: 'GET', path: '/tds/wallets/{walletUserId}', purpose: '读取某个钱包账号在指定 Connector 下的钱包信息' },
@@ -71,7 +76,7 @@ const fieldGuides = [
   {
     title: 'queryTemplateId',
     summary: '数仓查询模板编号，不是 SQL 本身。',
-    detail: '例如 `mockCustomerRisk` 会在白名单模板里映射到 `/query/customer_risk?bizDate=${0}&region=${1}`。运营只填模板编号和参数，真正的查询入口、SQL 或 HTTP 细节由模板维护。',
+    detail: '例如 `mockCustomerRisk` 会在模板维护表里映射到 `/query/customer_risk?bizDate=${0}&region=${1}`。运营只填模板编号和参数，真正的查询入口、SQL 或 HTTP 细节由模板维护。',
   },
   {
     title: 'type=GroupWarehouse',

@@ -122,6 +122,37 @@ public final class AuditDatabaseSchemaSupport {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='业务发布、使用与分账台账'
                     """);
 
+            statement.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS warehouse_query_template (
+                        id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
+                        template_id VARCHAR(128) NOT NULL COMMENT '查询模板 ID',
+                        display_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '模板名称',
+                        description VARCHAR(512) NOT NULL DEFAULT '' COMMENT '模板说明',
+                        mode VARCHAR(16) NOT NULL DEFAULT 'HTTP' COMMENT '执行模式: HTTP / JDBC',
+                        endpoint VARCHAR(1024) NOT NULL DEFAULT '' COMMENT 'HTTP URL 或 JDBC URL',
+                        sql_text TEXT COMMENT 'SQL 模板',
+                        table_name VARCHAR(256) NOT NULL DEFAULT '' COMMENT '表名白名单',
+                        http_method VARCHAR(16) NOT NULL DEFAULT 'GET' COMMENT 'HTTP 方法',
+                        body_template TEXT COMMENT 'HTTP Body 模板',
+                        headers_json TEXT COMMENT 'HTTP Header JSON',
+                        file_name VARCHAR(256) NOT NULL DEFAULT '' COMMENT '输出文件名',
+                        media_type VARCHAR(128) NOT NULL DEFAULT 'text/csv' COMMENT '输出 MIME Type',
+                        timeout_seconds INT NOT NULL DEFAULT 30 COMMENT '超时时间（秒）',
+                        fetch_size INT NOT NULL DEFAULT 500 COMMENT 'JDBC 抓取批次',
+                        node_did VARCHAR(256) NOT NULL DEFAULT '' COMMENT '模板归属节点 DID',
+                        transfer_type VARCHAR(16) NOT NULL DEFAULT 'OUT' COMMENT '传输方向',
+                        parameter_example VARCHAR(512) NOT NULL DEFAULT '' COMMENT '参数示例',
+                        parameter_description VARCHAR(512) NOT NULL DEFAULT '' COMMENT '参数说明',
+                        enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+                        create_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间',
+                        update_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '更新时间',
+                        UNIQUE KEY uk_template_id (template_id),
+                        INDEX idx_mode (mode),
+                        INDEX idx_enabled (enabled),
+                        INDEX idx_update_time (update_time)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数仓查询模板维护表'
+                    """);
+
             var auditAlterStatements = List.of(
                     "ALTER TABLE audit_log ADD COLUMN asset_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '资产 ID' AFTER contract_id",
                     "ALTER TABLE audit_log ADD COLUMN connector_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '资产发布到的 Connector 标识' AFTER node_did",

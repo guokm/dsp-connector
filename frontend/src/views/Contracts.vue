@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
+  DEFAULT_PROVIDER_DSP_ADDRESS,
   buildContractDefinitionPayload,
   buildPolicyDefinitionPayload,
   createContractDef,
@@ -46,7 +47,7 @@ const contractForm = ref({
 })
 
 const negotiationForm = ref({
-  counterPartyAddress: 'http://localhost:8181/api/dsp',
+  counterPartyAddress: DEFAULT_PROVIDER_DSP_ADDRESS,
 })
 
 const serverPolicyTemplate = ref(null)
@@ -186,7 +187,9 @@ async function startNegotiation() {
   const policyId = firstPolicy?.['@id'] || offer['@id']
 
   try {
-    await initiateNegotiation(negotiationForm.value.counterPartyAddress, policyId, normalizedPermissions)
+    await initiateNegotiation(negotiationForm.value.counterPartyAddress, policyId, normalizedPermissions, {
+      assetId: offer['@id'],
+    })
     ElMessage.success('谈判请求已发出，请稍后刷新状态。')
     await load()
   } catch (error) {
@@ -508,7 +511,8 @@ onMounted(async () => {
                   </div>
                   <el-form :model="negotiationForm" label-width="130px">
                     <el-form-item label="Provider DSP">
-                      <el-input v-model="negotiationForm.counterPartyAddress" placeholder="http://provider-host:8181/api/dsp" />
+                      <el-input v-model="negotiationForm.counterPartyAddress" placeholder="http://tds-edc-connector:8282/api/protocol/2025-1" />
+                      <div class="form-tip">这里填的是 Consumer Connector 真正去访问的 Provider 协议地址。双节点 Docker 演示默认使用 `/api/protocol/2025-1`，不要再填旧的 `/api/dsp`。</div>
                     </el-form-item>
                   </el-form>
                   <div class="page-actions">

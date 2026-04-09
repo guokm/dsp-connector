@@ -9,6 +9,8 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.tds.notary.business.PlatformUsageMapper;
 import org.tds.notary.business.PlatformUsageRecord;
+import org.tds.warehouse.WarehouseTemplateMapper;
+import org.tds.warehouse.WarehouseTemplateRecord;
 
 /**
  * 纯 Java EDC 环境下使用 MyBatis Plus 持久化的配置与单例启动器
@@ -31,6 +33,7 @@ public class MyBatisAuditService {
         // 显式 SQL 映射，避免运行时依赖 MyBatis-Plus SQL 注入器。
         configuration.addMapper(AuditLogMapper.class);
         configuration.addMapper(PlatformUsageMapper.class);
+        configuration.addMapper(WarehouseTemplateMapper.class);
 
         sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(configuration);
         System.out.println("MyBatis-Plus MySQL 审计日志模块启动完成!");
@@ -129,6 +132,77 @@ public class MyBatisAuditService {
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             return session.getMapper(PlatformUsageMapper.class).findRecent(publisherUserId, requesterUserId, Math.max(1, limit));
+        }
+    }
+
+    public void insertWarehouseTemplate(WarehouseTemplateRecord record) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(WarehouseTemplateMapper.class).insert(record);
+        }
+    }
+
+    public void updateWarehouseTemplate(WarehouseTemplateRecord record) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(WarehouseTemplateMapper.class).updateById(record);
+        }
+    }
+
+    public WarehouseTemplateRecord findWarehouseTemplate(String templateId) {
+        if (sqlSessionFactory == null || templateId == null || templateId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(WarehouseTemplateMapper.class).findByTemplateId(templateId);
+        }
+    }
+
+    public WarehouseTemplateRecord findActiveWarehouseTemplate(String templateId) {
+        if (sqlSessionFactory == null || templateId == null || templateId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(WarehouseTemplateMapper.class).findActiveByTemplateId(templateId);
+        }
+    }
+
+    public java.util.List<WarehouseTemplateRecord> findWarehouseTemplates(String keyword, boolean includeDisabled, int limit) {
+        if (sqlSessionFactory == null) {
+            return java.util.List.of();
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(WarehouseTemplateMapper.class)
+                    .findTemplates(keyword, includeDisabled, Math.max(1, limit));
+        }
+    }
+
+    public int countWarehouseTemplates() {
+        if (sqlSessionFactory == null) {
+            return 0;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(WarehouseTemplateMapper.class).countTemplates();
+        }
+    }
+
+    public int deleteWarehouseTemplate(String templateId) {
+        if (sqlSessionFactory == null || templateId == null || templateId.isBlank()) {
+            return 0;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(WarehouseTemplateMapper.class).deleteByTemplateId(templateId);
         }
     }
 }

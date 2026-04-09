@@ -82,7 +82,13 @@ public class WarehouseTemplateRegistry {
         return Optional.ofNullable(templates.get(templateId));
     }
 
+    public java.util.List<WarehouseQueryTemplate> templates() {
+        return java.util.List.copyOf(templates.values());
+    }
+
     private static WarehouseQueryTemplate buildTemplate(String id, Map<String, String> values) {
+        var name = trimToNull(values.get("name"));
+        var description = trimToNull(values.get("description"));
         var mode = WarehouseQueryMode.valueOf(values.getOrDefault("mode", "JDBC").trim().toUpperCase());
         var endpoint = require(values, "endpoint");
         var sql = trimToNull(values.get("sql"));
@@ -95,6 +101,9 @@ public class WarehouseTemplateRegistry {
         var fetchSize = parseInt(values.get("fetchSize"), 500);
         var nodeDid = trimToNull(values.get("nodeDid"));
         var transferType = values.getOrDefault("transferType", "OUT").trim().toUpperCase();
+        var parameterExample = trimToNull(values.get("parameterExample"));
+        var parameterDescription = trimToNull(values.get("parameterDescription"));
+        var enabled = parseBoolean(values.get("enabled"), true);
 
         if (mode == WarehouseQueryMode.JDBC && sql == null && tableName == null) {
             throw new IllegalArgumentException("JDBC template requires either sql or tableName.");
@@ -107,8 +116,8 @@ public class WarehouseTemplateRegistry {
             }
         });
 
-        return new WarehouseQueryTemplate(id, mode, endpoint, sql, tableName, httpMethod, bodyTemplate, headers, fileName, mediaType,
-                timeoutSeconds, fetchSize, nodeDid, transferType);
+        return new WarehouseQueryTemplate(id, name, description, mode, endpoint, sql, tableName, httpMethod, bodyTemplate, headers,
+                fileName, mediaType, timeoutSeconds, fetchSize, nodeDid, transferType, parameterExample, parameterDescription, enabled);
     }
 
     private static String require(Map<String, String> values, String key) {
@@ -125,6 +134,13 @@ public class WarehouseTemplateRegistry {
         }
 
         return Integer.parseInt(value.trim());
+    }
+
+    private static boolean parseBoolean(String value, boolean defaultValue) {
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        return Boolean.parseBoolean(value.trim());
     }
 
     private static String trimToNull(String value) {

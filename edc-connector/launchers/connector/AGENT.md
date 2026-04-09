@@ -10,14 +10,16 @@
 - Feature: 统一接口说明位置为 `frontend` 的“接口总览”页和 `docs/接口总览与存储说明.md`。
 - Feature: 管理接口已新增钱包能力：`/tds/wallets` 与 `/tds/wallet-settlements` 当前作为独立 `wallet-service` 的代理入口，并在 `/tds/status`、`/tds/persistence` 中暴露钱包服务状态与落点。
 - Feature: 管理接口已补齐业务补录与分账触发能力：`/tds/business/transfers` 用于回填业务申请上下文，`/tds/wallet-settlements/trigger` 用于平台到用户钱包的手工/补偿分账。
+- Feature: 管理接口已新增数仓模板维护能力：`/tds/warehouse-templates` 支持模板列表、详情、增改删，`/tds/warehouse-templates/bootstrap` 支持把 `warehouse-queries.properties` 默认模板导入 MySQL 管理表。
 - Feature: `tools/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
 - Feature: 当前 `config.properties` 已改为通过 `tds.wallet.service.*` 指向外部钱包服务；Launcher 不再把钱包主档/分账流水落到 Connector 自己的 `tds_audit` 库里。
+- Feature: `/tds/persistence` 已补充 `warehouse_query_template` 落点说明，用于标识数仓查询模板在线维护表。
 
 ## 常见问题补充
 
 ### 1. Connector 暴露哪些端口，各自做什么
-- `8181`：业务口 / 协议口。对应 `web.http.port=8181`、`web.http.path=/api`，主要承载健康检查、DSP 协议入口和对外业务接口，例如 `/api/check/health`、`/api/dsp`。
-- `8182`：管理口。对应 `web.http.management.port=8182`、`web.http.management.path=/api/management`，主要承载 EDC management API 和 TDS 自定义治理接口，例如 `/api/management/v3/*`、`/api/management/tds/*`。
+- `8181`：业务口。对应 `web.http.port=8181`、`web.http.path=/api`，主要承载健康检查和节点对外基础接口，例如 `/api/check/health`；当前配置里的 DID service endpoint 仍沿用 `http://localhost:8181/api/dsp`。
+- `8182`：管理口。对应 `web.http.management.port=8182`、`web.http.management.path=/api/management`，主要承载 EDC management API、TDS 自定义治理接口，以及当前 DSP 2025 演示里实际使用的 `/api/protocol/2025-1` 协议入口。
 - 双 Connector 演示中，Provider 宿主机映射仍是 `8181/8182`，Consumer 为 `8281 -> 8181`、`8282 -> 8182`，便于同机启动两套节点。
 
 ### 2. 注册到链上的地址是什么

@@ -42,6 +42,12 @@ const routes = [
     meta: { title: '数字钱包', icon: 'WalletFilled' },
   },
   {
+    path: '/warehouse-templates',
+    name: 'WarehouseTemplates',
+    component: () => import('../views/WarehouseTemplates.vue'),
+    meta: { title: '查询模板', icon: 'SetUp' },
+  },
+  {
     path: '/trust',
     name: 'Trust',
     component: () => import('../views/Trust.vue'),

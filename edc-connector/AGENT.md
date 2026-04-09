@@ -10,7 +10,10 @@
 3. **`blockchain-contract`**: 已挂接 `ContractNegotiationObservable`，支持谈判完成时写入 `initiateTransfer`，并提供链上状态查询和失败标记。
 4. **`blockchain-notary`**: 已注册 `TransferAuditService` 与 `TransferAuditListener`；数据面先落本地审计，控制面在真实 `TransferProcess` 完成/终止时补齐 `contractId` 并完成上链封存或失败标记。
    - 现已改为注册 `WalletServiceClient`，负责把钱包账户、分账流水和链上钱包存证请求转发到独立 `wallet-service` 项目。
-5. **`warehouse`**: 已具备 `WarehouseQueryService`、JDBC/HTTP 执行器、模板白名单、inline 安全校验和 `GroupWarehouse` 数据源装配；数据流关闭时会采集字节数、哈希和奖励目标，供控制面后续闭环。
+5. **`warehouse`**: 已具备 `WarehouseQueryService`、JDBC/HTTP 执行器、`GroupWarehouse` 数据源装配，以及“数据库优先、properties 兜底”的模板解析链路。
+   - 查询模板现由 `WarehouseTemplateService` 统一管理：运行时优先读 `warehouse_query_template` 表；`warehouse-queries.properties` 仅作为默认种子和只读兜底源。
+   - `warehouse-queries.properties` 已补齐 `name / description / parameterExample / parameterDescription / enabled` 元数据；`sql/warehouse_query_template_seed.sql` 可直接把这些默认模板写入 MySQL。
+   - Launcher 已暴露 `/tds/warehouse-templates*` 管理接口，前端新增“查询模板”页，支持在线维护 `queryTemplateId -> JDBC/HTTP` 映射、参数示例、Header/Body 模板与启停状态。
 6. **`token-incentive`**: 已接入真实链上结算，支持幂等奖励 `rewardTransfer`、本地台账去重、链上余额查询，并通过控制面完成事件触发奖励。
    - 奖励确认后会继续触发用户钱包二次分账：按 `publisherUserId + connectorId` 命中钱包账户，并通过远程钱包服务写分账流水和链上分账存证。
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
@@ -25,6 +28,7 @@
 - Fix: Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复双节点目录查询、合同谈判、数据推送完成回调以及 `JsonObject -> Object` 转换失败问题。
 - Fix: 钱包分账触发链路现在会优先保留并回填 `connectorId / connectorName / publisherUserId / publisherOrgId / ownerDeptId / providerNodeDid` 等业务字段；分账金额按向上取整且最小为 `1` 的规则计算，避免奖励值较小时出现 `SKIPPED_ZERO_REWARD` 假失败。
 - Feature: `GroupWarehouse` 已新增真实 JDBC / HTTP 查询执行器、模板白名单配置、inline SQL 安全限制，以及输入流关闭后的审计封装。
+- Feature: 数仓查询模板现已升级为在线维护模式：`blockchain-notary` 新增 `WarehouseTemplateService`、MyBatis 映射和 `warehouse_query_template` 表，启动时会把文件模板导入数据库，运行时优先解析数据库模板。
 - Feature: 审计与 Token 已按真实控制面事件闭环，使用 `TransferProcessObservable` 在 `completed / terminated / suspended` 事件中完成链上封存、失败标记和奖励发放。
 - Feature: 新增用户数字钱包与分账闭环，现已进一步拆分为独立 `wallet-service` 项目；`blockchain-notary` 改为远程钱包客户端，`token-incentive` 在奖励确认后自动触发二次分账。
 - Feature: Launcher 新增 `TdsManagementApiExtension`，在 management API context 下暴露 `/tds/status`、`/tds/dids/{did}`、`/tds/contracts/{contractId}`、`/tds/transfers/{transferId}`、`/tds/tokens/{nodeAddress}`。

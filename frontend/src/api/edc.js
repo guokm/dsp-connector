@@ -3,6 +3,11 @@ import axios from 'axios'
 const CONNECTOR_BASE = import.meta.env.VITE_EDC_BASE || '/api'
 const MANAGEMENT_BASE = import.meta.env.VITE_EDC_API || '/api/management'
 const API_KEY = import.meta.env.VITE_EDC_API_KEY || 'password'
+const MANAGEMENT_CONTEXT = import.meta.env.VITE_EDC_MGMT_CONTEXT || 'https://w3id.org/edc/connector/management/v2'
+const DSP_PROTOCOL = import.meta.env.VITE_DSP_PROTOCOL || 'dataspace-protocol-http:2025-1'
+const PROVIDER_PARTICIPANT_ID = import.meta.env.VITE_PROVIDER_PARTICIPANT_ID || 'tds-provider-participant'
+const DEFAULT_PROVIDER_DSP_ADDRESS = import.meta.env.VITE_PROVIDER_DSP_ADDRESS || 'http://tds-edc-connector:8282/api/protocol/2025-1'
+const DEFAULT_CONSUMER_CALLBACK = import.meta.env.VITE_CONSUMER_DSP_CALLBACK || 'http://tds-edc-consumer:8282/api/protocol/2025-1'
 
 const http = axios.create({
   baseURL: MANAGEMENT_BASE,
@@ -238,7 +243,7 @@ export function buildTransferRequestPayload({
     assetId,
     contractId,
     connectorAddress,
-    protocol: 'dataspace-protocol-http',
+    protocol: DSP_PROTOCOL,
     transferType: 'HttpData-PUSH',
     dataDestination: {
       type: 'HttpData',
@@ -298,21 +303,37 @@ export async function getNegotiation(id) {
   return response.data
 }
 
-export async function initiateNegotiation(counterPartyAddress, offerId, permissions = []) {
+export async function initiateNegotiation(counterPartyAddress, offerId, permissions = [], options = {}) {
+  const providerId = options.providerId || PROVIDER_PARTICIPANT_ID
+  const callbackUrl = options.callbackUrl || DEFAULT_CONSUMER_CALLBACK
+  const policy = {
+    '@id': offerId,
+    '@type': 'Offer',
+    assigner: providerId,
+    permission: permissions,
+    prohibition: [],
+    obligation: [],
+  }
+
+  if (options.assetId) {
+    policy.target = options.assetId
+  }
+
   const response = await http.post('/v3/contractnegotiations', {
-    '@context': {
-      edc: 'https://w3id.org/edc/v0.0.1/ns/',
-      odrl: 'http://www.w3.org/ns/odrl/2/',
-    },
+    '@context': [MANAGEMENT_CONTEXT],
     '@type': 'ContractRequest',
     counterPartyAddress,
-    protocol: 'dataspace-protocol-http',
-    policy: {
-      '@id': offerId,
-      '@type': 'odrl:Offer',
-      'odrl:assigner': { '@id': 'provider' },
-      'odrl:permission': permissions,
-    },
+    providerId,
+    protocol: DSP_PROTOCOL,
+    callbackAddresses: callbackUrl ? [
+      {
+        '@type': 'CallbackAddress',
+        transactional: true,
+        uri: callbackUrl,
+        events: [],
+      },
+    ] : [],
+    policy,
   })
   return response.data
 }
@@ -331,14 +352,28 @@ export async function initiateTransfer(payload) {
   return response.data
 }
 
-export async function fetchCatalog(counterPartyAddress) {
+export async function fetchCatalog(counterPartyAddress, options = {}) {
   const response = await http.post('/v3/catalog/request', {
-    '@context': { edc: 'https://w3id.org/edc/v0.0.1/ns/' },
+    '@context': [MANAGEMENT_CONTEXT],
+    '@type': 'CatalogRequest',
     counterPartyAddress,
-    protocol: 'dataspace-protocol-http',
-    querySpec: {},
+    counterPartyId: options.counterPartyId || PROVIDER_PARTICIPANT_ID,
+    protocol: DSP_PROTOCOL,
+    querySpec: {
+      '@type': 'QuerySpec',
+      offset: 0,
+      limit: 50,
+      ...(options.querySpec || {}),
+    },
   })
   return response.data
+}
+
+export {
+  DEFAULT_PROVIDER_DSP_ADDRESS,
+  DEFAULT_CONSUMER_CALLBACK,
+  DSP_PROTOCOL,
+  PROVIDER_PARTICIPANT_ID,
 }
 
 export async function healthCheck() {
@@ -409,6 +444,31 @@ export async function getPolicyTemplate(params = {}) {
 
 export async function getContractDefinitionTemplate(params = {}) {
   const response = await http.get('/tds/templates/contract-definition', { params })
+  return response.data
+}
+
+export async function listWarehouseTemplates(params = {}) {
+  const response = await http.get('/tds/warehouse-templates', { params })
+  return response.data
+}
+
+export async function getWarehouseTemplate(templateId) {
+  const response = await http.get(`/tds/warehouse-templates/${encodeURIComponent(templateId)}`)
+  return response.data
+}
+
+export async function upsertWarehouseTemplate(payload) {
+  const response = await http.post('/tds/warehouse-templates', payload)
+  return response.data
+}
+
+export async function deleteWarehouseTemplate(templateId) {
+  const response = await http.delete(`/tds/warehouse-templates/${encodeURIComponent(templateId)}`)
+  return response.data
+}
+
+export async function bootstrapWarehouseTemplates() {
+  const response = await http.post('/tds/warehouse-templates/bootstrap')
   return response.data
 }
 
