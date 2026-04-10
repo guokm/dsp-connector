@@ -15,7 +15,7 @@
    - `warehouse-queries.properties` 已补齐 `name / description / parameterExample / parameterDescription / enabled` 元数据；`sql/warehouse_query_template_seed.sql` 可直接把这些默认模板写入 MySQL。
    - Launcher 已暴露 `/tds/warehouse-templates*` 管理接口，前端新增“查询模板”页，支持在线维护 `queryTemplateId -> JDBC/HTTP` 映射、参数示例、Header/Body 模板与启停状态。
 6. **`token-incentive`**: 已接入真实链上结算，支持幂等奖励 `rewardTransfer`、本地台账去重、链上余额查询，并通过控制面完成事件触发奖励。
-   - 奖励确认后会继续触发用户钱包二次分账：按 `publisherUserId + connectorId` 命中钱包账户，并通过远程钱包服务写分账流水和链上分账存证。
+   - 奖励确认后会继续触发用户钱包二次分账：按钱包主档下的 `walletDid <-> connectorDid` 绑定关系命中钱包账户，并通过远程钱包服务写分账流水和链上分账存证；`connectorId` 仅保留作业务路由与核账兼容字段。
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
 8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；`tds_audit` 仅保留 Connector 自定义审计、奖励与业务台账，钱包主档/分账流水已迁到独立 `tds_wallet` 库。
 9. **统一接口说明**: 前端 `/api-center` 与 `docs/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。

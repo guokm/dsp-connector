@@ -1,5 +1,8 @@
 package org.tds.walletservice.domain;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class UserWalletAccount {
     private Long id;
     private String walletUserId;
@@ -7,15 +10,13 @@ public class UserWalletAccount {
     private String publisherUserId;
     private String publisherOrgId;
     private String ownerDeptId;
-    private String connectorId;
-    private String connectorName;
     private String walletAddress;
     private String walletDid;
-    private Integer settlementRatioBps;
     private Long balance;
     private String status;
     private String createTime;
     private String updateTime;
+    private List<WalletConnectorBinding> connectorBindings = new ArrayList<>();
 
     public Long getId() {
         return id;
@@ -65,22 +66,6 @@ public class UserWalletAccount {
         this.ownerDeptId = ownerDeptId;
     }
 
-    public String getConnectorId() {
-        return connectorId;
-    }
-
-    public void setConnectorId(String connectorId) {
-        this.connectorId = connectorId;
-    }
-
-    public String getConnectorName() {
-        return connectorName;
-    }
-
-    public void setConnectorName(String connectorName) {
-        this.connectorName = connectorName;
-    }
-
     public String getWalletAddress() {
         return walletAddress;
     }
@@ -95,14 +80,6 @@ public class UserWalletAccount {
 
     public void setWalletDid(String walletDid) {
         this.walletDid = walletDid;
-    }
-
-    public Integer getSettlementRatioBps() {
-        return settlementRatioBps;
-    }
-
-    public void setSettlementRatioBps(Integer settlementRatioBps) {
-        this.settlementRatioBps = settlementRatioBps;
     }
 
     public Long getBalance() {
@@ -135,5 +112,13 @@ public class UserWalletAccount {
 
     public void setUpdateTime(String updateTime) {
         this.updateTime = updateTime;
+    }
+
+    public List<WalletConnectorBinding> getConnectorBindings() {
+        return connectorBindings;
+    }
+
+    public void setConnectorBindings(List<WalletConnectorBinding> connectorBindings) {
+        this.connectorBindings = connectorBindings == null ? new ArrayList<>() : connectorBindings;
     }
 }

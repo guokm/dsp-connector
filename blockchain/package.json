@@ -1,0 +1,11 @@
+{
+  "name": "tds-blockchain-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "node scripts/compile-contracts.mjs"
+  },
+  "devDependencies": {
+    "solc": "^0.8.30"
+  }
+}

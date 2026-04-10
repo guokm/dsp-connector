@@ -228,7 +228,7 @@ onMounted(load)
                     </div>
                     <div class="help-item">
                       <div class="help-title">发布 Connector</div>
-                      <div class="help-text">`connectorId` 用来表达这份资产最终挂到哪个 Connector。后续数字钱包和分账流水会按 `publisherUserId + connectorId` 归集，而不是只靠 DID 猜测。</div>
+                      <div class="help-text">`connectorId` 用来表达这份资产最终挂到哪个 Connector。后续数字钱包和分账流水会优先按 Connector DID 命中绑定关系，并兼容 `connectorId` 做平台路由与核账。</div>
                     </div>
                     <div class="help-item">
                       <div class="help-title">奖励节点归属</div>

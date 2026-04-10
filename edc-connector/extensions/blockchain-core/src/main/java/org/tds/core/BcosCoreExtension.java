@@ -7,6 +7,7 @@ import org.tds.core.bcos.BcosClientService;
 
 @Extension("TDS Blockchain Core Extension")
 public class BcosCoreExtension implements ServiceExtension {
+    private static final String CHAIN_MASTER_ENABLED = "tds.chain.master.enabled";
     private static final String BLOCKCHAIN_ENABLED = "tds.blockchain.enabled";
     private static final String RPC_NODE = "tds.blockchain.rpc.node";
     private static final String BLOCKCHAIN_GROUP = "tds.blockchain.group";
@@ -28,9 +29,11 @@ public class BcosCoreExtension implements ServiceExtension {
         bcosClientService = new BcosClientService();
         context.registerService(BcosClientService.class, bcosClientService);
 
-        if (!context.getSetting(BLOCKCHAIN_ENABLED, false)) {
+        boolean masterEnabled = context.getSetting(CHAIN_MASTER_ENABLED, false);
+        boolean blockchainEnabled = context.getSetting(BLOCKCHAIN_ENABLED, true);
+        if (!masterEnabled || !blockchainEnabled) {
             bcosClientService.markDisabled();
-            context.getMonitor().warning("FISCO BCOS support is disabled. Set tds.blockchain.enabled=true after mounting certificates.");
+            context.getMonitor().warning("FISCO BCOS support is disabled. Set tds.chain.master.enabled=true to enable the full blockchain pipeline.");
             return;
         }
 

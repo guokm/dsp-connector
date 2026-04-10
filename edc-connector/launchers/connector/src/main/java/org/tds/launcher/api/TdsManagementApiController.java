@@ -238,6 +238,7 @@ public class TdsManagementApiController {
     @Path("/wallets")
     public Response wallets(
             @QueryParam("walletUserId") String walletUserId,
+            @QueryParam("connectorDid") String connectorDid,
             @QueryParam("connectorId") String connectorId,
             @DefaultValue("20") @QueryParam("limit") int limit) {
         var walletServiceClient = walletServiceClient();
@@ -246,6 +247,7 @@ public class TdsManagementApiController {
         }
         return proxyWalletGet("/wallets", Map.of(
                 "walletUserId", firstNonBlank(walletUserId),
+                "connectorDid", firstNonBlank(connectorDid),
                 "connectorId", firstNonBlank(connectorId),
                 "limit", String.valueOf(limit)));
     }
@@ -253,12 +255,14 @@ public class TdsManagementApiController {
     @GET
     @Path("/wallets/{walletUserId}")
     public Response wallet(@PathParam("walletUserId") String walletUserId,
+            @QueryParam("connectorDid") String connectorDid,
             @QueryParam("connectorId") String connectorId) {
         var walletServiceClient = walletServiceClient();
         if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
             return unavailable("WalletServiceClient is not registered");
         }
         return proxyWalletGet("/wallets/" + encodePathSegment(walletUserId), Map.of(
+                "connectorDid", firstNonBlank(connectorDid),
                 "connectorId", firstNonBlank(connectorId)));
     }
 
@@ -266,6 +270,7 @@ public class TdsManagementApiController {
     @Path("/wallet-settlements")
     public Response walletSettlements(
             @QueryParam("walletUserId") String walletUserId,
+            @QueryParam("connectorDid") String connectorDid,
             @QueryParam("connectorId") String connectorId,
             @DefaultValue("20") @QueryParam("limit") int limit) {
         var walletServiceClient = walletServiceClient();
@@ -274,6 +279,7 @@ public class TdsManagementApiController {
         }
         return proxyWalletGet("/wallet-settlements", Map.of(
                 "walletUserId", firstNonBlank(walletUserId),
+                "connectorDid", firstNonBlank(connectorDid),
                 "connectorId", firstNonBlank(connectorId),
                 "limit", String.valueOf(limit)));
     }

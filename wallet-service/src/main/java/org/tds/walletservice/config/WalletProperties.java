@@ -29,6 +29,7 @@ public class WalletProperties {
     }
 
     public static class Chain {
+        private boolean masterEnabled;
         private boolean enabled;
         private String peerIpPort = "127.0.0.1:20200";
         private String certPath = "";
@@ -36,6 +37,14 @@ public class WalletProperties {
         private String group = "group0";
         private boolean smCrypto;
         private String settlementContractAddress = "";
+
+        public boolean isMasterEnabled() {
+            return masterEnabled;
+        }
+
+        public void setMasterEnabled(boolean masterEnabled) {
+            this.masterEnabled = masterEnabled;
+        }
 
         public boolean isEnabled() {
             return enabled;

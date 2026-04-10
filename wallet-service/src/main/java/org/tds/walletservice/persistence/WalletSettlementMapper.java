@@ -124,11 +124,16 @@ public interface WalletSettlementMapper {
                     <if test="walletUserId != null and walletUserId != ''">AND</if>
                     connector_id = #{connectorId}
                 </if>
+                <if test="connectorDid != null and connectorDid != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (connectorId != null and connectorId != '')">AND</if>
+                    provider_node_did = #{connectorDid}
+                </if>
             </where>
             ORDER BY update_time DESC, id DESC
             LIMIT ${limit}
             </script>
             """)
     List<WalletSettlementRecord> findRecent(@Param("walletUserId") String walletUserId,
-            @Param("connectorId") String connectorId, @Param("limit") int limit);
+            @Param("connectorId") String connectorId, @Param("connectorDid") String connectorDid,
+            @Param("limit") int limit);
 }

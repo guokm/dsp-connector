@@ -12,7 +12,7 @@
   - 本地 `token_ledger` 台账查询
   - 余额查询
 - `TransferRewardListener` 在真实 `TransferProcess.completed` 事件中触发奖励
-- 奖励确认后会继续调用 `WalletServiceClient`，按 `publisherUserId + connectorId` 远程触发独立钱包服务生成用户分账流水
+- 奖励确认后会继续调用 `WalletServiceClient`，按钱包主档与 Connector DID 的绑定关系远程触发独立钱包服务生成用户分账流水
 
 ## 数据落点
 - MySQL `tds_audit.token_ledger`

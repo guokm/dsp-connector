@@ -34,7 +34,8 @@ wallet:
   enabled: ${TDS_WALLET_ENABLED:true}
   api-key: ${TDS_WALLET_API_KEY:password}
   chain:
-    enabled: ${TDS_WALLET_CHAIN_ENABLED:false}
+    master-enabled: ${TDS_CHAIN_MASTER_ENABLED:false}
+    enabled: ${TDS_WALLET_CHAIN_ENABLED:true}
     peer-ip-port: ${TDS_WALLET_CHAIN_PEER_IP_PORT:127.0.0.1:20200}
     cert-path: ${TDS_WALLET_CHAIN_CERT_PATH:/app/blockchain/cert}
     key-store-dir: ${TDS_WALLET_CHAIN_KEYSTORE_DIR:/app/blockchain/accounts}

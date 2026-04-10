@@ -13,7 +13,7 @@
 - 管理 `user_wallet_account` 钱包账户主档
 - 管理 `wallet_settlement_ledger` 分账流水
 - 提供钱包账户与分账流水 REST API
-- 提供分账触发接口，按 `publisherUserId + connectorId` 绑定关系落分账
+- 提供分账触发接口，按“钱包 DID - Connector DID”多对多绑定关系落分账，并兼容 `connectorId` 做平台路由
 - 在链路可用时调用 `UserWalletSettlement` 合约完成链上存证
 - 对外暴露 `/api/wallet/status`、`/api/wallet/wallets*`、`/api/wallet/wallet-settlements*`
 - 默认使用 MySQL `tds_wallet`，并通过 `x-api-key` 与 Connector / 业务系统对接

@@ -81,17 +81,20 @@ services:
       - SPRING_DATASOURCE_URL=jdbc:mysql://tds-mysql:3306/tds_wallet?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
-      - WALLET_ENABLED=true
-      - WALLET_API_KEY=${TDS_WALLET_API_KEY:-password}
-      - WALLET_CHAIN_ENABLED=false
-      - WALLET_CHAIN_PEER_IP_PORT=127.0.0.1:20200
-      - WALLET_CHAIN_GROUP=group0
-      - WALLET_CHAIN_CERT_PATH=/app/conf/certs
-      - WALLET_CHAIN_KEY_STORE_DIR=/app/conf/certs
-      - WALLET_CHAIN_SM_CRYPTO=false
-      - WALLET_CHAIN_SETTLEMENT_CONTRACT_ADDRESS=
+      - TDS_WALLET_ENABLED=true
+      - TDS_WALLET_API_KEY=${TDS_WALLET_API_KEY:-password}
+      - TDS_CHAIN_MASTER_ENABLED=${TDS_CHAIN_MASTER_ENABLED:-false}
+      - TDS_WALLET_CHAIN_ENABLED=${TDS_WALLET_CHAIN_ENABLED:-true}
+      - TDS_WALLET_CHAIN_PEER_IP_PORT=${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}
+      - TDS_WALLET_CHAIN_GROUP=${TDS_BLOCKCHAIN_GROUP:-group0}
+      - TDS_WALLET_CHAIN_CERT_PATH=/app/conf/certs
+      - TDS_WALLET_CHAIN_KEYSTORE_DIR=/app/conf/certs
+      - TDS_WALLET_CHAIN_SM_CRYPTO=${TDS_BLOCKCHAIN_SM_CRYPTO:-false}
+      - TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS=${TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS:-}
     volumes:
       - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       tds-mysql:
         condition: service_healthy
@@ -130,6 +133,25 @@ services:
       - TDS_AUDIT_DB_URL=jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
       - TDS_AUDIT_DB_USER=root
       - TDS_AUDIT_DB_PASS=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
+      - TDS_CHAIN_MASTER_ENABLED=${TDS_CHAIN_MASTER_ENABLED:-false}
+      - TDS_BLOCKCHAIN_ENABLED=${TDS_BLOCKCHAIN_ENABLED:-true}
+      - TDS_BLOCKCHAIN_RPC_NODE=${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}
+      - TDS_BLOCKCHAIN_GROUP=${TDS_BLOCKCHAIN_GROUP:-group0}
+      - TDS_BLOCKCHAIN_CERT_PATH=/app/conf/certs
+      - TDS_BLOCKCHAIN_ACCOUNT_KEYSTORE_DIR=/app/conf/certs
+      - TDS_BLOCKCHAIN_SM_CRYPTO=${TDS_BLOCKCHAIN_SM_CRYPTO:-false}
+      - TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS=${TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS:-}
+      - TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS=${TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS:-}
+      - TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS=${TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS:-}
+      - TDS_DID_ENABLED=${TDS_DID_ENABLED:-true}
+      - TDS_DID_CONTRACT_REGISTRY_ADDRESS=${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}
+      - TDS_DID_LOCAL_DID=${TDS_PROVIDER_DID:-did:tds:provider-node}
+      - TDS_DID_LOCAL_PUBLIC_KEY_BASE64=${TDS_PROVIDER_DID_PUBLIC_KEY_BASE64:-}
+      - TDS_DID_LOCAL_SERVICE_ENDPOINT=${TDS_PROVIDER_DID_SERVICE_ENDPOINT:-http://tds-edc-connector:8181/api/protocol/2025-1}
+      - TDS_CONTRACT_ANCHOR_ENABLED=${TDS_CONTRACT_ANCHOR_ENABLED:-true}
+      - TDS_TOKEN_ENABLED=${TDS_TOKEN_ENABLED:-true}
+      - TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS=${TDS_CHAIN_ACCOUNT_ADDRESS:-}
+      - TDS_TOKEN_REWARD_DEFAULT_NODE_DID=${TDS_PROVIDER_DID:-did:tds:provider-node}
       - TDS_WALLET_ENABLED=true
       - TDS_WALLET_SERVICE_BASE_URL=http://tds-wallet-service:8091/api/wallet
       - TDS_WALLET_SERVICE_API_KEY=${TDS_WALLET_API_KEY:-password}
@@ -140,6 +162,8 @@ services:
     volumes:
       - ./edc-connector/launchers/connector/config.properties:/app/config.properties
       - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       tds-mysql:
         condition: service_healthy

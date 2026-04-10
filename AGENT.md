@@ -40,7 +40,7 @@
 - `platform_usage_ledger` 已扩展 Connector、钱包归属和用户分账结果字段，便于业务系统直接对接。
 - 新增链上合约 `UserWalletSettlement.sol`，用于将“平台把多少收益分给哪个用户钱包”的事实锚定上链，不与节点级 Token 奖励混淆。
 - 数字钱包已从 Connector 内置模块拆分为独立项目 `wallet-service`：使用 JDK 21 + Spring Boot 3.4.7，独立维护 `tds_wallet.user_wallet_account` 与 `tds_wallet.wallet_settlement_ledger`，并负责 `UserWalletSettlement` 链上存证。
-- `edc-connector` 现仅保留钱包远程客户端与业务台账回写逻辑；`token-incentive` 在奖励确认后会自动调用独立钱包服务，按 `publisherUserId + connectorId` 生成用户分账流水。
+- `edc-connector` 现仅保留钱包远程客户端与业务台账回写逻辑；`token-incentive` 在奖励确认后会自动调用独立钱包服务，按“钱包 DID - Connector DID”绑定关系生成用户分账流水，并兼容 `connectorId` 做业务路由。
 - 前端“数字钱包”页与 `/tds/wallet*` 接口能力保留，但运行时已切换为经由 Connector 代理/转发到独立钱包服务；资产页同步新增 `connectorId / connectorName` 字段。
 
 ## 2026-04-09 数仓查询模板在线化

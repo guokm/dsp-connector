@@ -1,6 +1,10 @@
 package org.tds.walletservice.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 import org.tds.walletservice.api.WalletAccountRequest;
 import org.tds.walletservice.api.WalletServiceStatusResponse;
@@ -9,15 +13,20 @@ import org.tds.walletservice.api.WalletSettlementRequest;
 import org.tds.walletservice.chain.BcosWalletChainService;
 import org.tds.walletservice.config.WalletProperties;
 import org.tds.walletservice.domain.UserWalletAccount;
+import org.tds.walletservice.domain.WalletConnectorBinding;
 import org.tds.walletservice.domain.WalletSettlementRecord;
+import org.tds.walletservice.persistence.WalletConnectorBindingMapper;
 import org.tds.walletservice.persistence.UserWalletAccountMapper;
 import org.tds.walletservice.persistence.WalletSettlementMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 @Service
 public class WalletApplicationService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(WalletApplicationService.class);
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String SETTLEMENT_PENDING = "PENDING";
     private static final String SETTLEMENT_ANCHORED = "ANCHORED";
@@ -29,17 +38,23 @@ public class WalletApplicationService {
 
     private final WalletProperties walletProperties;
     private final UserWalletAccountMapper walletAccountMapper;
+    private final WalletConnectorBindingMapper walletConnectorBindingMapper;
     private final WalletSettlementMapper walletSettlementMapper;
     private final BcosWalletChainService chainService;
+    private final JdbcTemplate jdbcTemplate;
 
     public WalletApplicationService(WalletProperties walletProperties,
             UserWalletAccountMapper walletAccountMapper,
+            WalletConnectorBindingMapper walletConnectorBindingMapper,
             WalletSettlementMapper walletSettlementMapper,
-            BcosWalletChainService chainService) {
+            BcosWalletChainService chainService,
+            JdbcTemplate jdbcTemplate) {
         this.walletProperties = walletProperties;
         this.walletAccountMapper = walletAccountMapper;
+        this.walletConnectorBindingMapper = walletConnectorBindingMapper;
         this.walletSettlementMapper = walletSettlementMapper;
         this.chainService = chainService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public boolean isEnabled() {
@@ -69,12 +84,12 @@ public class WalletApplicationService {
         if (request == null || isBlank(request.getWalletUserId())) {
             throw new IllegalArgumentException("walletUserId is required");
         }
-        if (isBlank(request.getConnectorId())) {
-            throw new IllegalArgumentException("connectorId is required");
+        if (isBlank(request.getConnectorDid()) && isBlank(request.getConnectorId())) {
+            throw new IllegalArgumentException("connectorDid or connectorId is required");
         }
 
         var now = Instant.now().toString();
-        var existing = walletAccountMapper.findByWalletUserAndConnector(request.getWalletUserId(), request.getConnectorId());
+        var existing = walletAccountMapper.findByWalletUserId(request.getWalletUserId());
         var target = existing != null ? existing : new UserWalletAccount();
         if (existing == null) {
             target.setCreateTime(now);
@@ -86,11 +101,8 @@ public class WalletApplicationService {
         target.setPublisherUserId(firstNonBlank(request.getPublisherUserId(), target.getPublisherUserId(), request.getWalletUserId()));
         target.setPublisherOrgId(firstNonBlank(request.getPublisherOrgId(), target.getPublisherOrgId()));
         target.setOwnerDeptId(firstNonBlank(request.getOwnerDeptId(), target.getOwnerDeptId()));
-        target.setConnectorId(request.getConnectorId());
-        target.setConnectorName(firstNonBlank(request.getConnectorName(), target.getConnectorName(), request.getConnectorId()));
         target.setWalletAddress(firstNonBlank(request.getWalletAddress(), target.getWalletAddress()));
-        target.setWalletDid(firstNonBlank(request.getWalletDid(), target.getWalletDid()));
-        target.setSettlementRatioBps(normalizeRatio(firstPositive(request.getSettlementRatioBps(), target.getSettlementRatioBps(), 10000)));
+        target.setWalletDid(emptyToNull(firstNonBlank(request.getWalletDid(), target.getWalletDid())));
         target.setStatus(firstNonBlank(request.getStatus(), target.getStatus(), STATUS_ACTIVE));
         target.setUpdateTime(now);
 
@@ -99,20 +111,50 @@ public class WalletApplicationService {
         } else {
             walletAccountMapper.updateById(target);
         }
-        return target;
+
+        upsertConnectorBinding(target, request, now);
+        return hydrateWallet(target, request.getConnectorDid(), request.getConnectorId());
     }
 
-    public UserWalletAccount findWallet(String walletUserId, String connectorId) {
+    public UserWalletAccount findWallet(String walletUserId, String connectorId, String connectorDid) {
         requireEnabled();
-        if (isBlank(walletUserId) || isBlank(connectorId)) {
+        if (isBlank(walletUserId)) {
             return null;
         }
-        return walletAccountMapper.findByWalletUserAndConnector(walletUserId, connectorId);
+
+        var wallet = walletAccountMapper.findByWalletUserId(walletUserId);
+        if (wallet == null) {
+            return null;
+        }
+
+        var hydrated = hydrateWallet(wallet, connectorDid, connectorId);
+        if (hasConnectorFilter(connectorDid, connectorId) && hydrated.getConnectorBindings().isEmpty()) {
+            return null;
+        }
+        return hydrated;
     }
 
-    public List<UserWalletAccount> findWallets(String walletUserId, String connectorId, int limit) {
+    public List<UserWalletAccount> findWallets(String walletUserId, String connectorId, String connectorDid, int limit) {
         requireEnabled();
-        return walletAccountMapper.findRecent(walletUserId, connectorId, Math.max(1, limit));
+        var fetchLimit = hasConnectorFilter(connectorDid, connectorId) ? Math.max(limit * 5, 200) : Math.max(1, limit);
+        var accounts = walletAccountMapper.findRecent(walletUserId, fetchLimit);
+        var deduplicated = new LinkedHashMap<String, UserWalletAccount>();
+        for (var account : accounts) {
+            deduplicated.putIfAbsent(firstNonBlank(account.getWalletUserId(), String.valueOf(account.getId())), account);
+        }
+
+        var items = new ArrayList<UserWalletAccount>();
+        for (var account : deduplicated.values()) {
+            var hydrated = hydrateWallet(account, connectorDid, connectorId);
+            if (hasConnectorFilter(connectorDid, connectorId) && hydrated.getConnectorBindings().isEmpty()) {
+                continue;
+            }
+            items.add(hydrated);
+            if (items.size() >= Math.max(1, limit)) {
+                break;
+            }
+        }
+        return items;
     }
 
     public WalletSettlementRecord findSettlement(String settlementId) {
@@ -123,9 +165,9 @@ public class WalletApplicationService {
         return walletSettlementMapper.findBySettlementId(settlementId);
     }
 
-    public List<WalletSettlementRecord> findSettlements(String walletUserId, String connectorId, int limit) {
+    public List<WalletSettlementRecord> findSettlements(String walletUserId, String connectorId, String connectorDid, int limit) {
         requireEnabled();
-        return walletSettlementMapper.findRecent(walletUserId, connectorId, Math.max(1, limit));
+        return walletSettlementMapper.findRecent(walletUserId, connectorId, connectorDid, Math.max(1, limit));
     }
 
     @Transactional
@@ -148,13 +190,22 @@ public class WalletApplicationService {
             return skippedOutcome(request, SETTLEMENT_SKIPPED_ZERO_REWARD, "confirmed reward outcome is required for wallet settlement");
         }
 
-        var wallet = walletAccountMapper.findByWalletUserAndConnector(publisherUserId, connectorId);
+        var wallet = walletAccountMapper.findByWalletUserId(publisherUserId);
         if (wallet == null || !STATUS_ACTIVE.equalsIgnoreCase(firstNonBlank(wallet.getStatus(), STATUS_ACTIVE))) {
             return skippedOutcome(request, SETTLEMENT_SKIPPED_NO_WALLET,
-                    "no active wallet found for walletUserId=" + publisherUserId + " connectorId=" + connectorId);
+                    "no active wallet found for walletUserId=" + publisherUserId);
         }
 
-        var settlementId = buildSettlementId(request, wallet);
+        wallet = hydrateWallet(wallet, null, null);
+        var binding = resolveConnectorBinding(wallet, request.getProviderNodeDid(), connectorId);
+        if (binding == null || !STATUS_ACTIVE.equalsIgnoreCase(firstNonBlank(binding.getStatus(), STATUS_ACTIVE))) {
+            return skippedOutcome(request, SETTLEMENT_SKIPPED_NO_WALLET,
+                    "no active wallet binding found for walletUserId=" + publisherUserId
+                            + " connectorDid=" + firstNonBlank(request.getProviderNodeDid())
+                            + " connectorId=" + connectorId);
+        }
+
+        var settlementId = buildSettlementId(request, wallet, binding);
         var existing = walletSettlementMapper.findBySettlementId(settlementId);
         if (existing != null) {
             // Connector 可能因为补偿或重试重复触发，这里用固定 settlementId 保证幂等。
@@ -162,7 +213,7 @@ public class WalletApplicationService {
         }
 
         var now = Instant.now().toString();
-        var ratioBps = normalizeRatio(firstPositive(wallet.getSettlementRatioBps(), 10000));
+        var ratioBps = normalizeRatio(firstPositive(binding.getSettlementRatioBps(), 10000));
         // 分账金额向上取整且最小为 1，避免小额奖励在用户侧被吞掉。
         var settlementAmount = ratioBps <= 0
                 ? 0L
@@ -176,9 +227,9 @@ public class WalletApplicationService {
         record.setTransferId(firstNonBlank(request.getTransferId(), settlementId));
         record.setContractId(firstNonBlank(request.getContractId()));
         record.setAssetId(firstNonBlank(request.getAssetId()));
-        record.setConnectorId(connectorId);
-        record.setConnectorName(firstNonBlank(request.getConnectorName(), wallet.getConnectorName(), connectorId));
-        record.setProviderNodeDid(firstNonBlank(request.getProviderNodeDid()));
+        record.setConnectorId(firstNonBlank(request.getConnectorId(), binding.getConnectorId(), connectorId));
+        record.setConnectorName(firstNonBlank(request.getConnectorName(), binding.getConnectorName(), record.getConnectorId(), binding.getConnectorDid()));
+        record.setProviderNodeDid(firstNonBlank(request.getProviderNodeDid(), binding.getConnectorDid()));
         record.setPublisherUserId(publisherUserId);
         record.setPublisherOrgId(firstNonBlank(request.getPublisherOrgId(), wallet.getPublisherOrgId()));
         record.setOwnerDeptId(firstNonBlank(request.getOwnerDeptId(), wallet.getOwnerDeptId()));
@@ -187,7 +238,7 @@ public class WalletApplicationService {
         record.setWalletUserId(wallet.getWalletUserId());
         record.setWalletName(firstNonBlank(wallet.getWalletName(), wallet.getWalletUserId()));
         record.setWalletAddress(firstNonBlank(wallet.getWalletAddress()));
-        record.setWalletDid(firstNonBlank(wallet.getWalletDid()));
+        record.setWalletDid(firstNonBlank(wallet.getWalletDid(), binding.getWalletDid()));
         record.setSourceRewardId(firstNonBlank(request.getRewardId()));
         record.setSourceRewardAmount(request.getRewardAmount());
         record.setSettlementRatioBps(ratioBps);
@@ -213,7 +264,7 @@ public class WalletApplicationService {
             walletSettlementMapper.updateById(record);
         }
 
-        walletAccountMapper.addBalance(wallet.getWalletUserId(), wallet.getConnectorId(), settlementAmount, Instant.now().toString());
+        walletAccountMapper.addBalance(wallet.getWalletUserId(), settlementAmount, Instant.now().toString());
         return toOutcome(record, true, "wallet settlement recorded");
     }
 
@@ -279,9 +330,9 @@ public class WalletApplicationService {
         return outcome;
     }
 
-    private String buildSettlementId(WalletSettlementRequest request, UserWalletAccount wallet) {
+    private String buildSettlementId(WalletSettlementRequest request, UserWalletAccount wallet, WalletConnectorBinding binding) {
         return firstNonBlank(request.getTransferId(), request.getContractId(), request.getAssetId())
-                + ":" + wallet.getWalletUserId() + ":" + wallet.getConnectorId();
+                + ":" + wallet.getWalletUserId() + ":" + firstNonBlank(binding.getConnectorDid(), binding.getConnectorId());
     }
 
     private int normalizeRatio(Integer ratioBps) {
@@ -321,6 +372,179 @@ public class WalletApplicationService {
 
     private boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private UserWalletAccount hydrateWallet(UserWalletAccount wallet, String connectorDid, String connectorId) {
+        if (wallet == null) {
+            return null;
+        }
+
+        var bindings = loadConnectorBindings(wallet);
+        if (hasConnectorFilter(connectorDid, connectorId)) {
+            var filtered = new ArrayList<WalletConnectorBinding>();
+            for (var binding : bindings) {
+                if (matchesConnector(binding, connectorDid, connectorId)) {
+                    filtered.add(binding);
+                }
+            }
+            wallet.setConnectorBindings(filtered);
+        } else {
+            wallet.setConnectorBindings(bindings);
+        }
+        return wallet;
+    }
+
+    private List<WalletConnectorBinding> loadConnectorBindings(UserWalletAccount wallet) {
+        if (wallet == null || wallet.getId() == null) {
+            return List.of();
+        }
+
+        var bindings = walletConnectorBindingMapper.findByWalletAccountId(wallet.getId());
+        if (!bindings.isEmpty()) {
+            return bindings;
+        }
+
+        bootstrapLegacyBindingsIfNeeded(wallet);
+        return walletConnectorBindingMapper.findByWalletAccountId(wallet.getId());
+    }
+
+    private void bootstrapLegacyBindingsIfNeeded(UserWalletAccount wallet) {
+        try {
+            var rows = jdbcTemplate.queryForList("""
+                    SELECT connector_id, connector_name, settlement_ratio_bps, status, create_time, update_time
+                    FROM user_wallet_account
+                    WHERE wallet_user_id = ?
+                      AND connector_id IS NOT NULL
+                      AND connector_id <> ''
+                    ORDER BY update_time DESC, id DESC
+                    """, wallet.getWalletUserId());
+
+            for (var row : rows) {
+                var connectorId = trimToNull(asString(row.get("connector_id")));
+                if (connectorId == null) {
+                    continue;
+                }
+                if (walletConnectorBindingMapper.findByWalletAccountAndConnectorId(wallet.getId(), connectorId) != null) {
+                    continue;
+                }
+
+                var binding = new WalletConnectorBinding();
+                binding.setWalletAccountId(wallet.getId());
+                binding.setWalletUserId(wallet.getWalletUserId());
+                binding.setWalletDid(emptyToNull(wallet.getWalletDid()));
+                binding.setConnectorId(connectorId);
+                binding.setConnectorName(firstNonBlank(asString(row.get("connector_name")), connectorId));
+                binding.setSettlementRatioBps(normalizeRatio(asInteger(row.get("settlement_ratio_bps"), 10000)));
+                binding.setStatus(firstNonBlank(asString(row.get("status")), STATUS_ACTIVE));
+                binding.setCreateTime(firstNonBlank(asString(row.get("create_time")), Instant.now().toString()));
+                binding.setUpdateTime(firstNonBlank(asString(row.get("update_time")), binding.getCreateTime()));
+                walletConnectorBindingMapper.insert(binding);
+            }
+        } catch (DataAccessException exception) {
+            LOGGER.debug("Legacy wallet connector bootstrap skipped: {}", exception.getMessage());
+        }
+    }
+
+    private void upsertConnectorBinding(UserWalletAccount wallet, WalletAccountRequest request, String now) {
+        if (wallet == null || wallet.getId() == null) {
+            return;
+        }
+        if (isBlank(request.getConnectorDid()) && isBlank(request.getConnectorId())) {
+            return;
+        }
+
+        var existing = findBindingByConnector(wallet.getId(), request.getConnectorDid(), request.getConnectorId());
+        var target = existing != null ? existing : new WalletConnectorBinding();
+        if (existing == null) {
+            target.setCreateTime(now);
+        }
+
+        target.setWalletAccountId(wallet.getId());
+        target.setWalletUserId(wallet.getWalletUserId());
+        target.setWalletDid(emptyToNull(firstNonBlank(wallet.getWalletDid(), request.getWalletDid(), target.getWalletDid())));
+        target.setConnectorDid(emptyToNull(firstNonBlank(request.getConnectorDid(), target.getConnectorDid())));
+        target.setConnectorId(emptyToNull(firstNonBlank(request.getConnectorId(), target.getConnectorId())));
+        target.setConnectorName(firstNonBlank(request.getConnectorName(), target.getConnectorName(), request.getConnectorId(), request.getConnectorDid()));
+        target.setSettlementRatioBps(normalizeRatio(firstPositive(request.getSettlementRatioBps(), target.getSettlementRatioBps(), 10000)));
+        target.setStatus(firstNonBlank(request.getStatus(), target.getStatus(), STATUS_ACTIVE));
+        target.setUpdateTime(now);
+
+        if (existing == null) {
+            walletConnectorBindingMapper.insert(target);
+        } else {
+            walletConnectorBindingMapper.updateById(target);
+        }
+    }
+
+    private WalletConnectorBinding resolveConnectorBinding(UserWalletAccount wallet, String connectorDid, String connectorId) {
+        var bindings = loadConnectorBindings(wallet);
+        for (var binding : bindings) {
+            if (matchesConnector(binding, connectorDid, connectorId)) {
+                return binding;
+            }
+        }
+        return null;
+    }
+
+    private WalletConnectorBinding findBindingByConnector(Long walletAccountId, String connectorDid, String connectorId) {
+        if (walletAccountId == null) {
+            return null;
+        }
+
+        if (!isBlank(connectorDid)) {
+            var byDid = walletConnectorBindingMapper.findByWalletAccountAndConnectorDid(walletAccountId, connectorDid);
+            if (byDid != null) {
+                return byDid;
+            }
+        }
+        if (!isBlank(connectorId)) {
+            return walletConnectorBindingMapper.findByWalletAccountAndConnectorId(walletAccountId, connectorId);
+        }
+        return null;
+    }
+
+    private boolean matchesConnector(WalletConnectorBinding binding, String connectorDid, String connectorId) {
+        if (binding == null) {
+            return false;
+        }
+        if (!isBlank(connectorDid) && connectorDid.equalsIgnoreCase(firstNonBlank(binding.getConnectorDid()))) {
+            return true;
+        }
+        return !isBlank(connectorId) && connectorId.equalsIgnoreCase(firstNonBlank(binding.getConnectorId()));
+    }
+
+    private boolean hasConnectorFilter(String connectorDid, String connectorId) {
+        return !isBlank(connectorDid) || !isBlank(connectorId);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        var trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String emptyToNull(String value) {
+        return trimToNull(value);
+    }
+
+    private String asString(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private int asInteger(Object value, int defaultValue) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value == null) {
+            return defaultValue;
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value));
+        } catch (NumberFormatException ignored) {
+            return defaultValue;
+        }
     }
 
     private void requireEnabled() {

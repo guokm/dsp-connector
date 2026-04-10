@@ -32,6 +32,7 @@ import org.tds.wallet.client.WalletServiceClient;
 @Extension("TDS Token Incentive Extension")
 public class TokenIncentiveExtension implements ServiceExtension {
 
+    private static final String CHAIN_MASTER_ENABLED = "tds.chain.master.enabled";
     private static final String TOKEN_ENABLED           = "tds.token.enabled";
     private static final String TOKEN_CONTRACT_ADDRESS  = "tds.blockchain.contract.token.address";
     private static final String BYTES_PER_TOKEN         = "tds.token.reward.bytes.per.token";
@@ -52,9 +53,9 @@ public class TokenIncentiveExtension implements ServiceExtension {
         var monitor = context.getMonitor();
         monitor.info("[Token] Initializing TDS Token Incentive (资产清结算) extension...");
 
-        boolean enabled = context.getSetting(TOKEN_ENABLED, false);
+        boolean enabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(TOKEN_ENABLED, true);
         if (!enabled) {
-            monitor.warning("[Token] Token incentive disabled. Set tds.token.enabled=true after IncentiveToken is deployed.");
+            monitor.warning("[Token] Token incentive disabled. Set tds.chain.master.enabled=true to activate token rewards.");
             return;
         }
 

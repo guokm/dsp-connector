@@ -27,6 +27,7 @@ import org.tds.identity.DidService;
 @Extension("TDS Blockchain Contract Anchor Extension")
 public class BlockchainContractExtension implements ServiceExtension {
 
+    private static final String CHAIN_MASTER_ENABLED = "tds.chain.master.enabled";
     private static final String ANCHOR_ENABLED        = "tds.contract.anchor.enabled";
     private static final String NOTARY_ADDRESS        = "tds.blockchain.contract.notary.address";
     private static final String LOCAL_NODE_DID        = "tds.did.local.did";
@@ -60,9 +61,9 @@ public class BlockchainContractExtension implements ServiceExtension {
         context.registerService(DataContractOnChainService.class, onChainService);
         monitor.info("[ContractAnchor] DataContractOnChainService registered.");
 
-        boolean enabled = context.getSetting(ANCHOR_ENABLED, false);
+        boolean enabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(ANCHOR_ENABLED, true);
         if (!enabled) {
-            monitor.warning("[ContractAnchor] Negotiation anchor listener disabled. Set tds.contract.anchor.enabled=true to write initiateTransfer during negotiation.");
+            monitor.warning("[ContractAnchor] Negotiation anchor listener disabled. Set tds.chain.master.enabled=true to activate chain anchoring.");
             return;
         }
 

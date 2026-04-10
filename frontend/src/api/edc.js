@@ -482,9 +482,12 @@ export async function listTdsWallets(params = {}) {
   return response.data
 }
 
-export async function getTdsWallet(walletUserId, connectorId = '') {
+export async function getTdsWallet(walletUserId, connectorId = '', connectorDid = '') {
   const response = await http.get(`/tds/wallets/${encodeURIComponent(walletUserId)}`, {
-    params: connectorId ? { connectorId } : {},
+    params: {
+      ...(connectorId ? { connectorId } : {}),
+      ...(connectorDid ? { connectorDid } : {}),
+    },
   })
   return response.data
 }

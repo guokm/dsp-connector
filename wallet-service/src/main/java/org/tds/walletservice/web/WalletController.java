@@ -38,24 +38,28 @@ public class WalletController {
 
     @GetMapping("/wallets")
     public Object wallets(@RequestParam(required = false) String walletUserId,
+            @RequestParam(required = false) String connectorDid,
             @RequestParam(required = false) String connectorId,
             @RequestParam(defaultValue = "20") int limit) {
         requireEnabled();
         return Map.of(
                 "walletUserId", walletUserId == null ? "" : walletUserId,
+                "connectorDid", connectorDid == null ? "" : connectorDid,
                 "connectorId", connectorId == null ? "" : connectorId,
-                "items", walletApplicationService.findWallets(walletUserId, connectorId, limit)
+                "items", walletApplicationService.findWallets(walletUserId, connectorId, connectorDid, limit)
         );
     }
 
     @GetMapping("/wallets/{walletUserId}")
     public Object wallet(@PathVariable String walletUserId,
+            @RequestParam(required = false) String connectorDid,
             @RequestParam(required = false) String connectorId) {
         requireEnabled();
-        var wallet = walletApplicationService.findWallet(walletUserId, connectorId);
+        var wallet = walletApplicationService.findWallet(walletUserId, connectorId, connectorDid);
         if (wallet == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "No wallet found for walletUserId=" + walletUserId
+                            + (connectorDid == null || connectorDid.isBlank() ? "" : " connectorDid=" + connectorDid)
                             + (connectorId == null || connectorId.isBlank() ? "" : " connectorId=" + connectorId));
         }
         return wallet;
@@ -63,13 +67,15 @@ public class WalletController {
 
     @GetMapping("/wallet-settlements")
     public Object walletSettlements(@RequestParam(required = false) String walletUserId,
+            @RequestParam(required = false) String connectorDid,
             @RequestParam(required = false) String connectorId,
             @RequestParam(defaultValue = "20") int limit) {
         requireEnabled();
         return Map.of(
                 "walletUserId", walletUserId == null ? "" : walletUserId,
+                "connectorDid", connectorDid == null ? "" : connectorDid,
                 "connectorId", connectorId == null ? "" : connectorId,
-                "items", walletApplicationService.findSettlements(walletUserId, connectorId, limit)
+                "items", walletApplicationService.findSettlements(walletUserId, connectorId, connectorDid, limit)
         );
     }
 

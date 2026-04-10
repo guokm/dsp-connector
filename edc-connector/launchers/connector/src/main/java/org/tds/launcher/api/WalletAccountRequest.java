@@ -6,6 +6,7 @@ public class WalletAccountRequest {
     private String publisherUserId;
     private String publisherOrgId;
     private String ownerDeptId;
+    private String connectorDid;
     private String connectorId;
     private String connectorName;
     private String walletAddress;
@@ -27,6 +28,9 @@ public class WalletAccountRequest {
 
     public String getOwnerDeptId() { return ownerDeptId; }
     public void setOwnerDeptId(String ownerDeptId) { this.ownerDeptId = ownerDeptId; }
+
+    public String getConnectorDid() { return connectorDid; }
+    public void setConnectorDid(String connectorDid) { this.connectorDid = connectorDid; }
 
     public String getConnectorId() { return connectorId; }
     public void setConnectorId(String connectorId) { this.connectorId = connectorId; }

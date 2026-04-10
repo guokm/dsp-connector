@@ -19,6 +19,7 @@ import org.tds.identity.model.DidDocument;
 public class BlockchainIdentityExtension implements ServiceExtension {
 
     // --- 配置 key ---
+    private static final String CHAIN_MASTER_ENABLED = "tds.chain.master.enabled";
     private static final String DID_ENABLED          = "tds.did.enabled";
     private static final String DID_REGISTRY_ADDRESS = "tds.did.contract.registry.address";
     private static final String LOCAL_NODE_DID        = "tds.did.local.did";
@@ -35,9 +36,9 @@ public class BlockchainIdentityExtension implements ServiceExtension {
         var monitor = context.getMonitor();
         monitor.info("[Identity] Initializing TDS DID Identity extension...");
 
-        boolean enabled = context.getSetting(DID_ENABLED, false);
+        boolean enabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(DID_ENABLED, true);
         if (!enabled) {
-            monitor.warning("[Identity] DID service disabled. Set tds.did.enabled=true when DIDRegistry is deployed.");
+            monitor.warning("[Identity] DID service disabled. Set tds.chain.master.enabled=true to activate chain identity.");
             // 注册空实现，防止其他模块 NPE
             context.registerService(DidService.class, new NoopDidService(monitor));
             return;

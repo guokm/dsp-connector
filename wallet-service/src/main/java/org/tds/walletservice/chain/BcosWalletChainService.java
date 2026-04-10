@@ -52,7 +52,7 @@ public class BcosWalletChainService {
 
     @PostConstruct
     public void initialize() {
-        if (!walletProperties.getChain().isEnabled()) {
+        if (!walletProperties.getChain().isMasterEnabled() || !walletProperties.getChain().isEnabled()) {
             return;
         }
 
@@ -89,7 +89,7 @@ public class BcosWalletChainService {
     }
 
     public boolean isChainEnabled() {
-        return walletProperties.getChain().isEnabled();
+        return walletProperties.getChain().isMasterEnabled() && walletProperties.getChain().isEnabled();
     }
 
     public boolean isReady() {

@@ -101,7 +101,7 @@ const fieldGuides = [
   {
     title: 'connectorId',
     summary: '业务可识别的发布 Connector 标识。',
-    detail: '`nodeDid` 解决的是可信身份，`connectorId` 解决的是平台路由和核账口径。数字钱包与用户分账会按 `publisherUserId + connectorId` 绑定，而不是只靠 DID 推断。',
+    detail: '`nodeDid` 解决的是可信身份，`connectorId` 解决的是平台路由和核账口径。数字钱包现在拆成“钱包主档 + Connector 绑定关系”，分账时优先按 `publisherUserId + connectorDid` 命中，并兼容 `connectorId` 做路由和核账。',
   },
 ]
 
