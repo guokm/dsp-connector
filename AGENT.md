@@ -57,6 +57,12 @@
 - 2026-04-09 本地验收结果：双 Connector 传输状态达到 `COMPLETED`，接收端确认收到 1 条 PUSH 数据，钱包分账记录成功生成，`platform_usage_ledger` 分账状态更新为 `PENDING`，发布用户钱包余额增加到 `1`。
 - 当前仍保留一个非阻塞告警：Provider 侧 `/tds/transfers/{transferId}` 对 Consumer 视角的传输 ID 可能返回 404，demo 脚本将其视为审计辅助告警，不影响主链路验收结论。
 
+## 2026-04-10 区块链总开关与稳定性修复
+- 新增稳定版一键区块链总开关：`bash tools/blockchain-mode.sh on|off|status`。`on` 会自动拉起本机 FISCO BCOS、编译并部署本地合约、生成 `.env.blockchain.local`，再重启前端、双 Connector 与钱包服务；`off` 会统一写回关闭态开关并停掉本机链节点。
+- 本地 FISCO BCOS 节点启动方式已改为仓库内运行时 HOME + 双重 fork 脱离当前 shell，会话结束后节点也能继续提供 `20200-20203` RPC 端口，解决“开关打开后过一会儿链就断开”的问题。
+- Solidity 编译已固定到 `evmVersion=paris`，兼容 FISCO BCOS 3.5.0，避免本地自动部署合约时出现 `invalid/undefined opcode`。
+- Connector 与钱包的链路台账字段已统一扩展并做安全截断，`CHAIN_ERROR:{reason}` 类长错误不再导致奖励/钱包分账接口因为 `tx_hash` 列长度不够而返回 5xx。
+
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
 - [x] Step 2: 核心桥接控制端开发 (EDC Connector) --> *控制面扩展、审计、奖励、钱包分账与 Postgres/MySQL 持久化已打通*

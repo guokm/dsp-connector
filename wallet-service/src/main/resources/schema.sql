@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS wallet_settlement_ledger (
     settlement_ratio_bps INT NOT NULL DEFAULT 0 COMMENT '分账比例，10000=100%',
     settlement_amount BIGINT NOT NULL DEFAULT 0 COMMENT '分账数量',
     status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / ANCHORED / ANCHOR_FAILED / SKIPPED_*',
-    tx_hash VARCHAR(128) NOT NULL DEFAULT '' COMMENT '链上分账存证交易 Hash',
+    tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上分账存证交易 Hash / CHAIN_ERROR:{reason}',
     create_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间（ISO-8601）',
     update_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '更新时间（ISO-8601）',
     UNIQUE KEY uk_settlement_id (settlement_id),

@@ -10,6 +10,12 @@ echo "=========================================="
 
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_CHAIN_VERSION="${FISCO_BCOS_VERSION:-3.5.0}"
+FISCO_RUNTIME_HOME="${ROOT_DIR}/blockchain/.runtime-home"
+
+# Keep FISCO helper binaries inside the workspace so "one-click on" works
+# in sandboxes and on machines where writing to ~/.fisco is restricted.
+mkdir -p "${FISCO_RUNTIME_HOME}"
+export HOME="${FISCO_RUNTIME_HOME}"
 
 download_build_chain() {
     local target_file="build_chain.sh"
@@ -119,6 +125,122 @@ normalize_build_chain_script() {
     perl -0pi -e 's|/releases/download/\$\{compatibility_version\}/|/releases/download/v\$\{compatibility_version\}/|g' build_chain.sh
 }
 
+find_fisco_pids() {
+    ps -ef | awk '/fisco-bcos -c config.ini -g config.genesis/ && !/awk/ {print $2}'
+}
+
+count_fisco_pids() {
+    find_fisco_pids | awk 'NF {count++} END {print count + 0}'
+}
+
+stop_existing_nodes() {
+    local pids
+    pids="$(find_fisco_pids | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+    if [ -n "${pids}" ]; then
+        echo "🛑 停止已有联盟链节点..."
+        kill ${pids} >/dev/null 2>&1 || true
+        sleep 1
+        pids="$(find_fisco_pids | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+        if [ -n "${pids}" ]; then
+            kill -9 ${pids} >/dev/null 2>&1 || true
+        fi
+        sleep 1
+    fi
+}
+
+launch_node() {
+    local node_dir="$1"
+    local node_binary="$2"
+    local log_file="${node_dir}/nohup.out"
+
+    perl - "${node_dir}" "${node_binary}" "${log_file}" <<'EOF'
+use strict;
+use warnings;
+use POSIX qw(setsid);
+
+my ($node_dir, $node_binary, $log_file) = @ARGV;
+
+my $pid = fork();
+defined $pid or die "fork failed: $!";
+if ($pid) {
+    waitpid($pid, 0);
+    exit 0;
+}
+
+setsid() or die "setsid failed: $!";
+
+$pid = fork();
+defined $pid or die "second fork failed: $!";
+exit 0 if $pid;
+
+chdir $node_dir or die "chdir $node_dir failed: $!";
+open STDIN, '<', '/dev/null' or die "redirect stdin failed: $!";
+open STDOUT, '>>', $log_file or die "redirect stdout failed: $!";
+open STDERR, '>&STDOUT' or die "redirect stderr failed: $!";
+
+exec $node_binary, '-c', 'config.ini', '-g', 'config.genesis'
+    or die "exec $node_binary failed: $!";
+EOF
+}
+
+start_nodes() {
+    local node_dir
+    for node_dir in nodes/127.0.0.1/node*; do
+        [ -d "${node_dir}" ] || continue
+        [ -f "${node_dir}/config.ini" ] || continue
+        local node_dir_abs
+        local node_binary
+        node_dir_abs="$(cd "${node_dir}" && pwd)"
+        node_binary="$(cd "${node_dir}/.." && pwd)/fisco-bcos"
+        if [ ! -x "${node_binary}" ]; then
+            echo "❌ 未找到可执行链节点二进制: ${node_binary}" >&2
+            exit 1
+        fi
+        echo "try to start $(basename "${node_dir_abs}")"
+        : > "${node_dir_abs}/nohup.out"
+        launch_node "${node_dir_abs}" "${node_binary}"
+    done
+}
+
+verify_nodes_started() {
+    local expected_count=0
+    local running_count=0
+    local retries=15
+    local node_dir
+    local failed="false"
+
+    for node_dir in nodes/127.0.0.1/node*; do
+        [ -d "${node_dir}" ] || continue
+        expected_count=$((expected_count + 1))
+    done
+
+    while [ "${retries}" -gt 0 ]; do
+        running_count="$(count_fisco_pids)"
+        if [ "${running_count}" -ge "${expected_count}" ] && [ "${expected_count}" -gt 0 ]; then
+            sleep 2
+            return 0
+        fi
+        sleep 1
+        retries=$((retries - 1))
+    done
+
+    for node_dir in nodes/127.0.0.1/node*; do
+        [ -d "${node_dir}" ] || continue
+        local log_file="${node_dir}/nohup.out"
+        if [ ! -f "${log_file}" ] || ! grep -Eq "running|initialize server" "${log_file}"; then
+            echo "❌ 节点启动未就绪: ${node_dir}" >&2
+            if [ -f "${log_file}" ]; then
+                tail -n 20 "${log_file}" >&2 || true
+            fi
+            failed="true"
+        fi
+    done
+
+    if [ "${failed}" = "true" ]; then
+        exit 1
+    fi
+}
+
 sync_sdk_certs() {
     local sdk_dir="nodes/127.0.0.1/sdk"
     local target_dir="${ROOT_DIR}/edc-connector/launchers/connector/conf/certs"
@@ -156,7 +278,9 @@ fi
 
 # 3. 启动节点网络
 echo "🚀 启动底层联盟链节点..."
-bash nodes/127.0.0.1/start_all.sh
+stop_existing_nodes
+start_nodes
+verify_nodes_started
 sync_sdk_certs
 
 echo "=========================================="

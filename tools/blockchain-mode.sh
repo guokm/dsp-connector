@@ -13,6 +13,11 @@ usage() {
 write_off_env() {
     cat > "${CHAIN_ENV_FILE}" <<'EOF'
 TDS_CHAIN_MASTER_ENABLED=false
+TDS_BLOCKCHAIN_ENABLED=false
+TDS_DID_ENABLED=false
+TDS_CONTRACT_ANCHOR_ENABLED=false
+TDS_TOKEN_ENABLED=false
+TDS_WALLET_CHAIN_ENABLED=false
 TDS_DID_CONTRACT_REGISTRY_ADDRESS=
 TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS=
 TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS=
@@ -41,11 +46,29 @@ restart_runtime() {
     load_chain_env
     TDS_BLOCKCHAIN_RPC_NODE="${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}" \
     TDS_BLOCKCHAIN_GROUP="${TDS_BLOCKCHAIN_GROUP:-group0}" \
-    docker compose "${COMPOSE_ARGS[@]}" up -d --build --no-deps \
+    docker compose "${COMPOSE_ARGS[@]}" up -d --force-recreate --no-deps \
         tds-wallet-service tds-edc-connector tds-edc-consumer tds-frontend
 }
 
+find_chain_pids() {
+    ps -ef | awk '/fisco-bcos -c config.ini -g config.genesis/ && !/awk/ {print $2}'
+}
+
+shutdown_chain() {
+    local pids
+    pids="$(find_chain_pids | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+    if [ -n "${pids}" ]; then
+        kill ${pids} >/dev/null 2>&1 || true
+        sleep 1
+        pids="$(find_chain_pids | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+        if [ -n "${pids}" ]; then
+            kill -9 ${pids} >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
 bootstrap_chain() {
+    shutdown_chain
     bash "${ROOT_DIR}/blockchain/start_network.sh"
 
     if [ ! -d "${ROOT_DIR}/blockchain/node_modules/solc" ]; then
@@ -73,6 +96,7 @@ case "${MODE}" in
         ;;
     off)
         write_off_env
+        shutdown_chain
         restart_runtime
         ;;
     status)

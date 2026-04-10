@@ -9,8 +9,13 @@ COPY extensions extensions
 RUN mvn clean package -DskipTests -B
 
 # Step 2: 运行环境层
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre
 WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+
 # 从编译层获取组装好的应用 jar
 COPY --from=build /app/launchers/connector/target/connector-1.0.0-SNAPSHOT.jar app.jar
 # 配置复制

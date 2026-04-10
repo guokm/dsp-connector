@@ -23,6 +23,7 @@ blockchain/build_chain_ops/nodes/
 blockchain/build_chain_ops/build_chain.sh
 blockchain/build/
 blockchain/node_modules/
+blockchain/.runtime-home/
 blockchain/**/*.pem
 blockchain/**/*.p12
 

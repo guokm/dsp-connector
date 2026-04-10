@@ -27,6 +27,7 @@ import java.util.List;
 @Service
 public class WalletApplicationService {
     private static final Logger LOGGER = LoggerFactory.getLogger(WalletApplicationService.class);
+    private static final int MAX_LEDGER_TX_HASH_LENGTH = 1024;
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String SETTLEMENT_PENDING = "PENDING";
     private static final String SETTLEMENT_ANCHORED = "ANCHORED";
@@ -255,10 +256,10 @@ public class WalletApplicationService {
             var chainResult = chainService.recordSettlement(record);
             if (chainResult.succeeded()) {
                 record.setStatus(SETTLEMENT_ANCHORED);
-                record.setTxHash(chainResult.txHash());
+                record.setTxHash(fitLedgerTxHash(chainResult.txHash()));
             } else {
                 record.setStatus(SETTLEMENT_ANCHOR_FAILED);
-                record.setTxHash("CHAIN_ERROR:" + chainResult.errorDetail());
+                record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.errorDetail()));
             }
             record.setUpdateTime(Instant.now().toString());
             walletSettlementMapper.updateById(record);
@@ -341,6 +342,16 @@ public class WalletApplicationService {
             return 0;
         }
         return Math.min(value, 10000);
+    }
+
+    private String fitLedgerTxHash(String value) {
+        if (isBlank(value)) {
+            return "";
+        }
+        if (value.length() <= MAX_LEDGER_TX_HASH_LENGTH) {
+            return value;
+        }
+        return value.substring(0, MAX_LEDGER_TX_HASH_LENGTH - 3) + "...";
     }
 
     private String firstNonBlank(String... values) {

@@ -23,6 +23,7 @@ const input = {
   sources,
   settings: {
     optimizer: { enabled: false, runs: 200 },
+    evmVersion: 'paris',
     outputSelection: {
       '*': {
         '*': ['abi', 'evm.bytecode.object'],

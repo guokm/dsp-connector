@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.List;
 
 public class BusinessUsageService {
+    private static final int MAX_LEDGER_TX_HASH_LENGTH = 1024;
+
     public static final String PROP_REQUESTER_USER_ID = "tds.business.requesterUserId";
     public static final String PROP_REQUESTER_ORG_ID = "tds.business.requesterOrgId";
     public static final String PROP_APPROVAL_TICKET = "tds.business.approvalTicket";
@@ -140,7 +142,7 @@ public class BusinessUsageService {
         target.setRewardNodeAddress(firstNonBlank(rewardNodeAddress, target.getRewardNodeAddress()));
         target.setRewardNodeDid(firstNonBlank(rewardNodeDid, target.getRewardNodeDid()));
         target.setRewardAmount(Math.max(rewardAmount, target.getRewardAmount() == null ? 0L : target.getRewardAmount()));
-        target.setRewardTxHash(firstNonBlank(rewardTxHash, target.getRewardTxHash()));
+        target.setRewardTxHash(fitLedgerTxHash(firstNonBlank(rewardTxHash, target.getRewardTxHash())));
         target.setRewardStatus(firstNonBlank(rewardStatus, target.getRewardStatus(), REWARD_STATUS_NOT_TRIGGERED));
         target.setUpdateTime(now);
         persist(target);
@@ -181,7 +183,7 @@ public class BusinessUsageService {
         target.setWalletDid(firstNonBlank(walletDid, target.getWalletDid()));
         target.setSettlementRatioBps(firstPositive(settlementRatioBps, target.getSettlementRatioBps(), 0));
         target.setSettlementAmount(Math.max(settlementAmount, target.getSettlementAmount() == null ? 0L : target.getSettlementAmount()));
-        target.setSettlementTxHash(firstNonBlank(settlementTxHash, target.getSettlementTxHash()));
+        target.setSettlementTxHash(fitLedgerTxHash(firstNonBlank(settlementTxHash, target.getSettlementTxHash())));
         target.setSettlementStatus(firstNonBlank(settlementStatus, target.getSettlementStatus(), SETTLEMENT_STATUS_NOT_TRIGGERED));
         target.setUpdateTime(now);
         persist(target);
@@ -239,7 +241,7 @@ public class BusinessUsageService {
         target.setTransferStatus(firstNonBlank(source.getTransferStatus(), target.getTransferStatus(), TRANSFER_STATUS_REQUESTED));
         target.setRewardStatus(firstNonBlank(source.getRewardStatus(), target.getRewardStatus(), REWARD_STATUS_NOT_TRIGGERED));
         target.setRewardAmount(firstPositive(source.getRewardAmount(), target.getRewardAmount(), 0L));
-        target.setRewardTxHash(firstNonBlank(source.getRewardTxHash(), target.getRewardTxHash()));
+        target.setRewardTxHash(fitLedgerTxHash(firstNonBlank(source.getRewardTxHash(), target.getRewardTxHash())));
         target.setWalletUserId(firstNonBlank(source.getWalletUserId(), target.getWalletUserId()));
         target.setWalletName(firstNonBlank(source.getWalletName(), target.getWalletName()));
         target.setWalletAddress(firstNonBlank(source.getWalletAddress(), target.getWalletAddress()));
@@ -247,7 +249,7 @@ public class BusinessUsageService {
         target.setSettlementRatioBps(firstPositive(source.getSettlementRatioBps(), target.getSettlementRatioBps(), 0));
         target.setSettlementStatus(firstNonBlank(source.getSettlementStatus(), target.getSettlementStatus(), SETTLEMENT_STATUS_NOT_TRIGGERED));
         target.setSettlementAmount(firstPositive(source.getSettlementAmount(), target.getSettlementAmount(), 0L));
-        target.setSettlementTxHash(firstNonBlank(source.getSettlementTxHash(), target.getSettlementTxHash()));
+        target.setSettlementTxHash(fitLedgerTxHash(firstNonBlank(source.getSettlementTxHash(), target.getSettlementTxHash())));
     }
 
     private String firstNonBlank(String... values) {
@@ -275,6 +277,16 @@ public class BusinessUsageService {
             }
         }
         return 0;
+    }
+
+    private String fitLedgerTxHash(String value) {
+        if (isBlank(value)) {
+            return "";
+        }
+        if (value.length() <= MAX_LEDGER_TX_HASH_LENGTH) {
+            return value;
+        }
+        return value.substring(0, MAX_LEDGER_TX_HASH_LENGTH - 3) + "...";
     }
 
     private boolean isBlank(String value) {

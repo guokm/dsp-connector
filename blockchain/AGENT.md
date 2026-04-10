@@ -70,5 +70,8 @@
 - Feature: 新增 `UserWalletSettlement` 合约，支持按 `settlementId` 记录 Connector 向用户数字钱包分账的链上事实。
 - Feature: `UserWalletSettlement` 当前由独立 `wallet-service` 负责调用；Connector 不再直接维护钱包链上存证事务。
 - Doc: 补充了链上数据查看说明，明确了基础链数据、合约状态、事件的查看路径，以及本项目当前的前置条件与限制。
+- Fix: `start_network.sh` 改为在仓库内维护 FISCO 运行时 HOME，并通过双重 fork + `setsid` 方式拉起节点，避免“一键开链”后节点随着当前 shell/沙箱会话退出而被回收。
+- Fix: `compile-contracts.mjs` 已固定 `evmVersion=paris`，兼容 FISCO BCOS 3.5.0，避免部署 `DIDRegistry / DataContractNotary / IncentiveToken / UserWalletSettlement` 时触发 `invalid/undefined opcode`。
+- Feature: `tools/blockchain-mode.sh` 现已成为标准的一键总开关：`on` 会自动建链、编译合约、部署本地地址并重启运行时；`off` 会统一写回关闭态环境变量、停掉本机 FISCO 节点并重启运行时。
 
 *注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

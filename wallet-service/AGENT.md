@@ -20,3 +20,7 @@
 
 ## 维护要求
 - 后续如果修改钱包表结构、REST 接口、链上存证逻辑或容器启动方式，必须同步更新本文件。
+
+## 最近一次修复
+- Fix: `wallet_settlement_ledger.tx_hash` 已扩展到 `VARCHAR(1024)`，启动时由 `WalletDatabaseSchemaSupport` 自动执行向前兼容升级，避免链 SDK 的超长错误串写库失败。
+- Fix: 钱包分账链上存证失败时，`WalletApplicationService` 会先对 `CHAIN_ERROR:{reason}` 做安全截断，再写回台账与返回结果，避免 `/wallet-settlements/trigger` 因数据库长度限制返回 5xx。

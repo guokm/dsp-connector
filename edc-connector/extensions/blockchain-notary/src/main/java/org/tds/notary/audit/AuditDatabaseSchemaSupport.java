@@ -67,7 +67,7 @@ public final class AuditDatabaseSchemaSupport {
                         node_did VARCHAR(256) NOT NULL DEFAULT '' COMMENT '节点 DID',
                         reward_amount BIGINT NOT NULL DEFAULT 0 COMMENT 'TDST 奖励数量（整数，无 decimals）',
                         data_size_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '传输数据字节数',
-                        tx_hash VARCHAR(128) NOT NULL DEFAULT '' COMMENT '链上交易 Hash / CHAIN_ERROR:{reason}',
+                        tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上交易 Hash / CHAIN_ERROR:{reason}',
                         create_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '记录创建时间（ISO-8601）',
                         status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / CONFIRMED / FAILED',
                         UNIQUE KEY uk_reward_id (reward_id),
@@ -101,7 +101,7 @@ public final class AuditDatabaseSchemaSupport {
                         transfer_status VARCHAR(32) NOT NULL DEFAULT 'REQUESTED' COMMENT 'REQUESTED / LOCAL_RECORDED / CHAIN_CONFIRMED / CHAIN_FAILED / TRANSFER_FAILED',
                         reward_status VARCHAR(32) NOT NULL DEFAULT 'NOT_TRIGGERED' COMMENT 'NOT_TRIGGERED / PENDING / CONFIRMED / FAILED',
                         reward_amount BIGINT NOT NULL DEFAULT 0 COMMENT '奖励数量',
-                        reward_tx_hash VARCHAR(128) NOT NULL DEFAULT '' COMMENT '奖励交易 Hash',
+                        reward_tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '奖励交易 Hash / CHAIN_ERROR:{reason}',
                         wallet_user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '收款钱包所属平台账号',
                         wallet_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '收款钱包名称',
                         wallet_address VARCHAR(128) NOT NULL DEFAULT '' COMMENT '用户钱包链上地址',
@@ -109,7 +109,7 @@ public final class AuditDatabaseSchemaSupport {
                         settlement_ratio_bps INT NOT NULL DEFAULT 0 COMMENT '分账比例，单位 basis points，10000=100%',
                         settlement_status VARCHAR(32) NOT NULL DEFAULT 'NOT_TRIGGERED' COMMENT 'NOT_TRIGGERED / PENDING / ANCHORED / ANCHOR_FAILED / SKIPPED_*',
                         settlement_amount BIGINT NOT NULL DEFAULT 0 COMMENT '分账数量',
-                        settlement_tx_hash VARCHAR(128) NOT NULL DEFAULT '' COMMENT '分账链上交易 Hash',
+                        settlement_tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '分账链上交易 Hash / CHAIN_ERROR:{reason}',
                         create_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间',
                         update_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '更新时间',
                         UNIQUE KEY uk_transfer_id (transfer_id),
@@ -154,6 +154,7 @@ public final class AuditDatabaseSchemaSupport {
                     """);
 
             var auditAlterStatements = List.of(
+                    "ALTER TABLE token_ledger MODIFY COLUMN tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上交易 Hash / CHAIN_ERROR:{reason}'",
                     "ALTER TABLE audit_log ADD COLUMN asset_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '资产 ID' AFTER contract_id",
                     "ALTER TABLE audit_log ADD COLUMN connector_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '资产发布到的 Connector 标识' AFTER node_did",
                     "ALTER TABLE audit_log ADD COLUMN connector_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '资产发布到的 Connector 名称' AFTER connector_id",
@@ -176,6 +177,8 @@ public final class AuditDatabaseSchemaSupport {
                     "ALTER TABLE platform_usage_ledger ADD COLUMN settlement_status VARCHAR(32) NOT NULL DEFAULT 'NOT_TRIGGERED' COMMENT '分账状态' AFTER settlement_ratio_bps",
                     "ALTER TABLE platform_usage_ledger ADD COLUMN settlement_amount BIGINT NOT NULL DEFAULT 0 COMMENT '分账数量' AFTER settlement_status",
                     "ALTER TABLE platform_usage_ledger ADD COLUMN settlement_tx_hash VARCHAR(128) NOT NULL DEFAULT '' COMMENT '分账链上交易 Hash' AFTER settlement_amount",
+                    "ALTER TABLE platform_usage_ledger MODIFY COLUMN reward_tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '奖励交易 Hash / CHAIN_ERROR:{reason}'",
+                    "ALTER TABLE platform_usage_ledger MODIFY COLUMN settlement_tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '分账链上交易 Hash / CHAIN_ERROR:{reason}'",
                     "CREATE INDEX idx_connector_id ON platform_usage_ledger (connector_id)",
                     "CREATE INDEX idx_wallet_user_id ON platform_usage_ledger (wallet_user_id)",
                     "CREATE INDEX idx_settlement_status ON platform_usage_ledger (settlement_status)");

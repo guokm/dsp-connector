@@ -36,6 +36,7 @@ import java.util.List;
  * 默认值 1 MB = 1 TDST。
  */
 public class TokenRewardService {
+    private static final int MAX_LEDGER_TX_HASH_LENGTH = 1024;
 
     /** IncentiveToken.sol 最小 ABI */
     private static final String TOKEN_ABI = """
@@ -140,10 +141,10 @@ public class TokenRewardService {
         if (isChainReady()) {
             var chainResult = callRewardTransfer(rewardId, resolvedContractId, nodeAddress, amount);
             if (chainResult.succeeded()) {
-                record.setTxHash(chainResult.getContent());
+                record.setTxHash(fitLedgerTxHash(chainResult.getContent()));
                 record.setStatus("CONFIRMED");
             } else {
-                record.setTxHash("CHAIN_ERROR:" + chainResult.getFailureDetail());
+                record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.getFailureDetail()));
                 record.setStatus("FAILED");
                 monitor.warning("[Token] Chain reward failed for contractId=" + resolvedContractId
                         + " reason=" + chainResult.getFailureDetail());
@@ -272,5 +273,16 @@ public class TokenRewardService {
         }
         var raw = String.valueOf(status);
         return "0".equals(raw) || "0x0".equalsIgnoreCase(raw);
+    }
+
+    private String fitLedgerTxHash(String value) {
+        if (value == null || value.isBlank()) {
+            return "";
+        }
+        var normalized = value.strip();
+        if (normalized.length() <= MAX_LEDGER_TX_HASH_LENGTH) {
+            return normalized;
+        }
+        return normalized.substring(0, MAX_LEDGER_TX_HASH_LENGTH - 3) + "...";
     }
 }

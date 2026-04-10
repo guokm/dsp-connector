@@ -70,6 +70,7 @@ public class BcosWalletChainService {
             account.put("keyStoreDir", walletProperties.getChain().getKeyStoreDir());
             account.put("accountAddress", "");
             account.put("accountFileFormat", "pem");
+            account.put("accountFilePath", resolvePemAccountFile(walletProperties.getChain().getKeyStoreDir()));
             property.setAccount(account);
 
             Map<String, Object> cryptoMaterial = new HashMap<>();
@@ -175,6 +176,14 @@ public class BcosWalletChainService {
         if (!Files.isDirectory(path)) {
             throw new IllegalArgumentException("Blockchain " + label + " does not exist: " + directory);
         }
+    }
+
+    private String resolvePemAccountFile(String keyStoreDir) {
+        var pemFile = Path.of(keyStoreDir, "sdk.key");
+        if (!Files.isRegularFile(pemFile)) {
+            throw new IllegalArgumentException("Wallet chain pem account file does not exist: " + pemFile);
+        }
+        return pemFile.toString();
     }
 
     private boolean isSuccessStatus(Object status) {

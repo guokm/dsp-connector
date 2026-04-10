@@ -27,6 +27,7 @@
 - Fix: `GroupWarehouse` 从错误的 `DataFlowController` 草稿改为符合 EDC SPI 的 `DataSourceFactory` 骨架，并补充对接文档。
 - Fix: Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复双节点目录查询、合同谈判、数据推送完成回调以及 `JsonObject -> Object` 转换失败问题。
 - Fix: 钱包分账触发链路现在会优先保留并回填 `connectorId / connectorName / publisherUserId / publisherOrgId / ownerDeptId / providerNodeDid` 等业务字段；分账金额按向上取整且最小为 `1` 的规则计算，避免奖励值较小时出现 `SKIPPED_ZERO_REWARD` 假失败。
+- Fix: Token 台账与平台分账台账中的 `tx_hash / reward_tx_hash / settlement_tx_hash` 已扩展到 `VARCHAR(1024)`，并在 Java 侧统一做安全截断，避免链 SDK 返回超长 `CHAIN_ERROR:{reason}` 时把奖励/分账接口打成数据库 500。
 - Feature: `GroupWarehouse` 已新增真实 JDBC / HTTP 查询执行器、模板白名单配置、inline SQL 安全限制，以及输入流关闭后的审计封装。
 - Feature: 数仓查询模板现已升级为在线维护模式：`blockchain-notary` 新增 `WarehouseTemplateService`、MyBatis 映射和 `warehouse_query_template` 表，启动时会把文件模板导入数据库，运行时优先解析数据库模板。
 - Feature: 审计与 Token 已按真实控制面事件闭环，使用 `TransferProcessObservable` 在 `completed / terminated / suspended` 事件中完成链上封存、失败标记和奖励发放。

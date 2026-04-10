@@ -50,6 +50,11 @@ public final class LocalChainContractBootstrap {
         var publicKeyBase64 = toBase64FromHex(cryptoKeyPair.getHexPublicKey());
         Files.writeString(output, String.join(System.lineSeparator(),
                 "TDS_CHAIN_MASTER_ENABLED=true",
+                "TDS_BLOCKCHAIN_ENABLED=true",
+                "TDS_DID_ENABLED=true",
+                "TDS_CONTRACT_ANCHOR_ENABLED=true",
+                "TDS_TOKEN_ENABLED=true",
+                "TDS_WALLET_CHAIN_ENABLED=true",
                 "TDS_DID_CONTRACT_REGISTRY_ADDRESS=" + didRegistryAddress,
                 "TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS=" + notaryAddress,
                 "TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS=" + tokenAddress,
@@ -80,6 +85,7 @@ public final class LocalChainContractBootstrap {
         account.put("keyStoreDir", keyStoreDir);
         account.put("accountAddress", "");
         account.put("accountFileFormat", "pem");
+        account.put("accountFilePath", resolvePemAccountFile(keyStoreDir));
         property.setAccount(account);
 
         Map<String, Object> cryptoMaterial = new HashMap<>();
@@ -131,6 +137,14 @@ public final class LocalChainContractBootstrap {
         if (!Files.isDirectory(Path.of(directory))) {
             throw new IllegalArgumentException("Missing " + label + ": " + directory);
         }
+    }
+
+    private static String resolvePemAccountFile(String keyStoreDir) {
+        var pemFile = Path.of(keyStoreDir, "sdk.key");
+        if (!Files.isRegularFile(pemFile)) {
+            throw new IllegalArgumentException("Missing pem account file: " + pemFile);
+        }
+        return pemFile.toString();
     }
 
     private static String firstNonBlank(String... values) {

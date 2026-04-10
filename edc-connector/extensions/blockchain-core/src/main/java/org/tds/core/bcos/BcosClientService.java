@@ -50,6 +50,7 @@ public class BcosClientService {
         account.put("keyStoreDir", keyStoreDir);
         account.put("accountAddress", ""); 
         account.put("accountFileFormat", "pem");
+        account.put("accountFilePath", resolvePemAccountFile(keyStoreDir));
         property.setAccount(account);
         
         // 核心三：通讯证书配置
@@ -125,5 +126,13 @@ public class BcosClientService {
         if (!Files.isDirectory(path)) {
             throw new IllegalArgumentException("Blockchain " + label + " does not exist: " + directory);
         }
+    }
+
+    private String resolvePemAccountFile(String keyStoreDir) {
+        var pemFile = Path.of(keyStoreDir, "sdk.key");
+        if (!Files.isRegularFile(pemFile)) {
+            throw new IllegalArgumentException("Blockchain account pem file does not exist: " + pemFile);
+        }
+        return pemFile.toString();
     }
 }
