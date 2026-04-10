@@ -16,11 +16,14 @@ import java.util.Map;
  * 解析底层 RPC 参数及 SSL 证书并持有对 FISCO 节点群组 Group0 的全局通信句柄
  */
 public class BcosClientService {
+    private static final List<String> DEFAULT_ACCOUNT_FILE_NAMES = List.of("chain-account.pem", "account.pem", "node.pem");
+
     private Client client;
     private String group;
     private String peerIpPort;
     private String certPath;
     private String keyStoreDir;
+    private String accountFile;
     private boolean smCrypto;
     private boolean enabled;
     private String lastError;
@@ -29,11 +32,12 @@ public class BcosClientService {
      * @param peerIpPort 比如 "127.0.0.1:20200"
      * @param smCrypto 是否开启国密支持
      */
-    public void init(String peerIpPort, String certPath, String keyStoreDir, String group, boolean smCrypto) throws Exception {
+    public void init(String peerIpPort, String certPath, String keyStoreDir, String accountFile, String group, boolean smCrypto) throws Exception {
         this.enabled = true;
         this.lastError = null;
         this.certPath = certPath;
         this.keyStoreDir = keyStoreDir;
+        this.accountFile = accountFile;
         this.smCrypto = smCrypto;
         validateDirectory("cert path", certPath);
         validateDirectory("account key store dir", keyStoreDir);
@@ -50,7 +54,7 @@ public class BcosClientService {
         account.put("keyStoreDir", keyStoreDir);
         account.put("accountAddress", ""); 
         account.put("accountFileFormat", "pem");
-        account.put("accountFilePath", resolvePemAccountFile(keyStoreDir));
+        account.put("accountFilePath", resolvePemAccountFile(keyStoreDir, accountFile));
         property.setAccount(account);
         
         // 核心三：通讯证书配置
@@ -109,6 +113,10 @@ public class BcosClientService {
         return keyStoreDir;
     }
 
+    public String getAccountFile() {
+        return accountFile;
+    }
+
     public boolean isSmCrypto() {
         return smCrypto;
     }
@@ -128,11 +136,24 @@ public class BcosClientService {
         }
     }
 
-    private String resolvePemAccountFile(String keyStoreDir) {
-        var pemFile = Path.of(keyStoreDir, "sdk.key");
-        if (!Files.isRegularFile(pemFile)) {
-            throw new IllegalArgumentException("Blockchain account pem file does not exist: " + pemFile);
+    private String resolvePemAccountFile(String keyStoreDir, String configuredAccountFile) {
+        if (configuredAccountFile != null && !configuredAccountFile.isBlank()) {
+            var pemFile = Path.of(configuredAccountFile);
+            if (!Files.isRegularFile(pemFile)) {
+                throw new IllegalArgumentException("Configured blockchain account pem file does not exist: " + pemFile);
+            }
+            return pemFile.toString();
         }
-        return pemFile.toString();
+
+        for (var candidateName : DEFAULT_ACCOUNT_FILE_NAMES) {
+            var pemFile = Path.of(keyStoreDir, candidateName);
+            if (Files.isRegularFile(pemFile)) {
+                return pemFile.toString();
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "No blockchain account pem file found in " + keyStoreDir
+                        + ". Expected one of: " + String.join(", ", DEFAULT_ACCOUNT_FILE_NAMES));
     }
 }

@@ -63,6 +63,15 @@
 - Solidity 编译已固定到 `evmVersion=paris`，兼容 FISCO BCOS 3.5.0，避免本地自动部署合约时出现 `invalid/undefined opcode`。
 - Connector 与钱包的链路台账字段已统一扩展并做安全截断，`CHAIN_ERROR:{reason}` 类长错误不再导致奖励/钱包分账接口因为 `tx_hash` 列长度不够而返回 5xx。
 
+## 2026-04-11 生产级链路收口
+- 链上签名账户已从错误的 TLS 证书私钥 `sdk.key` 切换为专用交易账户 `conf/certs/chain-account.pem`；`blockchain/start_network.sh` 会在本地自动从 `node0/conf/node.pem` 同步生成该文件，Connector / wallet-service / 本地合约部署统一使用这把链账户私钥。
+- `edc-connector` 与 `wallet-service` 新增显式账户文件配置：`tds.blockchain.account.file` / `TDS_BLOCKCHAIN_ACCOUNT_FILE` 与 `wallet.chain.account-file` / `TDS_WALLET_CHAIN_ACCOUNT_FILE`。
+- 独立钱包服务已新增 DID 充值能力：新增 `wallet_recharge_ledger` 台账、`/api/wallet/wallet-recharges*` 接口、Connector 代理 `/tds/wallet-recharges*`、前端钱包充值弹窗与充值记录列表。
+- Connector Management API 已新增 `POST /tds/dids`，业务系统可直接通过统一管理口注册或更新 DID 文档。
+- 新增业务接入模块 `tds-business-sdk`，提供 `TdsSpaceClient`，统一以 JSON 输入输出方式封装钱包、资产、策略、合同、目录、谈判、传输和业务补录接口；当前推荐以 `registerDid -> publishDataOffering -> listAssets -> startDataExchange -> getExchangeStatus` 五步作为标准对接路径。
+- `tools/demo-flow.sh` 已支持 `WALLET_TOP_UP_AMOUNT` 预充值开关；2026-04-11 本地实测结果为“钱包充值 CONFIRMED + 传输 COMPLETED + 钱包分账 ANCHORED + 最终余额正确回写”。
+- Linux 部署口径已收口到 Docker Compose v2 + `host-gateway`，前端默认传输接收地址改为 `http://localhost:9999/receive`，避免浏览器环境依赖 `host.docker.internal`。
+
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
 - [x] Step 2: 核心桥接控制端开发 (EDC Connector) --> *控制面扩展、审计、奖励、钱包分账与 Postgres/MySQL 持久化已打通*

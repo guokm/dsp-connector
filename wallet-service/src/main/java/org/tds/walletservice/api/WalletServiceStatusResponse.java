@@ -6,12 +6,14 @@ public class WalletServiceStatusResponse {
     private boolean ready;
     private boolean chainEnabled;
     private boolean chainReady;
+    private boolean tokenReady;
     private String peer;
     private String group;
     private String certPath;
     private String keyStoreDir;
     private boolean smCrypto;
     private String settlementContractAddress;
+    private String tokenContractAddress;
     private String lastError;
 
     public String getService() {
@@ -52,6 +54,14 @@ public class WalletServiceStatusResponse {
 
     public void setChainReady(boolean chainReady) {
         this.chainReady = chainReady;
+    }
+
+    public boolean isTokenReady() {
+        return tokenReady;
+    }
+
+    public void setTokenReady(boolean tokenReady) {
+        this.tokenReady = tokenReady;
     }
 
     public String getPeer() {
@@ -100,6 +110,14 @@ public class WalletServiceStatusResponse {
 
     public void setSettlementContractAddress(String settlementContractAddress) {
         this.settlementContractAddress = settlementContractAddress;
+    }
+
+    public String getTokenContractAddress() {
+        return tokenContractAddress;
+    }
+
+    public void setTokenContractAddress(String tokenContractAddress) {
+        this.tokenContractAddress = tokenContractAddress;
     }
 
     public String getLastError() {

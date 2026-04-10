@@ -24,6 +24,7 @@ import java.util.Map;
 @Component
 public class BcosWalletChainService {
     private static final Logger LOGGER = LoggerFactory.getLogger(BcosWalletChainService.class);
+    private static final List<String> DEFAULT_ACCOUNT_FILE_NAMES = List.of("chain-account.pem", "account.pem", "node.pem");
 
     private static final String SETTLEMENT_ABI = """
             [
@@ -40,6 +41,19 @@ public class BcosWalletChainService {
                  {"name":"_amount","type":"uint256"},
                  {"name":"_ratioBps","type":"uint256"}
                ],"outputs":[]}
+            ]""";
+    private static final String TOKEN_ABI = """
+            [
+              {"name":"rewardTransfer","type":"function","stateMutability":"nonpayable",
+               "inputs":[
+                 {"name":"_rewardId","type":"string"},
+                 {"name":"_contractId","type":"string"},
+                 {"name":"_node","type":"address"},
+                 {"name":"_amount","type":"uint256"}
+               ],"outputs":[]},
+              {"name":"balanceOf","type":"function","stateMutability":"view",
+               "inputs":[{"name":"","type":"address"}],
+               "outputs":[{"name":"","type":"uint256"}]}
             ]""";
 
     private final WalletProperties walletProperties;
@@ -70,7 +84,9 @@ public class BcosWalletChainService {
             account.put("keyStoreDir", walletProperties.getChain().getKeyStoreDir());
             account.put("accountAddress", "");
             account.put("accountFileFormat", "pem");
-            account.put("accountFilePath", resolvePemAccountFile(walletProperties.getChain().getKeyStoreDir()));
+            account.put("accountFilePath", resolvePemAccountFile(
+                    walletProperties.getChain().getKeyStoreDir(),
+                    walletProperties.getChain().getAccountFile()));
             property.setAccount(account);
 
             Map<String, Object> cryptoMaterial = new HashMap<>();
@@ -128,6 +144,17 @@ public class BcosWalletChainService {
         return walletProperties.getChain().getSettlementContractAddress();
     }
 
+    public String getTokenContractAddress() {
+        return walletProperties.getChain().getTokenContractAddress();
+    }
+
+    public boolean isTokenReady() {
+        return client != null
+                && walletProperties.getChain().isEnabled()
+                && walletProperties.getChain().getTokenContractAddress() != null
+                && !walletProperties.getChain().getTokenContractAddress().isBlank();
+    }
+
     public ChainRecordResult recordSettlement(WalletSettlementRecord record) {
         if (!isReady()) {
             return new ChainRecordResult(false, "", firstNonBlank(lastError, "Wallet chain service is not ready"));
@@ -167,6 +194,70 @@ public class BcosWalletChainService {
         }
     }
 
+    public ChainRecordResult rechargeDid(String rechargeId, String referenceId, String walletAddress, long amount) {
+        if (!isTokenReady()) {
+            return new ChainRecordResult(false, "", firstNonBlank(lastError, "Wallet token contract is not ready"));
+        }
+        if (walletAddress == null || walletAddress.isBlank()) {
+            return new ChainRecordResult(false, "", "Wallet address is required");
+        }
+        if (amount <= 0L) {
+            return new ChainRecordResult(false, "", "Recharge amount must be greater than 0");
+        }
+
+        try {
+            AssembleTransactionProcessor processor =
+                    TransactionProcessorFactory.createAssembleTransactionProcessor(
+                            client, client.getCryptoSuite().getCryptoKeyPair());
+
+            TransactionResponse response = processor.sendTransactionAndGetResponse(
+                    walletProperties.getChain().getTokenContractAddress(),
+                    TOKEN_ABI,
+                    "rewardTransfer",
+                    List.of(
+                            rechargeId,
+                            firstNonBlank(referenceId, "wallet-topup"),
+                            firstNonBlank(walletAddress),
+                            BigInteger.valueOf(amount)));
+
+            var receipt = response.getTransactionReceipt();
+            if (receipt != null && isSuccessStatus(receipt.getStatus())) {
+                return new ChainRecordResult(true, receipt.getTransactionHash(), "");
+            }
+
+            return new ChainRecordResult(false, "", firstNonBlank(response.getReturnMessage(), "unknown"));
+        } catch (Exception exception) {
+            LOGGER.warn("Wallet recharge failed: {}", exception.getMessage());
+            return new ChainRecordResult(false, "", exception.getMessage());
+        }
+    }
+
+    public long queryTokenBalance(String walletAddress) {
+        if (!isTokenReady() || walletAddress == null || walletAddress.isBlank()) {
+            return -1L;
+        }
+        try {
+            AssembleTransactionProcessor processor =
+                    TransactionProcessorFactory.createAssembleTransactionProcessor(
+                            client, client.getCryptoSuite().getCryptoKeyPair());
+            var response = processor.sendCall(
+                    client.getCryptoSuite().getCryptoKeyPair().getAddress(),
+                    walletProperties.getChain().getTokenContractAddress(),
+                    TOKEN_ABI,
+                    "balanceOf",
+                    List.of(walletAddress));
+            if (response.getReturnObject() == null || response.getReturnObject().isEmpty()) {
+                return 0L;
+            }
+            var raw = response.getReturnObject().get(0);
+            var balance = new BigInteger(String.valueOf(raw));
+            return balance.divide(BigInteger.TEN.pow(18)).longValue();
+        } catch (Exception exception) {
+            LOGGER.warn("Wallet token balance query failed: {}", exception.getMessage());
+            return -1L;
+        }
+    }
+
     private void validateDirectory(String label, String directory) {
         if (directory == null || directory.isBlank()) {
             throw new IllegalArgumentException("Missing blockchain " + label + " configuration.");
@@ -178,12 +269,25 @@ public class BcosWalletChainService {
         }
     }
 
-    private String resolvePemAccountFile(String keyStoreDir) {
-        var pemFile = Path.of(keyStoreDir, "sdk.key");
-        if (!Files.isRegularFile(pemFile)) {
-            throw new IllegalArgumentException("Wallet chain pem account file does not exist: " + pemFile);
+    private String resolvePemAccountFile(String keyStoreDir, String configuredAccountFile) {
+        if (configuredAccountFile != null && !configuredAccountFile.isBlank()) {
+            var pemFile = Path.of(configuredAccountFile);
+            if (!Files.isRegularFile(pemFile)) {
+                throw new IllegalArgumentException("Configured wallet chain pem account file does not exist: " + pemFile);
+            }
+            return pemFile.toString();
         }
-        return pemFile.toString();
+
+        for (var candidateName : DEFAULT_ACCOUNT_FILE_NAMES) {
+            var pemFile = Path.of(keyStoreDir, candidateName);
+            if (Files.isRegularFile(pemFile)) {
+                return pemFile.toString();
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "No wallet chain pem account file found in " + keyStoreDir
+                        + ". Expected one of: " + String.join(", ", DEFAULT_ACCOUNT_FILE_NAMES));
     }
 
     private boolean isSuccessStatus(Object status) {

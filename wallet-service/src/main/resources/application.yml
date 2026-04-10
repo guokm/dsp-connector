@@ -39,6 +39,8 @@ wallet:
     peer-ip-port: ${TDS_WALLET_CHAIN_PEER_IP_PORT:127.0.0.1:20200}
     cert-path: ${TDS_WALLET_CHAIN_CERT_PATH:/app/blockchain/cert}
     key-store-dir: ${TDS_WALLET_CHAIN_KEYSTORE_DIR:/app/blockchain/accounts}
+    account-file: ${TDS_WALLET_CHAIN_ACCOUNT_FILE:}
     group: ${TDS_WALLET_CHAIN_GROUP:group0}
     sm-crypto: ${TDS_WALLET_CHAIN_SM_CRYPTO:false}
     settlement-contract-address: ${TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS:}
+    token-contract-address: ${TDS_WALLET_TOKEN_CONTRACT_ADDRESS:}

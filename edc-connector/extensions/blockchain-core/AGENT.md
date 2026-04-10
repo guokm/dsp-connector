@@ -16,7 +16,11 @@
 - `tds.blockchain.group`
 - `tds.blockchain.cert.path`
 - `tds.blockchain.account.keystore-dir`
+- `tds.blockchain.account.file`
 - `tds.blockchain.sm-crypto`
 
 ## 维护要求
 - 如果修改链证书挂载路径、默认群组、RPC 连接方式或国密开关逻辑，必须同步更新本文件。
+
+## 最近一次修复
+- Fix: `BcosClientService` 现已支持显式账户文件 `tds.blockchain.account.file`，并默认优先查找 `chain-account.pem / account.pem / node.pem`，避免把通讯证书私钥 `sdk.key` 误用为链上交易账户。

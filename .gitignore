@@ -26,6 +26,7 @@ blockchain/node_modules/
 blockchain/.runtime-home/
 blockchain/**/*.pem
 blockchain/**/*.p12
+edc-connector/launchers/connector/conf/certs/chain-account.pem
 
 # IDE / 编辑器
 .idea/

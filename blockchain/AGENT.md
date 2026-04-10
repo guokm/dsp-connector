@@ -73,5 +73,7 @@
 - Fix: `start_network.sh` 改为在仓库内维护 FISCO 运行时 HOME，并通过双重 fork + `setsid` 方式拉起节点，避免“一键开链”后节点随着当前 shell/沙箱会话退出而被回收。
 - Fix: `compile-contracts.mjs` 已固定 `evmVersion=paris`，兼容 FISCO BCOS 3.5.0，避免部署 `DIDRegistry / DataContractNotary / IncentiveToken / UserWalletSettlement` 时触发 `invalid/undefined opcode`。
 - Feature: `tools/blockchain-mode.sh` 现已成为标准的一键总开关：`on` 会自动建链、编译合约、部署本地地址并重启运行时；`off` 会统一写回关闭态环境变量、停掉本机 FISCO 节点并重启运行时。
+- Fix: 本地链交易签名账户已与 SDK 通讯证书拆分；`start_network.sh` 会把 `nodes/127.0.0.1/node0/conf/node.pem` 同步为 `edc-connector/launchers/connector/conf/certs/chain-account.pem`，避免把 RSA 的 `sdk.key` 误当成 FISCO 交易账户。
+- Feature: `tools/blockchain-mode.sh on` 部署本地合约时已显式传入 `--account-file conf/certs/chain-account.pem`，本地链上账户地址、DID 公钥和四个合约地址会统一写回 `.env.blockchain.local`。
 
 *注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

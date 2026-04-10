@@ -34,9 +34,11 @@ public class WalletProperties {
         private String peerIpPort = "127.0.0.1:20200";
         private String certPath = "";
         private String keyStoreDir = "";
+        private String accountFile = "";
         private String group = "group0";
         private boolean smCrypto;
         private String settlementContractAddress = "";
+        private String tokenContractAddress = "";
 
         public boolean isMasterEnabled() {
             return masterEnabled;
@@ -78,6 +80,14 @@ public class WalletProperties {
             this.keyStoreDir = keyStoreDir;
         }
 
+        public String getAccountFile() {
+            return accountFile;
+        }
+
+        public void setAccountFile(String accountFile) {
+            this.accountFile = accountFile;
+        }
+
         public String getGroup() {
             return group;
         }
@@ -100,6 +110,14 @@ public class WalletProperties {
 
         public void setSettlementContractAddress(String settlementContractAddress) {
             this.settlementContractAddress = settlementContractAddress;
+        }
+
+        public String getTokenContractAddress() {
+            return tokenContractAddress;
+        }
+
+        public void setTokenContractAddress(String tokenContractAddress) {
+            this.tokenContractAddress = tokenContractAddress;
         }
     }
 }

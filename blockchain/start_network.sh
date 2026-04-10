@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 
 # 进入 blockchain/build_chain_ops 工作目录
@@ -11,6 +11,13 @@ echo "=========================================="
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_CHAIN_VERSION="${FISCO_BCOS_VERSION:-3.5.0}"
 FISCO_RUNTIME_HOME="${ROOT_DIR}/blockchain/.runtime-home"
+
+require_cmd() {
+    command -v "$1" >/dev/null 2>&1 || {
+        echo "❌ 缺少命令: $1" >&2
+        exit 1
+    }
+}
 
 # Keep FISCO helper binaries inside the workspace so "one-click on" works
 # in sandboxes and on machines where writing to ~/.fisco is restricted.
@@ -243,6 +250,7 @@ verify_nodes_started() {
 
 sync_sdk_certs() {
     local sdk_dir="nodes/127.0.0.1/sdk"
+    local account_file="nodes/127.0.0.1/node0/conf/node.pem"
     local target_dir="${ROOT_DIR}/edc-connector/launchers/connector/conf/certs"
     if [ ! -d "${sdk_dir}" ]; then
         echo "⚠️ 未找到 SDK 证书目录: ${sdk_dir}"
@@ -252,10 +260,24 @@ sync_sdk_certs() {
     mkdir -p "${target_dir}"
     rm -rf "${target_dir:?}/"*
     cp -R "${sdk_dir}/." "${target_dir}/"
+    if [ -f "${account_file}" ]; then
+        cp "${account_file}" "${target_dir}/chain-account.pem"
+        chmod 600 "${target_dir}/chain-account.pem"
+        echo "🪪 链交易账户已同步到 ${target_dir}/chain-account.pem"
+    else
+        echo "⚠️ 未找到链交易账户文件: ${account_file}"
+    fi
     echo "🔐 SDK 证书已同步到 ${target_dir}"
 }
 
 # 1. 检查并下载建链工具 build_chain.sh
+require_cmd curl
+require_cmd awk
+require_cmd sed
+require_cmd perl
+require_cmd ps
+require_cmd openssl
+
 if [ ! -f "build_chain.sh" ] || ! head -n 1 "build_chain.sh" | grep -q '^#!/'; then
     download_build_chain
 fi

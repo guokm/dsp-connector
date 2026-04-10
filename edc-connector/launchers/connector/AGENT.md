@@ -9,6 +9,8 @@
 - Feature: Provider 默认对外端口仍为 `8181/8182`，双节点演示中的 Consumer 映射为 `8281/8282`；容器健康检查继续使用 `/api/check/health`，而 `/api/management/tds/status` 作为治理状态查询接口保留。
 - Feature: 统一接口说明位置为 `frontend` 的“接口总览”页和 `docs/接口总览与存储说明.md`。
 - Feature: 管理接口已新增钱包能力：`/tds/wallets` 与 `/tds/wallet-settlements` 当前作为独立 `wallet-service` 的代理入口，并在 `/tds/status`、`/tds/persistence` 中暴露钱包服务状态与落点。
+- Feature: 管理接口已新增 `/tds/wallet-recharges`，用于手工给钱包 DID 充值；钱包状态响应也新增 `tokenReady` 与 Token 合约地址，便于前端和巡检脚本判断充值链路是否可用。
+- Feature: 管理接口已新增 `POST /tds/dids`，对外支持通过统一管理口注册或更新 DID 文档，便于业务 SDK 和外部系统直接完成 DID 入链。
 - Feature: 管理接口已补齐业务补录与分账触发能力：`/tds/business/transfers` 用于回填业务申请上下文，`/tds/wallet-settlements/trigger` 用于平台到用户钱包的手工/补偿分账。
 - Feature: 管理接口已新增数仓模板维护能力：`/tds/warehouse-templates` 支持模板列表、详情、增改删，`/tds/warehouse-templates/bootstrap` 支持把 `warehouse-queries.properties` 默认模板导入 MySQL 管理表。
 - Feature: `tools/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
@@ -30,6 +32,7 @@
   - `tds.blockchain.contract.wallet-settlement.address`
 - 节点身份默认配置为 `did:tds:local-node`，默认对外服务地址是 `http://localhost:8181/api/dsp`。如果开启 DID 注册，写到链上的通常就是这个 DID 及其 service endpoint。
 - 默认链能力开关均为关闭状态，只有在 `tds.blockchain.enabled=true`、`tds.did.enabled=true` 等开关打开且地址配置完整后，才会真正发起链上注册 / 存证。
+- 当前默认链交易账户文件为 `conf/certs/chain-account.pem`；如果在 Linux/生产环境中自定义账户路径，需要同步修改 `tds.blockchain.account.file`，不要再把 `sdk.key` 当成交易签名私钥。
 
 ### 3. 哪些流程有回调 / 监听功能
 - 合同谈判流程有回调：`NegotiationAnchorListener` 实现 `ContractNegotiationListener`，在 `requested/finalized/terminated` 状态变更时被 EDC 回调。当前最关键的是 `finalized`，Provider 会在这里尝试把合约锚定上链。

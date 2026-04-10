@@ -12,10 +12,12 @@
 ## 当前职责
 - 管理 `user_wallet_account` 钱包账户主档
 - 管理 `wallet_settlement_ledger` 分账流水
+- 管理 `wallet_recharge_ledger` DID 充值流水
 - 提供钱包账户与分账流水 REST API
+- 提供钱包 DID 充值接口，调用 `IncentiveToken.rewardTransfer` 给用户钱包地址补充链上余额
 - 提供分账触发接口，按“钱包 DID - Connector DID”多对多绑定关系落分账，并兼容 `connectorId` 做平台路由
 - 在链路可用时调用 `UserWalletSettlement` 合约完成链上存证
-- 对外暴露 `/api/wallet/status`、`/api/wallet/wallets*`、`/api/wallet/wallet-settlements*`
+- 对外暴露 `/api/wallet/status`、`/api/wallet/wallets*`、`/api/wallet/wallet-recharges*`、`/api/wallet/wallet-settlements*`
 - 默认使用 MySQL `tds_wallet`，并通过 `x-api-key` 与 Connector / 业务系统对接
 
 ## 维护要求
@@ -24,3 +26,6 @@
 ## 最近一次修复
 - Fix: `wallet_settlement_ledger.tx_hash` 已扩展到 `VARCHAR(1024)`，启动时由 `WalletDatabaseSchemaSupport` 自动执行向前兼容升级，避免链 SDK 的超长错误串写库失败。
 - Fix: 钱包分账链上存证失败时，`WalletApplicationService` 会先对 `CHAIN_ERROR:{reason}` 做安全截断，再写回台账与返回结果，避免 `/wallet-settlements/trigger` 因数据库长度限制返回 5xx。
+- Feature: 钱包服务新增 `wallet.chain.account-file` 配置，默认由容器环境传入 `/app/conf/certs/chain-account.pem`；链上充值与分账存证统一使用这把交易账户私钥。
+- Feature: 钱包服务新增 DID 充值能力：`WalletController` 暴露 `wallet-recharges` 接口，`WalletApplicationService` 负责充值台账、链上 `rewardTransfer`、本地余额回写与链上余额查询。
+- Fix: `wallet_recharge_ledger.tx_hash` 同样已扩展到 `VARCHAR(1024)`，充值失败场景会安全截断 `CHAIN_ERROR:{reason}`，避免充值接口返回数据库长度异常。

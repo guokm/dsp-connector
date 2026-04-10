@@ -502,4 +502,19 @@ export async function getTdsWalletSettlement(settlementId) {
   return response.data
 }
 
+export async function createTdsWalletRecharge(payload) {
+  const response = await http.post('/tds/wallet-recharges', payload)
+  return response.data
+}
+
+export async function listTdsWalletRecharges(params = {}) {
+  const response = await http.get('/tds/wallet-recharges', { params })
+  return response.data
+}
+
+export async function getTdsWalletRecharge(rechargeId) {
+  const response = await http.get(`/tds/wallet-recharges/${encodeURIComponent(rechargeId)}`)
+  return response.data
+}
+
 export { extractError, normalizeCollection }

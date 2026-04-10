@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,6 +8,13 @@ COMPOSE_ARGS=(-f "${ROOT_DIR}/docker-compose.yml" -f "${ROOT_DIR}/docker-compose
 
 usage() {
     echo "Usage: $0 on|off|status"
+}
+
+require_cmd() {
+    command -v "$1" >/dev/null 2>&1 || {
+        echo "Missing required command: $1" >&2
+        exit 1
+    }
 }
 
 write_off_env() {
@@ -23,6 +30,7 @@ TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS=
 TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS=
 TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS=
 TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS=
+TDS_WALLET_TOKEN_CONTRACT_ADDRESS=
 TDS_CHAIN_ACCOUNT_ADDRESS=
 TDS_PROVIDER_DID_PUBLIC_KEY_BASE64=
 TDS_CONSUMER_DID_PUBLIC_KEY_BASE64=
@@ -85,12 +93,18 @@ bootstrap_chain() {
         --group group0 \
         --cert-path "${ROOT_DIR}/edc-connector/launchers/connector/conf/certs" \
         --key-store-dir "${ROOT_DIR}/edc-connector/launchers/connector/conf/certs" \
+        --account-file "${ROOT_DIR}/edc-connector/launchers/connector/conf/certs/chain-account.pem" \
         --contracts-dir "${ROOT_DIR}/blockchain/build/contracts" \
         --output "${CHAIN_ENV_FILE}"
 }
 
 case "${MODE}" in
     on)
+        require_cmd bash
+        require_cmd docker
+        require_cmd mvn
+        require_cmd npm
+        require_cmd java
         bootstrap_chain
         restart_runtime
         ;;

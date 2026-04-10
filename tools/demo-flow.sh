@@ -44,6 +44,10 @@ WALLET_NAME="${WALLET_NAME:-风险中心钱包}"
 WALLET_ADDRESS="${WALLET_ADDRESS:-0x1111111111111111111111111111111111111111}"
 WALLET_DID="${WALLET_DID:-did:tds:user-wallet-001}"
 SETTLEMENT_RATIO_BPS="${SETTLEMENT_RATIO_BPS:-7000}"
+WALLET_TOP_UP_AMOUNT="${WALLET_TOP_UP_AMOUNT:-0}"
+WALLET_TOP_UP_OPERATOR_ID="${WALLET_TOP_UP_OPERATOR_ID:-ops-admin}"
+WALLET_TOP_UP_OPERATOR_NAME="${WALLET_TOP_UP_OPERATOR_NAME:-运营管理员}"
+WALLET_TOP_UP_REASON="${WALLET_TOP_UP_REASON:-演示预充值}"
 REQUESTER_USER_ID="${REQUESTER_USER_ID:-user-consumer-001}"
 REQUESTER_ORG_ID="${REQUESTER_ORG_ID:-org-consumer}"
 APPROVAL_TICKET_PREFIX="${APPROVAL_TICKET_PREFIX:-APP}"
@@ -163,6 +167,9 @@ exec_plain_get "${CONSUMER_SERVICE}" "http://mock-warehouse:8090/health" >/dev/n
 success "Mock Warehouse 健康"
 exec_json_post "${CONSUMER_SERVICE}" "${RECEIVER_RESET_URL}" '{}' >/dev/null
 success "已清空接收端缓存"
+STATUS_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/status" || true)"
+WALLET_CHAIN_READY="$(printf '%s' "${STATUS_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); print(str(data.get('wallet',{}).get('chainReady', False)).lower())" 2>/dev/null || echo false)"
+TOKEN_READY="$(printf '%s' "${STATUS_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); print(str(data.get('wallet',{}).get('tokenReady', False)).lower())" 2>/dev/null || echo false)"
 
 step "STEP 1 / 建立发布账号数字钱包"
 WALLET_BODY=$(cat <<EOF
@@ -183,6 +190,31 @@ EOF
 )
 exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/wallets" "${WALLET_BODY}" >/tmp/tds-wallet.json
 success "钱包账户已就位: ${PUBLISHER_USER_ID} @ ${PROVIDER_CONNECTOR_ID}"
+
+if [ "${WALLET_TOP_UP_AMOUNT}" -gt 0 ]; then
+  step "STEP 1.5 / 手工给钱包 DID 充值"
+  RECHARGE_BODY=$(cat <<EOF
+{
+  "walletUserId": "${PUBLISHER_USER_ID}",
+  "walletDid": "${WALLET_DID}",
+  "connectorId": "${PROVIDER_CONNECTOR_ID}",
+  "amount": ${WALLET_TOP_UP_AMOUNT},
+  "operatorId": "${WALLET_TOP_UP_OPERATOR_ID}",
+  "operatorName": "${WALLET_TOP_UP_OPERATOR_NAME}",
+  "reason": "${WALLET_TOP_UP_REASON}"
+}
+EOF
+)
+  RECHARGE_RESPONSE="$(exec_json_post "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/wallet-recharges" "${RECHARGE_BODY}")"
+  RECHARGE_ID="$(printf '%s' "${RECHARGE_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('rechargeId',''))")"
+  RECHARGE_STATUS="$(printf '%s' "${RECHARGE_RESPONSE}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('status',''))")"
+  if [ -z "${RECHARGE_ID}" ] || [ "${RECHARGE_STATUS}" != "CONFIRMED" ]; then
+    error "钱包充值失败"
+    printf '%s\n' "${RECHARGE_RESPONSE}"
+    exit 1
+  fi
+  success "钱包充值已确认: ${RECHARGE_ID} (${RECHARGE_STATUS})"
+fi
 
 step "STEP 2 / 注册 GroupWarehouse 资产"
 ASSET_BODY=$(cat <<EOF
@@ -442,6 +474,11 @@ if [ -z "${SETTLEMENT_ID}" ]; then
   printf '%s\n' "${SETTLEMENT_TRIGGER_RESPONSE}"
   exit 1
 fi
+if [ "${WALLET_CHAIN_READY}" = "true" ] && [ "${SETTLEMENT_STATUS}" != "ANCHORED" ]; then
+  error "链上钱包分账未成功锚定，当前状态为 ${SETTLEMENT_STATUS}"
+  printf '%s\n' "${SETTLEMENT_TRIGGER_RESPONSE}"
+  exit 1
+fi
 success "用户钱包分账已生成: ${SETTLEMENT_ID} (${SETTLEMENT_STATUS})"
 
 step "STEP 13 / 查询业务台账与钱包流水"
@@ -473,5 +510,7 @@ echo -e "${BOLD}Wallet Settlement ID${RESET}    : ${SETTLEMENT_ID}"
 echo -e "${BOLD}Wallet Settlement Status${RESET}: ${SETTLEMENT_STATUS}"
 echo -e "${BOLD}Wallet Settlement Amount${RESET}: ${SETTLEMENT_AMOUNT}"
 echo -e "${BOLD}Wallet Balance${RESET}          : ${WALLET_BALANCE}"
+echo -e "${BOLD}Wallet Chain Ready${RESET}      : ${WALLET_CHAIN_READY}"
+echo -e "${BOLD}Wallet Token Ready${RESET}      : ${TOKEN_READY}"
 echo
 echo -e "${GREEN}双连接器数据交换 + 平台钱包分账验证完成。${RESET}"

@@ -13,6 +13,7 @@ public class BcosCoreExtension implements ServiceExtension {
     private static final String BLOCKCHAIN_GROUP = "tds.blockchain.group";
     private static final String CERT_PATH = "tds.blockchain.cert.path";
     private static final String ACCOUNT_KEYSTORE_DIR = "tds.blockchain.account.keystore-dir";
+    private static final String ACCOUNT_FILE = "tds.blockchain.account.file";
     private static final String SM_CRYPTO = "tds.blockchain.sm-crypto";
 
     private BcosClientService bcosClientService;
@@ -41,10 +42,11 @@ public class BcosCoreExtension implements ServiceExtension {
         var group = context.getSetting(BLOCKCHAIN_GROUP, "group0");
         var certPath = context.getSetting(CERT_PATH, "conf/certs");
         var keyStoreDir = context.getSetting(ACCOUNT_KEYSTORE_DIR, certPath);
+        var accountFile = context.getSetting(ACCOUNT_FILE, "");
         var smCrypto = context.getSetting(SM_CRYPTO, false);
 
         try {
-            bcosClientService.init(rpcNode, certPath, keyStoreDir, group, smCrypto);
+            bcosClientService.init(rpcNode, certPath, keyStoreDir, accountFile, group, smCrypto);
             context.getMonitor().info("FISCO BCOS client is ready for group " + group + " via " + rpcNode + ".");
         } catch (Exception e) {
             bcosClientService.markInitializationFailure(e.getMessage());

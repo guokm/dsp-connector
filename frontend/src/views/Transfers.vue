@@ -34,7 +34,7 @@ function defaultForm() {
     agreementId: '',
     assetId: '',
     connectorAddress: DEFAULT_PROVIDER_DSP_ADDRESS,
-    destinationUrl: 'http://host.docker.internal:9999/receive',
+    destinationUrl: 'http://localhost:9999/receive',
     requesterUserId: '',
     requesterOrgId: '',
     approvalTicket: '',

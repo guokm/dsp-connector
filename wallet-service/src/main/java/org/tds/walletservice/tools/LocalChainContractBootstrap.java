@@ -27,6 +27,7 @@ public final class LocalChainContractBootstrap {
         var group = options.getOrDefault("--group", "group0");
         var certPath = requireOption(options, "--cert-path");
         var keyStoreDir = requireOption(options, "--key-store-dir");
+        var accountFile = options.getOrDefault("--account-file", "");
         var contractsDir = Path.of(requireOption(options, "--contracts-dir"));
         var output = Path.of(requireOption(options, "--output"));
         var smCrypto = Boolean.parseBoolean(options.getOrDefault("--sm-crypto", "false"));
@@ -36,7 +37,7 @@ public final class LocalChainContractBootstrap {
         validateDirectory(keyStoreDir, "key store dir");
         validateDirectory(contractsDir.toString(), "contracts dir");
 
-        var client = buildClient(peer, certPath, keyStoreDir, group, smCrypto);
+        var client = buildClient(peer, certPath, keyStoreDir, accountFile, group, smCrypto);
         var cryptoKeyPair = client.getCryptoSuite().getCryptoKeyPair();
         var processor = TransactionProcessorFactory.createAssembleTransactionProcessor(client, cryptoKeyPair);
 
@@ -60,6 +61,7 @@ public final class LocalChainContractBootstrap {
                 "TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS=" + tokenAddress,
                 "TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS=" + walletSettlementAddress,
                 "TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS=" + walletSettlementAddress,
+                "TDS_WALLET_TOKEN_CONTRACT_ADDRESS=" + tokenAddress,
                 "TDS_CHAIN_ACCOUNT_ADDRESS=" + address,
                 "TDS_PROVIDER_DID_PUBLIC_KEY_BASE64=" + publicKeyBase64,
                 "TDS_CONSUMER_DID_PUBLIC_KEY_BASE64=" + publicKeyBase64,
@@ -74,7 +76,7 @@ public final class LocalChainContractBootstrap {
         System.out.println("  output=" + output);
     }
 
-    private static Client buildClient(String peer, String certPath, String keyStoreDir, String group, boolean smCrypto) throws Exception {
+    private static Client buildClient(String peer, String certPath, String keyStoreDir, String accountFile, String group, boolean smCrypto) throws Exception {
         var property = new ConfigProperty();
 
         Map<String, Object> network = new HashMap<>();
@@ -85,7 +87,7 @@ public final class LocalChainContractBootstrap {
         account.put("keyStoreDir", keyStoreDir);
         account.put("accountAddress", "");
         account.put("accountFileFormat", "pem");
-        account.put("accountFilePath", resolvePemAccountFile(keyStoreDir));
+        account.put("accountFilePath", resolvePemAccountFile(keyStoreDir, accountFile));
         property.setAccount(account);
 
         Map<String, Object> cryptoMaterial = new HashMap<>();
@@ -139,12 +141,24 @@ public final class LocalChainContractBootstrap {
         }
     }
 
-    private static String resolvePemAccountFile(String keyStoreDir) {
-        var pemFile = Path.of(keyStoreDir, "sdk.key");
-        if (!Files.isRegularFile(pemFile)) {
-            throw new IllegalArgumentException("Missing pem account file: " + pemFile);
+    private static String resolvePemAccountFile(String keyStoreDir, String configuredAccountFile) {
+        if (configuredAccountFile != null && !configuredAccountFile.isBlank()) {
+            var pemFile = Path.of(configuredAccountFile);
+            if (!Files.isRegularFile(pemFile)) {
+                throw new IllegalArgumentException("Missing configured pem account file: " + pemFile);
+            }
+            return pemFile.toString();
         }
-        return pemFile.toString();
+
+        for (var candidateName : List.of("chain-account.pem", "account.pem", "node.pem")) {
+            var pemFile = Path.of(keyStoreDir, candidateName);
+            if (Files.isRegularFile(pemFile)) {
+                return pemFile.toString();
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "Missing pem account file in " + keyStoreDir + ", expected one of: chain-account.pem, account.pem, node.pem");
     }
 
     private static String firstNonBlank(String... values) {

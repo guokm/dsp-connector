@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.tds.walletservice.api.WalletAccountRequest;
+import org.tds.walletservice.api.WalletRechargeRequest;
 import org.tds.walletservice.api.WalletSettlementRequest;
 import org.tds.walletservice.service.WalletApplicationService;
 
@@ -94,6 +95,41 @@ public class WalletController {
     public Object triggerWalletSettlement(@RequestBody WalletSettlementRequest request) {
         requireEnabled();
         return walletApplicationService.recordSettlement(request);
+    }
+
+    @PostMapping("/wallet-recharges")
+    public Object createWalletRecharge(@RequestBody WalletRechargeRequest request) {
+        requireEnabled();
+        return walletApplicationService.recordRecharge(request);
+    }
+
+    @GetMapping("/wallet-recharges")
+    public Object walletRecharges(@RequestParam(required = false) String walletUserId,
+            @RequestParam(required = false) String walletDid,
+            @RequestParam(required = false) String connectorDid,
+            @RequestParam(required = false) String connectorId,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "20") int limit) {
+        requireEnabled();
+        return Map.of(
+                "walletUserId", walletUserId == null ? "" : walletUserId,
+                "walletDid", walletDid == null ? "" : walletDid,
+                "connectorDid", connectorDid == null ? "" : connectorDid,
+                "connectorId", connectorId == null ? "" : connectorId,
+                "status", status == null ? "" : status,
+                "items", walletApplicationService.findRecharges(walletUserId, walletDid, connectorId, connectorDid, status, limit)
+        );
+    }
+
+    @GetMapping("/wallet-recharges/{rechargeId}")
+    public Object walletRecharge(@PathVariable String rechargeId) {
+        requireEnabled();
+        var record = walletApplicationService.findRecharge(rechargeId);
+        if (record == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No wallet recharge found for rechargeId=" + rechargeId);
+        }
+        return record;
     }
 
     private void requireEnabled() {

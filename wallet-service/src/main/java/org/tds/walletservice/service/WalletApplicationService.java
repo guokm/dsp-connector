@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 import org.tds.walletservice.api.WalletAccountRequest;
+import org.tds.walletservice.api.WalletRechargeOutcome;
+import org.tds.walletservice.api.WalletRechargeRequest;
 import org.tds.walletservice.api.WalletServiceStatusResponse;
 import org.tds.walletservice.api.WalletSettlementOutcome;
 import org.tds.walletservice.api.WalletSettlementRequest;
@@ -14,8 +16,10 @@ import org.tds.walletservice.chain.BcosWalletChainService;
 import org.tds.walletservice.config.WalletProperties;
 import org.tds.walletservice.domain.UserWalletAccount;
 import org.tds.walletservice.domain.WalletConnectorBinding;
+import org.tds.walletservice.domain.WalletRechargeRecord;
 import org.tds.walletservice.domain.WalletSettlementRecord;
 import org.tds.walletservice.persistence.WalletConnectorBindingMapper;
+import org.tds.walletservice.persistence.WalletRechargeMapper;
 import org.tds.walletservice.persistence.UserWalletAccountMapper;
 import org.tds.walletservice.persistence.WalletSettlementMapper;
 
@@ -36,11 +40,16 @@ public class WalletApplicationService {
     private static final String SETTLEMENT_SKIPPED_NO_PUBLISHER = "SKIPPED_NO_PUBLISHER";
     private static final String SETTLEMENT_SKIPPED_NO_CONNECTOR = "SKIPPED_NO_CONNECTOR";
     private static final String SETTLEMENT_SKIPPED_ZERO_REWARD = "SKIPPED_ZERO_REWARD";
+    private static final String RECHARGE_PENDING = "PENDING";
+    private static final String RECHARGE_CONFIRMED = "CONFIRMED";
+    private static final String RECHARGE_FAILED = "FAILED";
+    private static final String SOURCE_MANUAL_TOPUP = "MANUAL_TOPUP";
 
     private final WalletProperties walletProperties;
     private final UserWalletAccountMapper walletAccountMapper;
     private final WalletConnectorBindingMapper walletConnectorBindingMapper;
     private final WalletSettlementMapper walletSettlementMapper;
+    private final WalletRechargeMapper walletRechargeMapper;
     private final BcosWalletChainService chainService;
     private final JdbcTemplate jdbcTemplate;
 
@@ -48,12 +57,14 @@ public class WalletApplicationService {
             UserWalletAccountMapper walletAccountMapper,
             WalletConnectorBindingMapper walletConnectorBindingMapper,
             WalletSettlementMapper walletSettlementMapper,
+            WalletRechargeMapper walletRechargeMapper,
             BcosWalletChainService chainService,
             JdbcTemplate jdbcTemplate) {
         this.walletProperties = walletProperties;
         this.walletAccountMapper = walletAccountMapper;
         this.walletConnectorBindingMapper = walletConnectorBindingMapper;
         this.walletSettlementMapper = walletSettlementMapper;
+        this.walletRechargeMapper = walletRechargeMapper;
         this.chainService = chainService;
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -69,12 +80,14 @@ public class WalletApplicationService {
         response.setReady(isEnabled());
         response.setChainEnabled(chainService.isChainEnabled());
         response.setChainReady(chainService.isReady());
+        response.setTokenReady(chainService.isTokenReady());
         response.setPeer(chainService.getPeer());
         response.setGroup(chainService.getGroup());
         response.setCertPath(chainService.getCertPath());
         response.setKeyStoreDir(chainService.getKeyStoreDir());
         response.setSmCrypto(chainService.isSmCrypto());
         response.setSettlementContractAddress(chainService.getSettlementContractAddress());
+        response.setTokenContractAddress(chainService.getTokenContractAddress());
         response.setLastError(chainService.getLastError());
         return response;
     }
@@ -169,6 +182,91 @@ public class WalletApplicationService {
     public List<WalletSettlementRecord> findSettlements(String walletUserId, String connectorId, String connectorDid, int limit) {
         requireEnabled();
         return walletSettlementMapper.findRecent(walletUserId, connectorId, connectorDid, Math.max(1, limit));
+    }
+
+    public WalletRechargeRecord findRecharge(String rechargeId) {
+        requireEnabled();
+        if (isBlank(rechargeId)) {
+            return null;
+        }
+        return walletRechargeMapper.findByRechargeId(rechargeId);
+    }
+
+    public List<WalletRechargeRecord> findRecharges(String walletUserId, String walletDid,
+            String connectorId, String connectorDid, String status, int limit) {
+        requireEnabled();
+        return walletRechargeMapper.findRecent(walletUserId, walletDid, connectorId, connectorDid, status, Math.max(1, limit));
+    }
+
+    @Transactional
+    public WalletRechargeOutcome recordRecharge(WalletRechargeRequest request) {
+        requireEnabled();
+        if (request == null) {
+            throw new IllegalArgumentException("wallet recharge request is required");
+        }
+        if (request.getAmount() == null || request.getAmount() <= 0L) {
+            throw new IllegalArgumentException("amount must be greater than 0");
+        }
+
+        var wallet = resolveRechargeWallet(request);
+        if (wallet == null) {
+            throw new IllegalArgumentException("no wallet found for walletUserId/walletDid and connector filter");
+        }
+        if (!STATUS_ACTIVE.equalsIgnoreCase(firstNonBlank(wallet.getStatus(), STATUS_ACTIVE))) {
+            throw new IllegalArgumentException("wallet is not active: " + wallet.getWalletUserId());
+        }
+        if (isBlank(wallet.getWalletAddress())) {
+            throw new IllegalArgumentException("walletAddress is required for wallet recharge");
+        }
+        if (!isBlank(request.getWalletAddress())
+                && !request.getWalletAddress().equalsIgnoreCase(firstNonBlank(wallet.getWalletAddress()))) {
+            throw new IllegalArgumentException("walletAddress does not match the registered wallet address");
+        }
+
+        var binding = resolveConnectorBinding(wallet, request.getConnectorDid(), request.getConnectorId());
+        var rechargeId = firstNonBlank(request.getRechargeId(), buildRechargeId(wallet));
+        var existing = walletRechargeMapper.findByRechargeId(rechargeId);
+        if (existing != null) {
+            return toRechargeOutcome(existing, true, "wallet recharge already exists");
+        }
+
+        var now = Instant.now().toString();
+        var record = new WalletRechargeRecord();
+        record.setRechargeId(rechargeId);
+        record.setWalletUserId(firstNonBlank(wallet.getWalletUserId()));
+        record.setWalletName(firstNonBlank(wallet.getWalletName(), wallet.getWalletUserId()));
+        record.setWalletAddress(firstNonBlank(wallet.getWalletAddress()));
+        record.setWalletDid(firstNonBlank(wallet.getWalletDid()));
+        record.setConnectorId(firstNonBlank(request.getConnectorId(), binding == null ? null : binding.getConnectorId()));
+        record.setConnectorDid(firstNonBlank(request.getConnectorDid(), binding == null ? null : binding.getConnectorDid()));
+        record.setAmount(request.getAmount());
+        record.setOperatorId(firstNonBlank(request.getOperatorId()));
+        record.setOperatorName(firstNonBlank(request.getOperatorName(), request.getOperatorId(), "system"));
+        record.setReason(firstNonBlank(request.getReason()));
+        record.setSourceType(firstNonBlank(request.getSourceType(), SOURCE_MANUAL_TOPUP));
+        record.setStatus(RECHARGE_PENDING);
+        record.setTxHash("PENDING");
+        record.setCreateTime(now);
+        record.setUpdateTime(now);
+        walletRechargeMapper.insert(record);
+
+        var chainResult = chainService.rechargeDid(
+                rechargeId,
+                buildRechargeReference(wallet),
+                record.getWalletAddress(),
+                request.getAmount());
+        if (chainResult.succeeded()) {
+            record.setStatus(RECHARGE_CONFIRMED);
+            record.setTxHash(fitLedgerTxHash(chainResult.txHash()));
+            walletAccountMapper.addBalance(record.getWalletUserId(), request.getAmount(), Instant.now().toString());
+        } else {
+            record.setStatus(RECHARGE_FAILED);
+            record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.errorDetail()));
+        }
+        record.setUpdateTime(Instant.now().toString());
+        walletRechargeMapper.updateById(record);
+        return toRechargeOutcome(record, true,
+                chainResult.succeeded() ? "wallet recharge recorded" : "wallet recharge failed");
     }
 
     @Transactional
@@ -331,6 +429,36 @@ public class WalletApplicationService {
         return outcome;
     }
 
+    private WalletRechargeOutcome toRechargeOutcome(WalletRechargeRecord record, boolean recorded, String message) {
+        var outcome = new WalletRechargeOutcome();
+        outcome.setRecorded(recorded);
+        outcome.setMessage(message);
+        outcome.setId(record.getId());
+        outcome.setRechargeId(record.getRechargeId());
+        outcome.setWalletUserId(record.getWalletUserId());
+        outcome.setWalletName(record.getWalletName());
+        outcome.setWalletAddress(record.getWalletAddress());
+        outcome.setWalletDid(record.getWalletDid());
+        outcome.setConnectorId(record.getConnectorId());
+        outcome.setConnectorDid(record.getConnectorDid());
+        outcome.setAmount(record.getAmount());
+        outcome.setOperatorId(record.getOperatorId());
+        outcome.setOperatorName(record.getOperatorName());
+        outcome.setReason(record.getReason());
+        outcome.setSourceType(record.getSourceType());
+        outcome.setStatus(record.getStatus());
+        outcome.setTxHash(record.getTxHash());
+        outcome.setCreateTime(record.getCreateTime());
+        outcome.setUpdateTime(record.getUpdateTime());
+
+        var wallet = !isBlank(record.getWalletUserId()) ? walletAccountMapper.findByWalletUserId(record.getWalletUserId())
+                : !isBlank(record.getWalletDid()) ? walletAccountMapper.findByWalletDid(record.getWalletDid()) : null;
+        outcome.setWalletBalance(wallet == null ? null : wallet.getBalance());
+        var chainBalance = chainService.queryTokenBalance(record.getWalletAddress());
+        outcome.setChainBalance(chainBalance < 0L ? null : chainBalance);
+        return outcome;
+    }
+
     private String buildSettlementId(WalletSettlementRequest request, UserWalletAccount wallet, WalletConnectorBinding binding) {
         return firstNonBlank(request.getTransferId(), request.getContractId(), request.getAssetId())
                 + ":" + wallet.getWalletUserId() + ":" + firstNonBlank(binding.getConnectorDid(), binding.getConnectorId());
@@ -403,6 +531,39 @@ public class WalletApplicationService {
             wallet.setConnectorBindings(bindings);
         }
         return wallet;
+    }
+
+    private UserWalletAccount resolveRechargeWallet(WalletRechargeRequest request) {
+        UserWalletAccount wallet = null;
+        if (!isBlank(request.getWalletUserId())) {
+            wallet = walletAccountMapper.findByWalletUserId(request.getWalletUserId());
+        }
+        if (wallet == null && !isBlank(request.getWalletDid())) {
+            wallet = walletAccountMapper.findByWalletDid(request.getWalletDid());
+        }
+        if (wallet == null) {
+            return null;
+        }
+        var hydrated = hydrateWallet(wallet, request.getConnectorDid(), request.getConnectorId());
+        if (hasConnectorFilter(request.getConnectorDid(), request.getConnectorId())
+                && resolveConnectorBinding(hydrated, request.getConnectorDid(), request.getConnectorId()) == null) {
+            return null;
+        }
+        return hydrated;
+    }
+
+    private String buildRechargeId(UserWalletAccount wallet) {
+        return "recharge:" + firstNonBlank(wallet == null ? null : wallet.getWalletUserId(),
+                wallet == null ? null : wallet.getWalletDid(),
+                wallet == null ? null : wallet.getWalletAddress(),
+                "unknown") + ":" + Instant.now().toEpochMilli();
+    }
+
+    private String buildRechargeReference(UserWalletAccount wallet) {
+        return "wallet-topup:" + firstNonBlank(wallet == null ? null : wallet.getWalletDid(),
+                wallet == null ? null : wallet.getWalletUserId(),
+                wallet == null ? null : wallet.getWalletAddress(),
+                "unknown");
     }
 
     private List<WalletConnectorBinding> loadConnectorBindings(UserWalletAccount wallet) {

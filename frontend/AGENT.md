@@ -13,5 +13,7 @@
 - Feature: 新增统一主题样式 `src/styles/theme.css` 与生产 nginx 反向代理配置，前端容器默认通过 `/api` 访问连接器。
 - Feature: 已新增“接口总览”页，统一展示控制面 API、治理 API、运行入口和存储落点，作为业务、运维、数仓三方统一查看入口。
 - Feature: 已新增“数字钱包”页，用于维护 `publisherUserId + connectorId` 对应的钱包账户、查看用户分账流水；资产页同步新增 `connectorId / connectorName` 字段。
+- Feature: “数字钱包”页现已补齐手工 DID 充值入口与充值记录表，底层对接 `/tds/wallet-recharges*`；“接口总览”页也已同步展示钱包充值相关接口。
+- Fix: 传输页默认接收地址已从 `host.docker.internal` 改为 `http://localhost:9999/receive`，减少 Linux 浏览器环境下的名称解析差异。
 
 *注：之后对涉及 UI 路由、请求后端接口规范、页面增删等核心逻辑修改，必须在此文件下方记录摘要！*

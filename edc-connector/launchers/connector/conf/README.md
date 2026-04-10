@@ -5,7 +5,8 @@ Place FISCO BCOS certificates under `conf/certs/` before enabling blockchain sup
 - `conf/certs/ca.crt`
 - `conf/certs/sdk.crt`
 - `conf/certs/sdk.key`
-- any account PEM files required by your deployment
+- `conf/certs/chain-account.pem` for transaction signing
+- any additional account PEM files required by your deployment
 
 The connector keeps blockchain support disabled by default. Turn it on in `config.properties`
 only after the certificates and contract addresses are ready.

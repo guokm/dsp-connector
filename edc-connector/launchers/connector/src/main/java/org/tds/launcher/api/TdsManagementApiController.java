@@ -95,6 +95,39 @@ public class TdsManagementApiController {
         return json(body);
     }
 
+    @POST
+    @Path("/dids")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response registerDid(DidRegistrationRequest request) {
+        var didService = didService();
+        if (didService == null) {
+            return unavailable("DidService is not registered");
+        }
+        if (!didService.isReady()) {
+            return unavailable("DidService is not ready");
+        }
+        if (request == null || isBlank(request.getDid())) {
+            return failure("did is required", Response.Status.BAD_REQUEST);
+        }
+
+        var document = new DidDocument(
+                nullIfBlank(request.getDid()),
+                nullIfBlank(request.getPublicKeyBase64()),
+                nullIfBlank(request.getServiceEndpoint()),
+                nullIfBlank(request.getController()),
+                nullIfBlank(request.getCreated()),
+                nullIfBlank(request.getUpdated()),
+                request.getActive() == null || request.getActive());
+        var result = didService.register(document);
+        if (result.succeeded()) {
+            return json(Map.of(
+                    "ready", didService.isReady(),
+                    "document", mapDid(result.getContent())
+            ));
+        }
+        return failure(result.getFailureDetail(), Response.Status.BAD_REQUEST);
+    }
+
     @GET
     @Path("/dids/{did}")
     public Response resolveDid(@PathParam("did") String did) {
@@ -295,6 +328,52 @@ public class TdsManagementApiController {
     }
 
     @POST
+    @Path("/wallet-recharges")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response createWalletRecharge(WalletRechargeRequest request) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        if (request == null) {
+            return failure("wallet recharge request is required", Response.Status.BAD_REQUEST);
+        }
+        return proxyWalletPost("/wallet-recharges", request);
+    }
+
+    @GET
+    @Path("/wallet-recharges")
+    public Response walletRecharges(
+            @QueryParam("walletUserId") String walletUserId,
+            @QueryParam("walletDid") String walletDid,
+            @QueryParam("connectorDid") String connectorDid,
+            @QueryParam("connectorId") String connectorId,
+            @QueryParam("status") String status,
+            @DefaultValue("20") @QueryParam("limit") int limit) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        return proxyWalletGet("/wallet-recharges", Map.of(
+                "walletUserId", firstNonBlank(walletUserId),
+                "walletDid", firstNonBlank(walletDid),
+                "connectorDid", firstNonBlank(connectorDid),
+                "connectorId", firstNonBlank(connectorId),
+                "status", firstNonBlank(status),
+                "limit", String.valueOf(limit)));
+    }
+
+    @GET
+    @Path("/wallet-recharges/{rechargeId}")
+    public Response walletRecharge(@PathParam("rechargeId") String rechargeId) {
+        var walletServiceClient = walletServiceClient();
+        if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
+            return unavailable("WalletServiceClient is not registered");
+        }
+        return proxyWalletGet("/wallet-recharges/" + encodePathSegment(rechargeId), Map.of());
+    }
+
+    @POST
     @Path("/wallet-settlements/trigger")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response triggerWalletSettlement(WalletSettlementTriggerRequest request) {
@@ -432,7 +511,8 @@ public class TdsManagementApiController {
                 "databaseName", "tds_wallet",
                 "tables", List.of(
                         store("user_wallet_account", "Digital wallet account registry for publishers"),
-                        store("wallet_settlement_ledger", "Connector-to-user settlement ledger"))));
+                        store("wallet_settlement_ledger", "Connector-to-user settlement ledger"),
+                        store("wallet_recharge_ledger", "Manual DID top-up ledger for wallet balances"))));
         body.put("blockchain", Map.of(
                 "network", "FISCO BCOS",
                 "contracts", List.of(
@@ -618,6 +698,7 @@ public class TdsManagementApiController {
         body.put("enabled", walletServiceClient != null && walletServiceClient.isEnabled());
         body.put("ready", false);
         body.put("chainReady", false);
+        body.put("tokenReady", false);
         if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
             return body;
         }
@@ -645,12 +726,14 @@ public class TdsManagementApiController {
         body.put("ready", status.isReady());
         body.put("chainEnabled", status.isChainEnabled());
         body.put("chainReady", status.isChainReady());
+        body.put("tokenReady", status.isTokenReady());
         body.put("peer", status.getPeer());
         body.put("group", status.getGroup());
         body.put("certPath", status.getCertPath());
         body.put("keyStoreDir", status.getKeyStoreDir());
         body.put("smCrypto", status.isSmCrypto());
         body.put("settlementContractAddress", status.getSettlementContractAddress());
+        body.put("tokenContractAddress", status.getTokenContractAddress());
         body.put("lastError", status.getLastError());
         return body;
     }
@@ -1090,6 +1173,10 @@ public class TdsManagementApiController {
 
     private boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private String nullIfBlank(String value) {
+        return isBlank(value) ? null : value.trim();
     }
 
     private String firstNonBlank(String... values) {

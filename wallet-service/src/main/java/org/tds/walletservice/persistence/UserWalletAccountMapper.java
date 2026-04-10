@@ -70,6 +70,26 @@ public interface UserWalletAccountMapper {
     UserWalletAccount findByWalletUserId(@Param("walletUserId") String walletUserId);
 
     @Select("""
+            SELECT id,
+                   wallet_user_id AS walletUserId,
+                   wallet_name AS walletName,
+                   publisher_user_id AS publisherUserId,
+                   publisher_org_id AS publisherOrgId,
+                   owner_dept_id AS ownerDeptId,
+                   wallet_address AS walletAddress,
+                   wallet_did AS walletDid,
+                   balance,
+                   status,
+                   create_time AS createTime,
+                   update_time AS updateTime
+            FROM user_wallet_account
+            WHERE wallet_did = #{walletDid}
+            ORDER BY update_time DESC, id DESC
+            LIMIT 1
+            """)
+    UserWalletAccount findByWalletDid(@Param("walletDid") String walletDid);
+
+    @Select("""
             <script>
             SELECT id,
                    wallet_user_id AS walletUserId,
