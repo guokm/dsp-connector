@@ -219,13 +219,16 @@ public class LocalDidService implements DidService {
     }
 
     private DidDocument mapDocument(ResultSet resultSet) throws SQLException {
+        var did = resultSet.getString("did");
+        var created = firstNonBlank(resultSet.getString("created"), Instant.now().toString());
+        var updated = firstNonBlank(resultSet.getString("updated"), created);
         return new DidDocument(
-                resultSet.getString("did"),
+                did,
                 defaultBlank(resultSet.getString("public_key_b64")),
                 defaultBlank(resultSet.getString("service_endpoint")),
-                defaultBlank(resultSet.getString("controller")),
-                defaultBlank(resultSet.getString("created")),
-                defaultBlank(resultSet.getString("updated")),
+                firstNonBlank(resultSet.getString("controller"), did),
+                created,
+                updated,
                 resultSet.getBoolean("active"));
     }
 

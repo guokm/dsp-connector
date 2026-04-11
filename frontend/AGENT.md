@@ -17,5 +17,6 @@
 - Feature: 已新增“节点目录”页 `/nodes`，支持按 DID 发现外部 Connector、查看本地节点目录缓存、复制协议地址和 SDK 推荐对接 JSON；“接口总览”页同步补充 `/tds/nodes*` 接口说明。
 - Feature: “节点目录”页现已新增“同步链上节点”动作，对接 `POST /tds/nodes/sync`，新加入节点可显式把链上已注册 DID 批量同步到本地目录缓存。
 - Fix: 传输页默认接收地址已从 `host.docker.internal` 改为 `http://localhost:9999/receive`，减少 Linux 浏览器环境下的名称解析差异。
+- Feature: Token 页和钱包页现已兼容 `LOCAL_RECORDED` 状态，用于展示区块链关闭时的“表替链”结果，不再把这类成功入账误显示成异常。
 
 *注：之后对涉及 UI 路由、请求后端接口规范、页面增删等核心逻辑修改，必须在此文件下方记录摘要！*

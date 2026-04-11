@@ -29,3 +29,5 @@
 - Feature: 钱包服务新增 `wallet.chain.account-file` 配置，默认由容器环境传入 `/app/conf/certs/chain-account.pem`；链上充值与分账存证统一使用这把交易账户私钥。
 - Feature: 钱包服务新增 DID 充值能力：`WalletController` 暴露 `wallet-recharges` 接口，`WalletApplicationService` 负责充值台账、链上 `rewardTransfer`、本地余额回写与链上余额查询。
 - Fix: `wallet_recharge_ledger.tx_hash` 同样已扩展到 `VARCHAR(1024)`，充值失败场景会安全截断 `CHAIN_ERROR:{reason}`，避免充值接口返回数据库长度异常。
+- Feature: 关链模式下，钱包充值与钱包分账不再直接失败，而是分别写 `wallet_recharge_ledger`、`wallet_settlement_ledger`，状态统一记为 `LOCAL_RECORDED`，`tx_hash` 记为 `LOCAL_ONLY:CHAIN_DISABLED`。
+- Feature: 钱包充值在关链模式下允许只依赖钱包 DID / 钱包主档继续入账，不再强依赖链上地址可用。

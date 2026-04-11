@@ -46,7 +46,7 @@ public class TokenLedgerRecord {
     /** 记录创建时间（ISO-8601） */
     private String createTime;
 
-    /** 奖励状态: PENDING / CONFIRMED / FAILED */
+    /** 奖励状态: PENDING / CONFIRMED / LOCAL_RECORDED / FAILED */
     private String status;
 
     // ----- getters/setters -----

@@ -18,7 +18,7 @@ const disabledReason = ref('')
 
 const totalReward = computed(() => tokenData.value.recentRewards.reduce((sum, item) => sum + Number(item.rewardAmount || 0), 0))
 const totalBytes = computed(() => tokenData.value.recentRewards.reduce((sum, item) => sum + Number(item.dataSizeBytes || 0), 0))
-const confirmedCount = computed(() => tokenData.value.recentRewards.filter((item) => item.status === 'CONFIRMED').length)
+const confirmedCount = computed(() => tokenData.value.recentRewards.filter((item) => ['CONFIRMED', 'LOCAL_RECORDED'].includes(item.status)).length)
 
 function formatBytes(bytes) {
   if (!bytes && bytes !== 0) return '-'
@@ -28,7 +28,7 @@ function formatBytes(bytes) {
 }
 
 function statusType(status) {
-  if (status === 'CONFIRMED') return 'success'
+  if (status === 'CONFIRMED' || status === 'LOCAL_RECORDED') return 'success'
   if (status === 'FAILED') return 'danger'
   return 'warning'
 }
@@ -127,9 +127,9 @@ onMounted(load)
         <div class="metric-caption">最近 {{ tokenData.recentRewards.length }} 条记录累计 TDST</div>
       </article>
       <article class="metric-card">
-        <div class="metric-label">已确认上链</div>
+        <div class="metric-label">已确认入账</div>
         <div class="metric-value">{{ confirmedCount }}</div>
-        <div class="metric-caption">状态为 CONFIRMED 的奖励记录数</div>
+        <div class="metric-caption">状态为 `CONFIRMED` 或 `LOCAL_RECORDED` 的奖励记录数</div>
       </article>
       <article class="metric-card">
         <div class="metric-label">覆盖数据量</div>
@@ -183,7 +183,7 @@ onMounted(load)
           <div class="help-list">
             <div class="help-item">
               <div class="help-title">先看 rewardId</div>
-              <div class="help-text">`contractId:nodeAddress` 必须唯一。如果重复，说明前后端幂等链路出了问题。</div>
+              <div class="help-text">链模式下一般是 `contractId:nodeAddress`，关链落库模式下会退化成 `contractId:nodeDid`。只要全局唯一即可。</div>
             </div>
             <div class="help-item">
               <div class="help-title">再核对数据量</div>

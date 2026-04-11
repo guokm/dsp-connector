@@ -1,7 +1,7 @@
 services:
   # ── MySQL 审计库（audit_log + token_ledger）────────────────────────────────
   tds-mysql:
-    image: mysql:8.3
+    image: ${TDS_MYSQL_IMAGE:-mysql:8.3}
     container_name: tds-mysql
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"
@@ -25,7 +25,7 @@ services:
 
   # ── Postgres 控制面状态库（资产/策略/合同/协商/传输/EDR）────────────────────
   tds-edc-postgres:
-    image: postgres:16-alpine
+    image: ${TDS_POSTGRES_IMAGE:-postgres:16-alpine}
     container_name: tds-edc-postgres
     environment:
       POSTGRES_DB: "${TDS_EDC_STATE_DB_NAME:-tds_edc}"
@@ -48,6 +48,7 @@ services:
 
   # ── Mock 数仓服务（本地联调用） ────────────────────────────────────────────
   mock-warehouse:
+    image: ${TDS_MOCK_WAREHOUSE_IMAGE:-tds-mock-warehouse:local}
     build:
       context: ./tools/mock-warehouse
       dockerfile: Dockerfile
@@ -69,6 +70,7 @@ services:
 
   # 独立联盟链个人钱包服务
   tds-wallet-service:
+    image: ${TDS_WALLET_SERVICE_IMAGE:-tds-wallet-service:local}
     build:
       context: ./wallet-service
       dockerfile: Dockerfile
@@ -112,6 +114,7 @@ services:
 
   # 后台核心引擎: EDC 可信空间连接器
   tds-edc-connector:
+    image: ${TDS_EDC_CONNECTOR_IMAGE:-tds-edc-connector:local}
     build:
       context: ./edc-connector
       dockerfile: Dockerfile
@@ -187,6 +190,7 @@ services:
 
   # 前台大屏系统: 业务展示控制台
   tds-frontend:
+    image: ${TDS_FRONTEND_IMAGE:-tds-frontend:local}
     build:
       context: ./frontend
       dockerfile: Dockerfile

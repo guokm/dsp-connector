@@ -215,7 +215,7 @@ function formatRatio(value) {
 }
 
 function tagType(status) {
-  if (status === 'CONFIRMED' || status === 'ANCHORED') return 'success'
+  if (status === 'CONFIRMED' || status === 'ANCHORED' || status === 'LOCAL_RECORDED') return 'success'
   if (status === 'FAILED' || status === 'ANCHOR_FAILED') return 'danger'
   if (`${status || ''}`.startsWith('SKIPPED')) return 'warning'
   return 'info'
@@ -262,6 +262,7 @@ onMounted(load)
             <el-input v-model="filters.connectorId" placeholder="按 Connector 过滤，例如 connector-shanghai-provider" />
             <el-select v-model="filters.rechargeStatus" placeholder="充值状态" clearable>
               <el-option label="CONFIRMED" value="CONFIRMED" />
+              <el-option label="LOCAL_RECORDED" value="LOCAL_RECORDED" />
               <el-option label="FAILED" value="FAILED" />
               <el-option label="PENDING" value="PENDING" />
             </el-select>

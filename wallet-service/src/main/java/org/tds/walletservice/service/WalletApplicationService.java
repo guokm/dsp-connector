@@ -36,6 +36,7 @@ public class WalletApplicationService {
     private static final String SETTLEMENT_PENDING = "PENDING";
     private static final String SETTLEMENT_ANCHORED = "ANCHORED";
     private static final String SETTLEMENT_ANCHOR_FAILED = "ANCHOR_FAILED";
+    private static final String SETTLEMENT_LOCAL_RECORDED = "LOCAL_RECORDED";
     private static final String SETTLEMENT_SKIPPED_NO_WALLET = "SKIPPED_NO_WALLET";
     private static final String SETTLEMENT_SKIPPED_NO_PUBLISHER = "SKIPPED_NO_PUBLISHER";
     private static final String SETTLEMENT_SKIPPED_NO_CONNECTOR = "SKIPPED_NO_CONNECTOR";
@@ -43,7 +44,9 @@ public class WalletApplicationService {
     private static final String RECHARGE_PENDING = "PENDING";
     private static final String RECHARGE_CONFIRMED = "CONFIRMED";
     private static final String RECHARGE_FAILED = "FAILED";
+    private static final String RECHARGE_LOCAL_RECORDED = "LOCAL_RECORDED";
     private static final String SOURCE_MANUAL_TOPUP = "MANUAL_TOPUP";
+    private static final String TX_HASH_LOCAL_ONLY = "LOCAL_ONLY:CHAIN_DISABLED";
 
     private final WalletProperties walletProperties;
     private final UserWalletAccountMapper walletAccountMapper;
@@ -215,10 +218,12 @@ public class WalletApplicationService {
         if (!STATUS_ACTIVE.equalsIgnoreCase(firstNonBlank(wallet.getStatus(), STATUS_ACTIVE))) {
             throw new IllegalArgumentException("wallet is not active: " + wallet.getWalletUserId());
         }
-        if (isBlank(wallet.getWalletAddress())) {
+        var chainRechargeEnabled = chainService.isTokenReady();
+        if (chainRechargeEnabled && isBlank(wallet.getWalletAddress())) {
             throw new IllegalArgumentException("walletAddress is required for wallet recharge");
         }
         if (!isBlank(request.getWalletAddress())
+                && !isBlank(wallet.getWalletAddress())
                 && !request.getWalletAddress().equalsIgnoreCase(firstNonBlank(wallet.getWalletAddress()))) {
             throw new IllegalArgumentException("walletAddress does not match the registered wallet address");
         }
@@ -250,23 +255,33 @@ public class WalletApplicationService {
         record.setUpdateTime(now);
         walletRechargeMapper.insert(record);
 
-        var chainResult = chainService.rechargeDid(
-                rechargeId,
-                buildRechargeReference(wallet),
-                record.getWalletAddress(),
-                request.getAmount());
-        if (chainResult.succeeded()) {
-            record.setStatus(RECHARGE_CONFIRMED);
-            record.setTxHash(fitLedgerTxHash(chainResult.txHash()));
+        if (!chainRechargeEnabled) {
+            record.setStatus(RECHARGE_LOCAL_RECORDED);
+            record.setTxHash(fitLedgerTxHash(TX_HASH_LOCAL_ONLY));
             walletAccountMapper.addBalance(record.getWalletUserId(), request.getAmount(), Instant.now().toString());
         } else {
-            record.setStatus(RECHARGE_FAILED);
-            record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.errorDetail()));
+            var chainResult = chainService.rechargeDid(
+                    rechargeId,
+                    buildRechargeReference(wallet),
+                    record.getWalletAddress(),
+                    request.getAmount());
+            if (chainResult.succeeded()) {
+                record.setStatus(RECHARGE_CONFIRMED);
+                record.setTxHash(fitLedgerTxHash(chainResult.txHash()));
+                walletAccountMapper.addBalance(record.getWalletUserId(), request.getAmount(), Instant.now().toString());
+            } else {
+                record.setStatus(RECHARGE_FAILED);
+                record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.errorDetail()));
+            }
         }
         record.setUpdateTime(Instant.now().toString());
         walletRechargeMapper.updateById(record);
         return toRechargeOutcome(record, true,
-                chainResult.succeeded() ? "wallet recharge recorded" : "wallet recharge failed");
+                RECHARGE_LOCAL_RECORDED.equals(record.getStatus())
+                        ? "wallet recharge recorded locally"
+                        : RECHARGE_CONFIRMED.equals(record.getStatus())
+                        ? "wallet recharge recorded"
+                        : "wallet recharge failed");
     }
 
     @Transactional
@@ -284,8 +299,10 @@ public class WalletApplicationService {
         if (isBlank(connectorId)) {
             return skippedOutcome(request, SETTLEMENT_SKIPPED_NO_CONNECTOR, "connectorId is required for wallet settlement");
         }
+        var rewardStatus = firstNonBlank(request.getRewardStatus());
         if (request.getRewardAmount() == null || request.getRewardAmount() <= 0
-                || !"CONFIRMED".equalsIgnoreCase(firstNonBlank(request.getRewardStatus()))) {
+                || !(RECHARGE_CONFIRMED.equalsIgnoreCase(rewardStatus)
+                || SETTLEMENT_LOCAL_RECORDED.equalsIgnoreCase(rewardStatus))) {
             return skippedOutcome(request, SETTLEMENT_SKIPPED_ZERO_REWARD, "confirmed reward outcome is required for wallet settlement");
         }
 
@@ -359,9 +376,12 @@ public class WalletApplicationService {
                 record.setStatus(SETTLEMENT_ANCHOR_FAILED);
                 record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.errorDetail()));
             }
-            record.setUpdateTime(Instant.now().toString());
-            walletSettlementMapper.updateById(record);
+        } else {
+            record.setStatus(SETTLEMENT_LOCAL_RECORDED);
+            record.setTxHash(fitLedgerTxHash(TX_HASH_LOCAL_ONLY));
         }
+        record.setUpdateTime(Instant.now().toString());
+        walletSettlementMapper.updateById(record);
 
         walletAccountMapper.addBalance(wallet.getWalletUserId(), settlementAmount, Instant.now().toString());
         return toOutcome(record, true, "wallet settlement recorded");

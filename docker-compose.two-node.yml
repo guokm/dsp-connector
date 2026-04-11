@@ -11,7 +11,7 @@ services:
       start_period: 30s
 
   tds-consumer-postgres:
-    image: postgres:16-alpine
+    image: ${TDS_POSTGRES_IMAGE:-postgres:16-alpine}
     container_name: tds-consumer-postgres
     environment:
       POSTGRES_DB: "${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}"
@@ -33,6 +33,7 @@ services:
     restart: unless-stopped
 
   tds-edc-consumer:
+    image: ${TDS_EDC_CONNECTOR_IMAGE:-tds-edc-connector:local}
     build:
       context: ./edc-connector
       dockerfile: Dockerfile

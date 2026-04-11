@@ -41,8 +41,8 @@ public class WalletDatabaseSchemaSupport implements ApplicationRunner {
                         operator_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '操作人名称',
                         reason VARCHAR(512) NOT NULL DEFAULT '' COMMENT '充值原因',
                         source_type VARCHAR(64) NOT NULL DEFAULT 'MANUAL_TOPUP' COMMENT '充值来源类型',
-                        status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / CONFIRMED / FAILED',
-                        tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上充值交易 Hash / CHAIN_ERROR:{reason}',
+                        status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / CONFIRMED / LOCAL_RECORDED / FAILED',
+                        tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上充值交易 Hash / CHAIN_ERROR:{reason} / LOCAL_ONLY:CHAIN_DISABLED',
                         create_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间（ISO-8601）',
                         update_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '更新时间（ISO-8601）',
                         UNIQUE KEY uk_recharge_id (recharge_id),
@@ -55,11 +55,19 @@ public class WalletDatabaseSchemaSupport implements ApplicationRunner {
                     """);
             statement.executeUpdate("""
                     ALTER TABLE wallet_settlement_ledger
-                    MODIFY COLUMN tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上分账存证交易 Hash / CHAIN_ERROR:{reason}'
+                    MODIFY COLUMN tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上分账存证交易 Hash / CHAIN_ERROR:{reason} / LOCAL_ONLY:CHAIN_DISABLED'
                     """);
             statement.executeUpdate("""
                     ALTER TABLE wallet_recharge_ledger
-                    MODIFY COLUMN tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上充值交易 Hash / CHAIN_ERROR:{reason}'
+                    MODIFY COLUMN tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上充值交易 Hash / CHAIN_ERROR:{reason} / LOCAL_ONLY:CHAIN_DISABLED'
+                    """);
+            statement.executeUpdate("""
+                    ALTER TABLE wallet_settlement_ledger
+                    MODIFY COLUMN status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / ANCHORED / ANCHOR_FAILED / LOCAL_RECORDED / SKIPPED_*'
+                    """);
+            statement.executeUpdate("""
+                    ALTER TABLE wallet_recharge_ledger
+                    MODIFY COLUMN status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING / CONFIRMED / LOCAL_RECORDED / FAILED'
                     """);
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to ensure wallet database schema", exception);

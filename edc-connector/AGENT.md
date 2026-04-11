@@ -7,6 +7,7 @@
 此模块基于 Maven 管理，由 4 个自定义扩展（Extensions）与 1 个组装层（Launcher）组成：
 1. **`blockchain-core`**: 已提供可配置的 `BcosClientService`，默认关闭，只有在证书和节点配置齐备后才初始化。
 2. **`blockchain-identity`**: 已接入真实 DID 认证解析，支持 DID 注册、更新、重新激活、停用，以及链上解析缓存。
+   - 关链模式下会自动切换到 `LocalDidService`，以 `tds_audit.did_cache` 作为本地 DID 注册表。
 3. **`blockchain-contract`**: 已挂接 `ContractNegotiationObservable`，支持谈判完成时写入 `initiateTransfer`，并提供链上状态查询和失败标记。
 4. **`blockchain-notary`**: 已注册 `TransferAuditService` 与 `TransferAuditListener`；数据面先落本地审计，控制面在真实 `TransferProcess` 完成/终止时补齐 `contractId` 并完成上链封存或失败标记。
    - 现已改为注册 `WalletServiceClient`，负责把钱包账户、分账流水和链上钱包存证请求转发到独立 `wallet-service` 项目。
@@ -17,6 +18,7 @@
    - Launcher 已暴露 `/tds/warehouse-templates*` 管理接口，前端新增“查询模板”页，支持在线维护 `queryTemplateId -> JDBC/HTTP` 映射、参数示例、Header/Body 模板与启停状态。
 6. **`token-incentive`**: 已接入真实链上结算，支持幂等奖励 `rewardTransfer`、本地台账去重、链上余额查询，并通过控制面完成事件触发奖励。
    - 奖励确认后会继续触发用户钱包二次分账：按钱包主档下的 `walletDid <-> connectorDid` 绑定关系命中钱包账户，并通过远程钱包服务写分账流水和链上分账存证；`connectorId` 仅保留作业务路由与核账兼容字段。
+   - 区块链总开关关闭时，本扩展不会退出，而是继续把奖励落到 `token_ledger`，状态记为 `LOCAL_RECORDED`。
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
 8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；`tds_audit` 仅保留 Connector 自定义审计、奖励与业务台账，钱包主档/分账流水已迁到独立 `tds_wallet` 库。
 9. **统一接口说明**: 前端 `/api-center` 与 `docs/V1.0/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
@@ -43,5 +45,6 @@
 - Feature: 已明确控制面状态表落点：`edc_asset`、`edc_policydefinitions`、`edc_contract_definitions`、`edc_contract_negotiation`、`edc_contract_agreement`、`edc_transfer_process`、`edc_edr_entry`、`edc_accesstokendata`。
 - Feature: 钱包模块已拆成独立 Spring Boot 3.4.7 项目 `wallet-service`，可单独打包部署；Connector 本地编译已验证不再依赖内置 `UserWalletService`。
 - Fix: `blockchain-core` 现已支持显式交易账户文件 `tds.blockchain.account.file`；本地和容器运行时统一从 `conf/certs/chain-account.pem` 读取交易私钥，避免再次误用 `sdk.key`。
+- Feature: `tools/blockchain-mode.sh off` 现在保留 `TDS_DID_ENABLED=true`、`TDS_TOKEN_ENABLED=true`，实现“关链不关业务”；DID、奖励、钱包分账和充值改由数据库底账承接。
 
 *注：后续在上述 4 大扩展内新增 Java 逻辑设计或任何对 EDC 原生核心机制的覆写，必须在此文件予以说明。*

@@ -151,12 +151,20 @@ TDS_PROVIDER_DID=did:tds:provider-node
 TDS_CONSUMER_DID=did:tds:consumer-node
 TDS_PROVIDER_DID_SERVICE_ENDPOINT=http://provider.example.com/api/protocol/2025-1
 TDS_CONSUMER_DID_SERVICE_ENDPOINT=http://consumer.example.com/api/protocol/2025-1
+TDS_EDC_CONNECTOR_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-edc-connector:v1.0.0
+TDS_WALLET_SERVICE_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-wallet-service:v1.0.0
+TDS_FRONTEND_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-frontend:v1.0.0
+TDS_MOCK_WAREHOUSE_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-mock-warehouse:v1.0.0
+TDS_MYSQL_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/mysql:8.3
+TDS_POSTGRES_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/postgres:16-alpine
 ```
 
 生产注意：
 
 1. `.env` 不要提交仓库。
 2. 所有密码和 API Key 用正式强口令。
+3. 如果线上是“先推镜像到阿里云个人仓库，再由服务器拉取”，就在 `.env` 里把 4 个自定义镜像变量填成完整的 ACR 地址。
+4. 如果线上机器不能直连 Docker Hub，也把 `TDS_MYSQL_IMAGE` 和 `TDS_POSTGRES_IMAGE` 一并指向阿里云个人仓库。
 
 ## 6. MySQL 初始化
 
@@ -250,6 +258,12 @@ bash tools/blockchain-mode.sh status
 4. 生成 `.env.blockchain.local`。
 5. 重启前端、Connector、wallet-service。
 
+补充说明：
+
+1. `on` 的语义是“启用链并把最终事实写链”。
+2. `off` 的语义是“关闭链客户端与链写入，但 DID、奖励、钱包充值、钱包分账仍保留，改走数据库可信底账模式”。
+3. 也就是说，`off` 不是“把整套可信数据空间能力全部关停”。
+
 直接手工 `docker compose up -d` 的问题是：
 
 1. 很容易回到默认链关闭态。
@@ -258,6 +272,95 @@ bash tools/blockchain-mode.sh status
 ### 8.3 `.env.blockchain.local` 的作用
 
 这个文件是链运行态的事实来源，里面会写：
+
+## 8.4 阿里云个人仓库部署口径
+
+如果服务器只能从阿里云个人仓库拉镜像，当前建议这样规划：
+
+最少创建 4 个仓库：
+
+1. `tds-edc-connector`
+2. `tds-wallet-service`
+3. `tds-frontend`
+4. `tds-mock-warehouse`
+
+原因：
+
+1. Provider 和 Consumer 共用同一个 `edc-connector` 镜像，不需要建两个仓库。
+2. 区块链节点当前不是 Docker 镜像方式启动，而是宿主机脚本启动，所以不需要单独建 FISCO BCOS 镜像仓库。
+
+如果线上机器不能访问 Docker Hub，想把数据库镜像也一起镜像到个人仓库，再额外准备 2 个仓库：
+
+1. `mysql`
+2. `postgres`
+
+这样总数就是 6 个。
+
+当前 Compose 已支持通过环境变量覆盖镜像地址：
+
+1. `TDS_EDC_CONNECTOR_IMAGE`
+2. `TDS_WALLET_SERVICE_IMAGE`
+3. `TDS_FRONTEND_IMAGE`
+4. `TDS_MOCK_WAREHOUSE_IMAGE`
+5. `TDS_MYSQL_IMAGE`
+6. `TDS_POSTGRES_IMAGE`
+
+如果你当前就使用下面这组仓库，可以直接参考仓库根目录的 [.env.production.acr.example](/Users/guokemeng/own/code/dsp-connector/.env.production.acr.example)：
+
+1. `crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/tds-edc-connector`
+2. `crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/tds-wallet-service`
+3. `crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/tds-frontend`
+4. `crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/tds-mock-warehouse`
+5. `crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/mysql`
+6. `crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/postgres`
+
+服务器侧推荐命令：
+
+```bash
+docker login --username=<your-acr-user> registry.cn-hangzhou.aliyuncs.com
+docker compose pull
+docker compose -f docker-compose.yml -f docker-compose.two-node.yml up -d --no-build
+```
+
+本地构建并推送时，推荐直接按目录 build：
+
+```bash
+docker build -t registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-edc-connector:v1.0.0 ./edc-connector
+docker build -t registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-wallet-service:v1.0.0 ./wallet-service
+docker build -t registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-frontend:v1.0.0 ./frontend
+docker build -t registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-mock-warehouse:v1.0.0 ./tools/mock-warehouse
+
+docker push registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-edc-connector:v1.0.0
+docker push registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-wallet-service:v1.0.0
+docker push registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-frontend:v1.0.0
+docker push registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-mock-warehouse:v1.0.0
+```
+
+如果还要把数据库镜像也推到个人仓库：
+
+```bash
+docker pull mysql:8.3
+docker tag mysql:8.3 registry.cn-hangzhou.aliyuncs.com/<namespace>/mysql:8.3
+docker push registry.cn-hangzhou.aliyuncs.com/<namespace>/mysql:8.3
+
+docker pull postgres:16-alpine
+docker tag postgres:16-alpine registry.cn-hangzhou.aliyuncs.com/<namespace>/postgres:16-alpine
+docker push registry.cn-hangzhou.aliyuncs.com/<namespace>/postgres:16-alpine
+```
+
+如果希望按当前这套仓库地址一键构建并推送，可以直接运行：
+
+```bash
+bash tools/push-images-to-acr.sh
+```
+
+如果要非交互登录，推荐：
+
+```bash
+export ACR_USERNAME=<your-acr-user>
+export ACR_PASSWORD=<your-acr-password-or-token>
+bash tools/push-images-to-acr.sh
+```
 
 1. `TDS_CHAIN_MASTER_ENABLED`
 2. `TDS_BLOCKCHAIN_ENABLED`

@@ -80,16 +80,21 @@ public class TransferRewardListener implements TransferProcessListener {
         String nodeAddress = firstNonBlank(auditValue(auditLog, AuditLog::getRewardNodeAddress), stringProperty(process, PROP_REWARD_ADDRESS), defaultNodeAddress);
         String nodeDid = firstNonBlank(auditValue(auditLog, AuditLog::getRewardNodeDid), stringProperty(process, PROP_REWARD_DID), defaultNodeDid);
 
-        if (nodeAddress == null || nodeAddress.isBlank()) {
+        if ((nodeAddress == null || nodeAddress.isBlank()) && tokenRewardService.isChainReady()) {
             monitor.warning("[Token] No reward node address for transfer " + process.getId()
                     + "; skipping reward. Set tds.token.reward.default.node.address in config.");
+            return;
+        }
+        if ((nodeAddress == null || nodeAddress.isBlank()) && (nodeDid == null || nodeDid.isBlank())) {
+            monitor.warning("[Token] No reward node DID/address for transfer " + process.getId()
+                    + "; skipping reward.");
             return;
         }
 
         monitor.info("[Token] Transfer COMPLETED. processId=" + process.getId()
                 + " contractId=" + contractId
                 + " dataBytes=" + dataBytes
-                + " rewardTarget=" + nodeAddress);
+                + " rewardTarget=" + firstNonBlank(nodeAddress, nodeDid));
 
         var result = tokenRewardService.reward(contractId, nodeAddress, nodeDid, dataBytes);
         if (result.succeeded()) {

@@ -84,6 +84,18 @@
 - Connector 管理口已新增 `POST /tds/nodes/sync`，用于把链上已注册节点同步到本地 `did_cache`；前端节点目录页也新增“同步链上节点”按钮。
 - `tds-business-sdk` 已新增 `syncNodes`，业务系统可以在启动或首次对接时先同步全链节点目录，再继续走目录、谈判和传输流程。
 
+## 2026-04-11 关链落库模式
+- `bash tools/blockchain-mode.sh off` 的语义已从“关闭整套链相关业务”调整为“关闭链写入，但保留可信业务功能并改走数据库底账”。
+- `blockchain-identity` 新增 `LocalDidService`，关链时 DID 注册、解析、列表和停用都直接落 `tds_audit.did_cache`，不再退化成不可用的 noop。
+- `token-incentive` 在 `TDS_CHAIN_MASTER_ENABLED=false` 时仍会注册奖励监听器，Token 奖励会写入 `tds_audit.token_ledger`，状态标记为 `LOCAL_RECORDED`，并继续驱动后续钱包分账。
+- `wallet-service` 在链关闭时会把充值和分账分别写入 `wallet_recharge_ledger`、`wallet_settlement_ledger`，状态同样记为 `LOCAL_RECORDED`，`tx_hash` 记为 `LOCAL_ONLY:CHAIN_DISABLED`。
+- 前端 Token/钱包页已兼容 `LOCAL_RECORDED` 状态，运营可以直接看出当前是“表替链”模式，而不是误判为失败。
+
+## 2026-04-11 私有仓库镜像部署
+- `docker-compose.yml` 和 `docker-compose.two-node.yml` 已补充自定义镜像变量：`TDS_EDC_CONNECTOR_IMAGE`、`TDS_WALLET_SERVICE_IMAGE`、`TDS_FRONTEND_IMAGE`、`TDS_MOCK_WAREHOUSE_IMAGE`。
+- 现在本地仍可 `docker compose build`，线上也可以通过 `.env` 指向阿里云个人仓库镜像，然后执行 `docker compose pull && docker compose up -d --no-build`。
+- Provider 与 Consumer 共用同一个 `tds-edc-connector` 镜像，不需要拆成两个仓库；FISCO BCOS 仍按宿主机脚本启动，不走当前 Compose 的业务镜像仓库。
+
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
 - [x] Step 2: 核心桥接控制端开发 (EDC Connector) --> *控制面扩展、审计、奖励、钱包分账与 Postgres/MySQL 持久化已打通*
