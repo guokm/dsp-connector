@@ -15,6 +15,8 @@ import org.eclipse.edc.spi.types.TypeManager;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.contract.OnChainTransferStatus;
 import org.tds.core.bcos.BcosClientService;
+import org.tds.directory.NodeDirectoryRecord;
+import org.tds.directory.NodeDirectoryService;
 import org.tds.identity.DidService;
 import org.tds.identity.model.DidDocument;
 import org.tds.notary.TransferAuditService;
@@ -47,10 +49,13 @@ public class TdsManagementApiController {
     private final Supplier<TransferAuditService> auditServiceSupplier;
     private final Supplier<BusinessUsageService> businessUsageServiceSupplier;
     private final Supplier<TokenRewardService> tokenRewardServiceSupplier;
+    private final Supplier<NodeDirectoryService> nodeDirectoryServiceSupplier;
     private final Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier;
     private final Supplier<WalletServiceClient> walletServiceClientSupplier;
     private final boolean tokenEnabled;
     private final String localDid;
+    private final String localPublicKeyBase64;
+    private final String localServiceEndpoint;
     private final TypeManager typeManager;
 
     public TdsManagementApiController(Supplier<BcosClientService> bcosClientServiceSupplier,
@@ -59,20 +64,27 @@ public class TdsManagementApiController {
             Supplier<TransferAuditService> auditServiceSupplier,
             Supplier<BusinessUsageService> businessUsageServiceSupplier,
             Supplier<TokenRewardService> tokenRewardServiceSupplier,
+            Supplier<NodeDirectoryService> nodeDirectoryServiceSupplier,
             Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier,
             Supplier<WalletServiceClient> walletServiceClientSupplier,
             boolean tokenEnabled,
-            String localDid, TypeManager typeManager) {
+            String localDid,
+            String localPublicKeyBase64,
+            String localServiceEndpoint,
+            TypeManager typeManager) {
         this.bcosClientServiceSupplier = bcosClientServiceSupplier;
         this.didServiceSupplier = didServiceSupplier;
         this.contractServiceSupplier = contractServiceSupplier;
         this.auditServiceSupplier = auditServiceSupplier;
         this.businessUsageServiceSupplier = businessUsageServiceSupplier;
         this.tokenRewardServiceSupplier = tokenRewardServiceSupplier;
+        this.nodeDirectoryServiceSupplier = nodeDirectoryServiceSupplier;
         this.warehouseTemplateServiceSupplier = warehouseTemplateServiceSupplier;
         this.walletServiceClientSupplier = walletServiceClientSupplier;
         this.tokenEnabled = tokenEnabled;
         this.localDid = localDid;
+        this.localPublicKeyBase64 = localPublicKeyBase64 == null ? "" : localPublicKeyBase64;
+        this.localServiceEndpoint = localServiceEndpoint == null ? "" : localServiceEndpoint;
         this.typeManager = typeManager;
     }
 
@@ -120,6 +132,7 @@ public class TdsManagementApiController {
                 request.getActive() == null || request.getActive());
         var result = didService.register(document);
         if (result.succeeded()) {
+            rememberDid(result.getContent());
             return json(Map.of(
                     "ready", didService.isReady(),
                     "document", mapDid(result.getContent())
@@ -138,12 +151,118 @@ public class TdsManagementApiController {
 
         var result = didService.resolve(did);
         if (result.succeeded()) {
+            rememberDid(result.getContent());
             return json(Map.of(
                     "ready", didService.isReady(),
                     "document", mapDid(result.getContent())
             ));
         }
         return failure(result.getFailureDetail(), Response.Status.NOT_FOUND);
+    }
+
+    @GET
+    @Path("/nodes")
+    public Response nodes(
+            @QueryParam("keyword") String keyword,
+            @DefaultValue("false") @QueryParam("includeInactive") boolean includeInactive,
+            @DefaultValue("50") @QueryParam("limit") int limit,
+            @DefaultValue("true") @QueryParam("includeLocal") boolean includeLocal) {
+        var itemsByDid = new LinkedHashMap<String, Map<String, Object>>();
+        if (includeLocal) {
+            var localNode = loadLocalNode();
+            if (localNode != null && matchesNodeKeyword(localNode, keyword)) {
+                itemsByDid.put(localNode.getDid(), mapNode(localNode, true, "LOCAL"));
+            }
+        }
+
+        var nodeDirectoryService = nodeDirectoryService();
+        if (nodeDirectoryService != null && nodeDirectoryService.isEnabled()) {
+            for (var record : nodeDirectoryService.findNodes(keyword, includeInactive, limit)) {
+                var local = record.getDid() != null && record.getDid().equals(localDid);
+                var mapped = mapNode(record, local, "CACHE");
+                var existing = itemsByDid.get(record.getDid());
+                if (existing == null) {
+                    itemsByDid.put(record.getDid(), mapped);
+                } else {
+                    if (!existing.containsKey("cachedAt") || existing.get("cachedAt") == null || String.valueOf(existing.get("cachedAt")).isBlank()) {
+                        existing.put("cachedAt", mapped.get("cachedAt"));
+                    }
+                    if (String.valueOf(existing.get("source")).equals("LOCAL")) {
+                        existing.put("source", "LOCAL_CACHE");
+                    }
+                }
+            }
+        }
+
+        return json(Map.of(
+                "localDid", defaultBlank(localDid),
+                "items", itemsByDid.values().stream().limit(Math.max(1, limit)).toList()
+        ));
+    }
+
+    @POST
+    @Path("/nodes/discover")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response discoverNode(NodeDiscoveryRequest request) {
+        var didService = didService();
+        if (didService == null) {
+            return unavailable("DidService is not registered");
+        }
+        if (request == null || isBlank(request.getDid())) {
+            return failure("did is required", Response.Status.BAD_REQUEST);
+        }
+
+        var result = didService.resolve(request.getDid());
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.NOT_FOUND);
+        }
+
+        rememberDid(result.getContent());
+        var local = request.getDid().equals(localDid);
+        var directoryRecord = nodeDirectoryService() != null ? nodeDirectoryService().findByDid(request.getDid()) : null;
+        return json(directoryRecord != null ? mapNode(directoryRecord, local, local ? "LOCAL_CACHE" : "CHAIN_RESOLVE")
+                : mapNode(result.getContent(), local, local ? "LOCAL" : "CHAIN_RESOLVE"));
+    }
+
+    @POST
+    @Path("/nodes/sync")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response syncNodes(NodeSyncRequest request) {
+        var didService = didService();
+        if (didService == null) {
+            return unavailable("DidService is not registered");
+        }
+        if (!didService.isReady()) {
+            return unavailable("DidService is not ready");
+        }
+
+        var offset = request != null && request.getOffset() != null ? Math.max(0, request.getOffset()) : 0;
+        var limit = request != null && request.getLimit() != null ? Math.max(1, request.getLimit()) : 200;
+        var includeInactive = request != null && request.getIncludeInactive() != null && request.getIncludeInactive();
+
+        var result = didService.listDocuments(offset, limit, includeInactive);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.SERVICE_UNAVAILABLE);
+        }
+
+        var items = new java.util.ArrayList<Map<String, Object>>();
+        for (var document : result.getContent()) {
+            rememberDid(document);
+            var local = document.getDid().equals(localDid);
+            var directoryRecord = nodeDirectoryService() != null ? nodeDirectoryService().findByDid(document.getDid()) : null;
+            items.add(directoryRecord != null
+                    ? mapNode(directoryRecord, local, local ? "LOCAL_CHAIN_SYNC" : "CHAIN_SYNC")
+                    : mapNode(document, local, local ? "LOCAL" : "CHAIN_SYNC"));
+        }
+
+        return json(Map.of(
+                "localDid", defaultBlank(localDid),
+                "offset", offset,
+                "limit", limit,
+                "includeInactive", includeInactive,
+                "syncedCount", items.size(),
+                "items", items
+        ));
     }
 
     @GET
@@ -677,6 +796,10 @@ public class TdsManagementApiController {
         return tokenRewardServiceSupplier == null ? null : tokenRewardServiceSupplier.get();
     }
 
+    private NodeDirectoryService nodeDirectoryService() {
+        return nodeDirectoryServiceSupplier == null ? null : nodeDirectoryServiceSupplier.get();
+    }
+
     private WarehouseTemplateService warehouseTemplateService() {
         return warehouseTemplateServiceSupplier == null ? null : warehouseTemplateServiceSupplier.get();
     }
@@ -755,6 +878,31 @@ public class TdsManagementApiController {
         body.put("created", document.getCreated());
         body.put("updated", document.getUpdated());
         body.put("active", document.isActive());
+        return body;
+    }
+
+    private Map<String, Object> mapNode(DidDocument document, boolean local, String source) {
+        var body = new LinkedHashMap<String, Object>(mapDid(document));
+        body.put("protocolAddress", defaultBlank(document.getServiceEndpoint()));
+        body.put("local", local);
+        body.put("source", source);
+        body.put("cachedAt", "");
+        return body;
+    }
+
+    private Map<String, Object> mapNode(NodeDirectoryRecord record, boolean local, String source) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("did", record.getDid());
+        body.put("controller", record.getController());
+        body.put("serviceEndpoint", record.getServiceEndpoint());
+        body.put("protocolAddress", defaultBlank(record.getServiceEndpoint()));
+        body.put("publicKeyBase64", record.getPublicKeyBase64());
+        body.put("created", record.getCreated());
+        body.put("updated", record.getUpdated());
+        body.put("active", record.getActive() == null || record.getActive());
+        body.put("local", local);
+        body.put("source", source);
+        body.put("cachedAt", record.getCachedAt() == null ? "" : record.getCachedAt().toInstant().toString());
         return body;
     }
 
@@ -1096,6 +1244,51 @@ public class TdsManagementApiController {
                 usageRecord == null ? null : usageRecord.getTransferId(),
                 usageRecord == null ? null : usageRecord.getContractId(),
                 "manual-wallet-settlement") + ":manual";
+    }
+
+    private void rememberDid(DidDocument document) {
+        var nodeDirectoryService = nodeDirectoryService();
+        if (nodeDirectoryService != null) {
+            nodeDirectoryService.remember(document);
+        }
+    }
+
+    private DidDocument loadLocalNode() {
+        if (isBlank(localDid)) {
+            return null;
+        }
+
+        var didService = didService();
+        if (didService != null) {
+            var result = didService.resolve(localDid);
+            if (result.succeeded()) {
+                rememberDid(result.getContent());
+                return result.getContent();
+            }
+        }
+
+        return new DidDocument(localDid, localPublicKeyBase64, localServiceEndpoint, localDid, "", "", true);
+    }
+
+    private boolean matchesNodeKeyword(DidDocument document, String keyword) {
+        if (document == null) {
+            return false;
+        }
+        if (isBlank(keyword)) {
+            return true;
+        }
+        var normalized = keyword.trim().toLowerCase();
+        return containsIgnoreCase(document.getDid(), normalized)
+                || containsIgnoreCase(document.getController(), normalized)
+                || containsIgnoreCase(document.getServiceEndpoint(), normalized);
+    }
+
+    private boolean containsIgnoreCase(String value, String keyword) {
+        return value != null && value.toLowerCase().contains(keyword);
+    }
+
+    private String defaultBlank(String value) {
+        return value == null ? "" : value;
     }
 
     private WalletSettlementRequest buildWalletSettlementRequest(PlatformUsageRecord usageRecord, WalletSettlementTriggerRequest request) {

@@ -319,7 +319,7 @@ rewardId = contractId + ":" + nodeAddress
 
 ## 10. 相关文档
 
-- `docs/业务对接指南.md`
-- `docs/链上数据查询指南.md`
-- `docs/接口总览与存储说明.md`
-- `docs/自定义策略与合同操作指南.md`
+- `docs/V0.1/业务对接指南.md`
+- `docs/V0.1/链上数据查询指南.md`
+- `docs/V1.0/接口总览与存储说明.md`
+- `docs/V0.1/自定义策略与合同操作指南.md`

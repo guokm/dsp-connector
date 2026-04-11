@@ -153,6 +153,20 @@ public final class AuditDatabaseSchemaSupport {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数仓查询模板维护表'
                     """);
 
+            statement.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS did_cache (
+                        did VARCHAR(256) NOT NULL PRIMARY KEY COMMENT 'DID 标识符',
+                        public_key_b64 TEXT COMMENT 'Base64 公钥',
+                        service_endpoint VARCHAR(512) NOT NULL DEFAULT '' COMMENT '节点 DSP 入口',
+                        controller VARCHAR(256) NOT NULL DEFAULT '' COMMENT '控制者 DID',
+                        created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间',
+                        updated VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后更新时间',
+                        active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活',
+                        cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                            ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间'
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='链上 DID 本地镜像缓存（可选加速）'
+                    """);
+
             var auditAlterStatements = List.of(
                     "ALTER TABLE token_ledger MODIFY COLUMN tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '链上交易 Hash / CHAIN_ERROR:{reason}'",
                     "ALTER TABLE audit_log ADD COLUMN asset_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '资产 ID' AFTER contract_id",
@@ -181,7 +195,14 @@ public final class AuditDatabaseSchemaSupport {
                     "ALTER TABLE platform_usage_ledger MODIFY COLUMN settlement_tx_hash VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '分账链上交易 Hash / CHAIN_ERROR:{reason}'",
                     "CREATE INDEX idx_connector_id ON platform_usage_ledger (connector_id)",
                     "CREATE INDEX idx_wallet_user_id ON platform_usage_ledger (wallet_user_id)",
-                    "CREATE INDEX idx_settlement_status ON platform_usage_ledger (settlement_status)");
+                    "CREATE INDEX idx_settlement_status ON platform_usage_ledger (settlement_status)",
+                    "ALTER TABLE did_cache ADD COLUMN public_key_b64 TEXT COMMENT 'Base64 公钥' AFTER did",
+                    "ALTER TABLE did_cache ADD COLUMN service_endpoint VARCHAR(512) NOT NULL DEFAULT '' COMMENT '节点 DSP 入口' AFTER public_key_b64",
+                    "ALTER TABLE did_cache ADD COLUMN controller VARCHAR(256) NOT NULL DEFAULT '' COMMENT '控制者 DID' AFTER service_endpoint",
+                    "ALTER TABLE did_cache ADD COLUMN created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间' AFTER controller",
+                    "ALTER TABLE did_cache ADD COLUMN updated VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后更新时间' AFTER created",
+                    "ALTER TABLE did_cache ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活' AFTER updated",
+                    "ALTER TABLE did_cache ADD COLUMN cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间' AFTER active");
 
             for (var sql : auditAlterStatements) {
                 executeIgnoreDuplicate(statement, sql);

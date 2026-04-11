@@ -53,9 +53,10 @@ public class TokenIncentiveExtension implements ServiceExtension {
         var monitor = context.getMonitor();
         monitor.info("[Token] Initializing TDS Token Incentive (资产清结算) extension...");
 
-        boolean enabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(TOKEN_ENABLED, true);
-        if (!enabled) {
-            monitor.warning("[Token] Token incentive disabled. Set tds.chain.master.enabled=true to activate token rewards.");
+        boolean tokenEnabled = context.getSetting(TOKEN_ENABLED, true);
+        boolean chainMasterEnabled = context.getSetting(CHAIN_MASTER_ENABLED, false);
+        if (!tokenEnabled) {
+            monitor.warning("[Token] Token incentive disabled by tds.token.enabled=false.");
             return;
         }
 
@@ -66,6 +67,9 @@ public class TokenIncentiveExtension implements ServiceExtension {
         }
         if (bcosClientService == null || !bcosClientService.isReady()) {
             monitor.warning("[Token] BcosClientService not ready. Token rewards will be queued locally until chain is up.");
+        }
+        if (!chainMasterEnabled) {
+            monitor.info("[Token] Chain master switch is off. Token rewards will use MySQL token_ledger as the source of truth.");
         }
 
         String tokenAddress    = context.getSetting(TOKEN_CONTRACT_ADDRESS, "");

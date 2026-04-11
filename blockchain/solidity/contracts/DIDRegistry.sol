@@ -18,6 +18,7 @@ contract DIDRegistry {
     }
 
     mapping(string => DidRecord) private _didRecords;
+    string[] private _didIndex;
 
     event DIDRegistered(string indexed did, string documentInfo);
     event DIDUpdated(string indexed did, string documentInfo);
@@ -65,6 +66,7 @@ contract DIDRegistry {
             updatedAt: block.timestamp,
             active: true
         });
+        _didIndex.push(_did);
         
         emit DIDRegistered(_did, _docInfo);
     }
@@ -101,6 +103,26 @@ contract DIDRegistry {
         require(didExists(_did), "DID does not exist");
         DidRecord storage record = _didRecords[_did];
         return (record.active, record.createdAt, record.updatedAt);
+    }
+
+    function getDIDRecord(string memory _did) public view returns (
+        string memory documentInfo,
+        bool active,
+        uint256 createdAt,
+        uint256 updatedAt
+    ) {
+        require(didExists(_did), "DID does not exist");
+        DidRecord storage record = _didRecords[_did];
+        return (record.documentInfo, record.active, record.createdAt, record.updatedAt);
+    }
+
+    function getDidCount() public view returns (uint256) {
+        return _didIndex.length;
+    }
+
+    function getDidAt(uint256 index) public view returns (string memory) {
+        require(index < _didIndex.length, "Index out of range");
+        return _didIndex[index];
     }
 
     function didExists(string memory _did) public view returns (bool) {

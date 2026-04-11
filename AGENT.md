@@ -21,7 +21,7 @@
 ## 最近一次结构修复摘要
 - `edc-connector` 已改为通过手工 SPI 资源发现扩展，不再依赖注解处理器生成 EDC 扩展声明，以保证 Maven + JDK 21 可稳定构建。
 - 区块链接入与审计默认关闭，只有证书、合约地址、MySQL 配置齐备时才启用，避免服务启动时伪造“成功的传输完成事件”。
-- 新增 `docs/connector-warehouse-integration.md`，明确了 Connector 与数仓系统的对接流程、当前缺口和协作分工。
+- 新增 `docs/V0.1/connector-warehouse-integration.md`，明确了 Connector 与数仓系统的对接流程、当前缺口和协作分工。
 - `GroupWarehouse` 模块已补齐模板白名单、JDBC/HTTP 执行器和审计流封装；本地双 Connector 演示已验证真实目录查询、谈判、传输与钱包分账闭环，当前剩余缺口主要集中在链上自动部署脚本和生产化配置。
 - `blockchain` 三个合约均已补充 owner / 授权角色控制，避免任意地址注册 DID、伪造存证或无限增发 Token。
 
@@ -32,7 +32,7 @@
 - `GroupWarehouse` 现在会在数据流关闭时记录 `transferId`、`dataHash`、`dataSizeBytes` 和奖励目标，再由控制面补齐真实 `contractId`，打通“数仓输出 -> 本地审计 -> 链上存证 -> Token 台账”的闭环。
 - Connector Launcher 已新增只读 TDS Management API，用于统一查询区块链状态、DID、合约存证、传输审计和 Token 台账。
 - EDC 控制面核心状态已切换到官方 Postgres SQL store：策略、合同定义、合同谈判、传输过程、EDR/AccessTokenData 不再是内存态，默认由 `tds-edc-postgres` 持久化；MySQL 继续仅承载自定义审计与 Token 台账。
-- 前端已新增“接口总览”页，统一展示 Management API、DSP API、治理查询 API、运行入口和存储落点；同步文档为 `docs/接口总览与存储说明.md`。
+- 前端已新增“接口总览”页，统一展示 Management API、DSP API、治理查询 API、运行入口和存储落点；当前同步文档为 `docs/V1.0/接口总览与存储说明.md`。
 - 当前标准端口口径：前端默认 `8088`，EDC 管理接口 `8182`，EDC DSP / 通用 API `8181`，MySQL `3307`，Postgres `5433`，Mock Warehouse `8090`。
 
 ## 2026-04-09 数字钱包与用户分账模块
@@ -71,6 +71,18 @@
 - 新增业务接入模块 `tds-business-sdk`，提供 `TdsSpaceClient`，统一以 JSON 输入输出方式封装钱包、资产、策略、合同、目录、谈判、传输和业务补录接口；当前推荐以 `registerDid -> publishDataOffering -> listAssets -> startDataExchange -> getExchangeStatus` 五步作为标准对接路径。
 - `tools/demo-flow.sh` 已支持 `WALLET_TOP_UP_AMOUNT` 预充值开关；2026-04-11 本地实测结果为“钱包充值 CONFIRMED + 传输 COMPLETED + 钱包分账 ANCHORED + 最终余额正确回写”。
 - Linux 部署口径已收口到 Docker Compose v2 + `host-gateway`，前端默认传输接收地址改为 `http://localhost:9999/receive`，避免浏览器环境依赖 `host.docker.internal`。
+
+## 2026-04-11 节点发现中心
+- `tds_audit.did_cache` 已升级为节点目录缓存，除 DID 之外还保存 `public_key_b64`、`service_endpoint`、`controller`、`active`、`cached_at`，作为“其他 Connector 接入后如何被发现”的统一本地索引。
+- Connector Management API 已新增 `GET /tds/nodes` 与 `POST /tds/nodes/discover`：前者返回“本节点 + 已缓存节点”，后者按 DID 主动解析其他节点并回写目录缓存。
+- 前端已新增“节点目录”页 `/nodes`，运营可以直接按 DID 发现外部节点，复制 DID、协议地址和 SDK 推荐对接 JSON。
+- `tds-business-sdk` 已新增 `discoverNode`、`listNodes`、`resolveNodeAddressByDid`，并支持在目录、谈判、传输、高阶交换接口里只传 DID，让 SDK 自动补全协议地址，不再要求业务方手工维护一份 DSP 地址表。
+
+## 2026-04-11 链上节点全量同步
+- `DIDRegistry.sol` 已新增链上枚举能力：`getDIDRecord`、`getDidCount`、`getDidAt`，新加入节点可以显式从链上分页同步已注册 DID，而不再只能“知道某个 DID 后单点解析”。
+- `DidService` / `FiscoDidService` 已新增 DID 枚举接口；如果链上仍是旧版 DIDRegistry，Connector 会明确返回“当前合约不支持枚举，需要重部署新版合约”。
+- Connector 管理口已新增 `POST /tds/nodes/sync`，用于把链上已注册节点同步到本地 `did_cache`；前端节点目录页也新增“同步链上节点”按钮。
+- `tds-business-sdk` 已新增 `syncNodes`，业务系统可以在启动或首次对接时先同步全链节点目录，再继续走目录、谈判和传输流程。
 
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*

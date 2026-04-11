@@ -5,6 +5,7 @@ import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.contract.DataContractOnChainService;
+import org.tds.directory.NodeDirectoryService;
 import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.audit.MyBatisAuditService;
 import org.tds.warehouse.WarehouseTemplateRegistry;
@@ -56,6 +57,7 @@ public class BlockchainNotaryExtension implements ServiceExtension {
                 : null;
         var businessUsageService = new BusinessUsageService(context.getMonitor(), auditService, auditEnabled);
         var transferAuditService = new TransferAuditService(context.getMonitor(), auditService, auditEnabled, onChainService, businessUsageService);
+        var nodeDirectoryService = new NodeDirectoryService(context.getMonitor(), auditService, auditEnabled);
         var warehouseTemplateService = new WarehouseTemplateService(
                 context.getMonitor(),
                 auditService,
@@ -79,6 +81,7 @@ public class BlockchainNotaryExtension implements ServiceExtension {
                 walletServiceTimeoutMs);
         context.registerService(TransferAuditService.class, transferAuditService);
         context.registerService(BusinessUsageService.class, businessUsageService);
+        context.registerService(NodeDirectoryService.class, nodeDirectoryService);
         context.registerService(WarehouseTemplateService.class, warehouseTemplateService);
         context.registerService(WalletServiceClient.class, walletServiceClient);
         context.getMonitor().info("Transfer audit service registered.");

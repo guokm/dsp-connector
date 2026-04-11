@@ -7,10 +7,12 @@
 - Feature: 新增 `TdsManagementApiExtension`，通过 launcher 自身的 SPI 资源把只读治理接口注册进 management API context。
 - Feature: 引入 EDC 官方 Postgres SQL store 与 `sql-bootstrapper`，策略、合同定义、合同谈判、传输过程与 EDR 不再使用内存态；`config.properties` 默认区分 Postgres 状态库与 MySQL 审计库。
 - Feature: Provider 默认对外端口仍为 `8181/8182`，双节点演示中的 Consumer 映射为 `8281/8282`；容器健康检查继续使用 `/api/check/health`，而 `/api/management/tds/status` 作为治理状态查询接口保留。
-- Feature: 统一接口说明位置为 `frontend` 的“接口总览”页和 `docs/接口总览与存储说明.md`。
+- Feature: 统一接口说明位置为 `frontend` 的“接口总览”页和 `docs/V1.0/接口总览与存储说明.md`。
 - Feature: 管理接口已新增钱包能力：`/tds/wallets` 与 `/tds/wallet-settlements` 当前作为独立 `wallet-service` 的代理入口，并在 `/tds/status`、`/tds/persistence` 中暴露钱包服务状态与落点。
 - Feature: 管理接口已新增 `/tds/wallet-recharges`，用于手工给钱包 DID 充值；钱包状态响应也新增 `tokenReady` 与 Token 合约地址，便于前端和巡检脚本判断充值链路是否可用。
 - Feature: 管理接口已新增 `POST /tds/dids`，对外支持通过统一管理口注册或更新 DID 文档，便于业务 SDK 和外部系统直接完成 DID 入链。
+- Feature: 管理接口已新增 `GET /tds/nodes` 与 `POST /tds/nodes/discover`，前者返回“本节点 + did_cache 缓存”节点目录，后者支持按 DID 主动发现其他 Connector 节点并回写本地缓存。
+- Feature: 管理接口已新增 `POST /tds/nodes/sync`，用于从链上分页同步已注册 DID 到本地节点目录缓存；如果链上仍是旧 DIDRegistry，会返回明确的“当前合约不支持枚举”提示。
 - Feature: 管理接口已补齐业务补录与分账触发能力：`/tds/business/transfers` 用于回填业务申请上下文，`/tds/wallet-settlements/trigger` 用于平台到用户钱包的手工/补偿分账。
 - Feature: 管理接口已新增数仓模板维护能力：`/tds/warehouse-templates` 支持模板列表、详情、增改删，`/tds/warehouse-templates/bootstrap` 支持把 `warehouse-queries.properties` 默认模板导入 MySQL 管理表。
 - Feature: `tools/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。

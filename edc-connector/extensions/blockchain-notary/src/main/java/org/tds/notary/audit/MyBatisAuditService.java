@@ -7,6 +7,8 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.tds.directory.NodeDirectoryMapper;
+import org.tds.directory.NodeDirectoryRecord;
 import org.tds.notary.business.PlatformUsageMapper;
 import org.tds.notary.business.PlatformUsageRecord;
 import org.tds.warehouse.WarehouseTemplateMapper;
@@ -34,6 +36,7 @@ public class MyBatisAuditService {
         configuration.addMapper(AuditLogMapper.class);
         configuration.addMapper(PlatformUsageMapper.class);
         configuration.addMapper(WarehouseTemplateMapper.class);
+        configuration.addMapper(NodeDirectoryMapper.class);
 
         sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(configuration);
         System.out.println("MyBatis-Plus MySQL 审计日志模块启动完成!");
@@ -203,6 +206,37 @@ public class MyBatisAuditService {
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             return session.getMapper(WarehouseTemplateMapper.class).deleteByTemplateId(templateId);
+        }
+    }
+
+    public void upsertNodeDirectory(NodeDirectoryRecord record) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(NodeDirectoryMapper.class).upsert(record);
+        }
+    }
+
+    public NodeDirectoryRecord findNodeDirectory(String did) {
+        if (sqlSessionFactory == null || did == null || did.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(NodeDirectoryMapper.class).findByDid(did);
+        }
+    }
+
+    public java.util.List<NodeDirectoryRecord> findNodeDirectories(String keyword, boolean includeInactive, int limit) {
+        if (sqlSessionFactory == null) {
+            return java.util.List.of();
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(NodeDirectoryMapper.class)
+                    .findNodes(keyword, includeInactive, Math.max(1, limit));
         }
     }
 }

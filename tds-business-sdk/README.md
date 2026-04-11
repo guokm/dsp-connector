@@ -2,8 +2,9 @@
 
 面向业务系统的 Java SDK，统一通过 `http://<host>:8182/api/management` 对接数据空间，保持 `JSON in / JSON out`。
 
-推荐业务系统只对接 5 组核心能力：
+推荐业务系统只对接 5 组核心能力，节点发现作为通用配套能力：
 - `registerDid(payload)`：注册或更新 DID
+- `discoverNode(did)` / `listNodes(queryParams)` / `syncNodes(payload)`：发现、查看并同步其他 Connector 节点
 - `publishDataOffering(payload)`：一次性发布资产、策略、合约
 - `listAssets(offset, limit)` / `getAsset(assetId)`：查询资产
 - `startDataExchange(payload)`：从目录、谈判到发起传输
@@ -63,7 +64,56 @@ var didResult = client.registerDid("""
         """);
 ```
 
-### 2. 发布资产、策略、合约
+### 2. 节点发现
+
+适用场景：
+- 只知道对方 DID，不想在业务系统里维护 DSP 地址表
+- 想把已发现节点沉淀到 Connector 本地缓存，给运营和前端节点目录共用
+- 新节点刚加入时，希望直接从链上同步一批已注册节点
+
+按 DID 发现单个节点：
+
+```java
+var node = client.discoverNode("did:tds:provider-node-001");
+var protocolAddress = client.resolveNodeAddressByDid("did:tds:provider-node-001");
+```
+
+返回 JSON 关键字段：
+- `did`
+- `serviceEndpoint`
+- `protocolAddress`
+- `controller`
+- `active`
+- `local`
+- `source`
+- `cachedAt`
+
+批量查看本地节点目录：
+
+```java
+var nodes = client.listNodes(Map.of(
+        "keyword", "provider",
+        "includeInactive", false,
+        "limit", 50
+));
+```
+
+从链上分页同步节点目录：
+
+```java
+var syncResult = client.syncNodes(Map.of(
+        "offset", 0,
+        "limit", 200,
+        "includeInactive", false
+));
+```
+
+说明：
+- `listNodes` 读的是本地目录缓存
+- `syncNodes` 会从链上拉取一页 DID 并回写本地目录缓存
+- 如果返回“当前 DIDRegistry 不支持枚举”，说明链上还是旧合约，需要先部署新版 `DIDRegistry`
+
+### 3. 发布资产、策略、合约
 
 入参 JSON：
 
@@ -175,7 +225,7 @@ var offeringResult = client.publishDataOffering("""
         """);
 ```
 
-### 3. 查询资产
+### 4. 查询资产
 
 ```java
 var assets = client.listAssets(0, 50);
@@ -186,26 +236,24 @@ var asset = client.getAsset("asset-customer-risk-20260411");
 - `listAssets` 返回标准化后的数组
 - `getAsset` 返回单个资产详情 JSON
 
-### 4. 发起完整数据交换
+### 5. 发起完整数据交换
 
 入参 JSON：
 
 ```json
 {
   "catalogRequest": {
-    "counterPartyAddress": "http://provider-host:8282/api/protocol/2025-1",
-    "counterPartyId": "tds-provider-participant"
+    "counterPartyDid": "did:tds:provider-node-001"
   },
   "negotiationRequest": {
-    "counterPartyAddress": "http://provider-host:8282/api/protocol/2025-1",
-    "providerId": "tds-provider-participant",
+    "providerDid": "did:tds:provider-node-001",
     "offerId": "policy-customer-risk-20260411",
     "assetId": "asset-customer-risk-20260411",
     "callbackUrl": "http://consumer-host:8282/api/protocol/2025-1"
   },
   "transferRequest": {
     "assetId": "asset-customer-risk-20260411",
-    "connectorAddress": "http://provider-host:8282/api/protocol/2025-1",
+    "connectorDid": "did:tds:provider-node-001",
     "destinationUrl": "http://consumer-host:9999/receive",
     "requesterUserId": "consumer-user-001",
     "requesterOrgId": "consumer-org-001",
@@ -231,10 +279,11 @@ var asset = client.getAsset("asset-customer-risk-20260411");
 ```
 
 说明：
-- `catalogRequest` 可选，不传时表示目录已提前拿到
-- `negotiationRequest` 必填，支持完整 `ContractRequest` 或上面的简化字段
-- `transferRequest` 必填，支持完整 `TransferRequest` 或简化字段
+- `catalogRequest` 可选，不传时表示目录已提前拿到；如果只知道对方 DID，可直接传 `counterPartyDid`
+- `negotiationRequest` 必填，支持完整 `ContractRequest` 或上面的简化字段；如果不传 `counterPartyAddress`，可传 `providerDid/counterPartyDid`
+- `transferRequest` 必填，支持完整 `TransferRequest` 或简化字段；如果不传 `connectorAddress`，可传 `connectorDid/providerDid`
 - 如果 `transferRequest.contractId` 没填，SDK 会自动用谈判结果里的 `contractAgreementId`
+- 如果没有显式传 `providerId/counterPartyId`，SDK 会优先使用 DID 作为参与方标识；如果你的 EDC 使用的是自定义 participant id，请显式传入
 
 返回 JSON 关键字段：
 - `catalog`
@@ -252,19 +301,17 @@ var asset = client.getAsset("asset-customer-risk-20260411");
 var exchangeResult = client.startDataExchange("""
         {
           "catalogRequest": {
-            "counterPartyAddress": "http://provider-host:8282/api/protocol/2025-1",
-            "counterPartyId": "tds-provider-participant"
+            "counterPartyDid": "did:tds:provider-node-001"
           },
           "negotiationRequest": {
-            "counterPartyAddress": "http://provider-host:8282/api/protocol/2025-1",
-            "providerId": "tds-provider-participant",
+            "providerDid": "did:tds:provider-node-001",
             "offerId": "policy-customer-risk-20260411",
             "assetId": "asset-customer-risk-20260411",
             "callbackUrl": "http://consumer-host:8282/api/protocol/2025-1"
           },
           "transferRequest": {
             "assetId": "asset-customer-risk-20260411",
-            "connectorAddress": "http://provider-host:8282/api/protocol/2025-1",
+            "connectorDid": "did:tds:provider-node-001",
             "destinationUrl": "http://consumer-host:9999/receive",
             "requesterUserId": "consumer-user-001",
             "requesterOrgId": "consumer-org-001",
@@ -278,7 +325,7 @@ var exchangeResult = client.startDataExchange("""
         """);
 ```
 
-### 5. 查看交换状态
+### 6. 查看交换状态
 
 入参 JSON：
 
@@ -319,16 +366,21 @@ var status = client.getExchangeStatus("""
 ## 推荐业务对接顺序
 
 1. `registerDid`
-2. `publishDataOffering`
-3. `listAssets`
-4. `startDataExchange`
-5. `getExchangeStatus`
+2. `syncNodes` 先把链上节点目录同步到本地，或按需调用 `discoverNode`
+3. `publishDataOffering`
+4. `listAssets`
+5. `startDataExchange`
+6. `getExchangeStatus`
 
 ## 原子接口
 
 如果业务方希望拆成多步控制，SDK 也保留了这些原子接口：
 - `getStatus()`
 - `getPersistence()`
+- `listNodes(queryParams)`
+- `discoverNode(did)`
+- `syncNodes(payload)`
+- `resolveNodeAddressByDid(did)`
 - `upsertWallet(payload)`
 - `listWallets(queryParams)`
 - `rechargeDid(payload)`

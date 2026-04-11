@@ -10,6 +10,7 @@
 3. **`blockchain-contract`**: 已挂接 `ContractNegotiationObservable`，支持谈判完成时写入 `initiateTransfer`，并提供链上状态查询和失败标记。
 4. **`blockchain-notary`**: 已注册 `TransferAuditService` 与 `TransferAuditListener`；数据面先落本地审计，控制面在真实 `TransferProcess` 完成/终止时补齐 `contractId` 并完成上链封存或失败标记。
    - 现已改为注册 `WalletServiceClient`，负责把钱包账户、分账流水和链上钱包存证请求转发到独立 `wallet-service` 项目。
+   - 同一扩展现在也注册 `NodeDirectoryService`，把链上解析到的 DID 文档沉淀到 `did_cache`，形成节点目录缓存。
 5. **`warehouse`**: 已具备 `WarehouseQueryService`、JDBC/HTTP 执行器、`GroupWarehouse` 数据源装配，以及“数据库优先、properties 兜底”的模板解析链路。
    - 查询模板现由 `WarehouseTemplateService` 统一管理：运行时优先读 `warehouse_query_template` 表；`warehouse-queries.properties` 仅作为默认种子和只读兜底源。
    - `warehouse-queries.properties` 已补齐 `name / description / parameterExample / parameterDescription / enabled` 元数据；`sql/warehouse_query_template_seed.sql` 可直接把这些默认模板写入 MySQL。
@@ -18,7 +19,7 @@
    - 奖励确认后会继续触发用户钱包二次分账：按钱包主档下的 `walletDid <-> connectorDid` 绑定关系命中钱包账户，并通过远程钱包服务写分账流水和链上分账存证；`connectorId` 仅保留作业务路由与核账兼容字段。
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
 8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；`tds_audit` 仅保留 Connector 自定义审计、奖励与业务台账，钱包主档/分账流水已迁到独立 `tds_wallet` 库。
-9. **统一接口说明**: 前端 `/api-center` 与 `docs/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
+9. **统一接口说明**: 前端 `/api-center` 与 `docs/V1.0/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
 
 ## 逻辑修改变更日志 (Changelog)
 - Init: 将原先的 Gradle 体系全面转换为 Maven 多模块工程 `pom.xml`，且 EDC 版本升级到了 0.16.0，引入 `fisco-bcos-java-sdk`。
@@ -34,6 +35,8 @@
 - Feature: 新增用户数字钱包与分账闭环，现已进一步拆分为独立 `wallet-service` 项目；`blockchain-notary` 改为远程钱包客户端，`token-incentive` 在奖励确认后自动触发二次分账。
 - Feature: Launcher 新增 `TdsManagementApiExtension`，在 management API context 下暴露 `/tds/status`、`/tds/dids/{did}`、`/tds/contracts/{contractId}`、`/tds/transfers/{transferId}`、`/tds/tokens/{nodeAddress}`。
 - Feature: Launcher 管理接口已补齐 `POST /tds/dids`，业务系统可通过统一管理口完成 DID 注册/更新，不必再绕过 Connector 直接调用链服务。
+- Feature: `blockchain-notary` 已把 `did_cache` 扩展为节点目录缓存结构；Launcher 管理接口新增 `/tds/nodes` 与 `/tds/nodes/discover`，支持按 DID 发现其他 Connector 并回写本地缓存。
+- Feature: `blockchain-identity` 现已支持链上枚举 DID 文档；Launcher 管理接口新增 `/tds/nodes/sync`，可把新版 DIDRegistry 中的已注册节点同步到本地目录缓存。
 - Feature: Launcher 已补充钱包接口：`/tds/wallets`、`/tds/wallet-settlements`，当前由 Connector 转发到独立钱包服务，并在 `/tds/persistence` 中明确钱包主档和分账流水落点。
 - Feature: Launcher 已新增 `/tds/wallet-recharges` 代理接口，用于给钱包 DID 充值；`/tds/status` 中的钱包状态现已额外暴露 `tokenReady` 与钱包侧 Token 合约地址。
 - Feature: Launcher 已补充 `sql-core`、`sql-bootstrapper`、`sql-pool-apache-commons`、`asset-index-sql`、`policy-definition-store-sql`、`contract-definition-store-sql`、`contract-negotiation-store-sql`、`transfer-process-store-sql`、`edr-index-sql`、`accesstokendata-store-sql` 与 `postgresql` 驱动，控制面核心状态默认写入 Postgres。

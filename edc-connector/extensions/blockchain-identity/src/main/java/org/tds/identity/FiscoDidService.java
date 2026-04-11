@@ -11,6 +11,8 @@ import org.tds.core.bcos.BcosClientService;
 import org.tds.identity.model.DidDocument;
 import org.tds.identity.model.DidDocumentCodec;
 
+import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -44,6 +46,20 @@ public class FiscoDidService implements DidService {
               {"name":"isDidActive","type":"function","stateMutability":"view",
                "inputs":[{"name":"_did","type":"string"}],
                "outputs":[{"name":"","type":"bool"}]},
+              {"name":"getDIDRecord","type":"function","stateMutability":"view",
+               "inputs":[{"name":"_did","type":"string"}],
+               "outputs":[
+                 {"name":"documentInfo","type":"string"},
+                 {"name":"active","type":"bool"},
+                 {"name":"createdAt","type":"uint256"},
+                 {"name":"updatedAt","type":"uint256"}
+               ]},
+              {"name":"getDidCount","type":"function","stateMutability":"view",
+               "inputs":[],
+               "outputs":[{"name":"","type":"uint256"}]},
+              {"name":"getDidAt","type":"function","stateMutability":"view",
+               "inputs":[{"name":"index","type":"uint256"}],
+               "outputs":[{"name":"","type":"string"}]},
               {"name":"deactivateDID","type":"function","stateMutability":"nonpayable",
                "inputs":[{"name":"_did","type":"string"}],
                "outputs":[]}
@@ -124,6 +140,53 @@ public class FiscoDidService implements DidService {
     }
 
     @Override
+    public ServiceResult<List<DidDocument>> listDocuments(int offset, int limit, boolean includeInactive) {
+        if (!isReady()) {
+            return ServiceResult.unexpected("Blockchain client is not ready, cannot enumerate DID documents");
+        }
+
+        var safeOffset = Math.max(0, offset);
+        var safeLimit = Math.max(1, limit);
+        try {
+            var total = getDidCount();
+            if (safeOffset >= total) {
+                return ServiceResult.success(List.of());
+            }
+
+            var end = Math.min(total, (long) safeOffset + safeLimit);
+            var documents = new ArrayList<DidDocument>();
+            for (long index = safeOffset; index < end; index++) {
+                var did = getDidAt(index);
+                if (did == null || did.isBlank()) {
+                    continue;
+                }
+
+                var record = readDidRecord(did);
+                if (record == null || record.isBlank()) {
+                    continue;
+                }
+
+                var document = decodeDidRecord(did, record.documentInfo(), record.active());
+                if (!includeInactive && !document.isActive()) {
+                    continue;
+                }
+
+                if (document.isActive()) {
+                    putCache(did, document);
+                }
+                documents.add(document);
+            }
+            return ServiceResult.success(List.copyOf(documents));
+        } catch (UnsupportedOperationException exception) {
+            monitor.warning("[DID] listDocuments unsupported by current DIDRegistry: " + exception.getMessage());
+            return ServiceResult.unexpected("Current DIDRegistry does not support DID enumeration. Redeploy the latest contract and retry.");
+        } catch (Exception exception) {
+            monitor.warning("[DID] listDocuments exception: " + exception.getMessage());
+            return ServiceResult.unexpected("DID enumeration exception: " + exception.getMessage());
+        }
+    }
+
+    @Override
     public boolean verify(String did) {
         var result = resolve(did);
         return result.succeeded() && result.getContent().isActive();
@@ -191,6 +254,64 @@ public class FiscoDidService implements DidService {
         }
     }
 
+    private long getDidCount() {
+        try {
+            Client client = bcosClientService.getClient();
+            var processor = buildProcessor();
+            CallResponse response = processor.sendCall(
+                    client.getCryptoSuite().getCryptoKeyPair().getAddress(),
+                    contractAddress, DID_REGISTRY_ABI, "getDidCount", List.of());
+            return parseLong(response);
+        } catch (Exception exception) {
+            if (isMissingMethodError(exception)) {
+                throw new UnsupportedOperationException(exception.getMessage(), exception);
+            }
+            throw new IllegalStateException("getDidCount failed: " + exception.getMessage(), exception);
+        }
+    }
+
+    private String getDidAt(long index) {
+        try {
+            Client client = bcosClientService.getClient();
+            var processor = buildProcessor();
+            CallResponse response = processor.sendCall(
+                    client.getCryptoSuite().getCryptoKeyPair().getAddress(),
+                    contractAddress, DID_REGISTRY_ABI, "getDidAt", List.of(BigInteger.valueOf(index)));
+            if (response.getReturnObject() == null || response.getReturnObject().isEmpty()) {
+                return "";
+            }
+            var raw = response.getReturnObject().get(0);
+            return raw == null ? "" : String.valueOf(raw);
+        } catch (Exception exception) {
+            if (isMissingMethodError(exception)) {
+                throw new UnsupportedOperationException(exception.getMessage(), exception);
+            }
+            throw new IllegalStateException("getDidAt failed for index=" + index + ": " + exception.getMessage(), exception);
+        }
+    }
+
+    private ChainDidRecord readDidRecord(String did) {
+        try {
+            Client client = bcosClientService.getClient();
+            var processor = buildProcessor();
+            CallResponse response = processor.sendCall(
+                    client.getCryptoSuite().getCryptoKeyPair().getAddress(),
+                    contractAddress, DID_REGISTRY_ABI, "getDIDRecord", List.of(did));
+            if (response.getReturnObject() == null || response.getReturnObject().size() < 2) {
+                return null;
+            }
+
+            var documentInfo = String.valueOf(response.getReturnObject().get(0));
+            var active = Boolean.parseBoolean(String.valueOf(response.getReturnObject().get(1)));
+            return new ChainDidRecord(documentInfo, active);
+        } catch (Exception exception) {
+            if (isMissingMethodError(exception)) {
+                throw new UnsupportedOperationException(exception.getMessage(), exception);
+            }
+            throw new IllegalStateException("getDIDRecord failed for did=" + did + ": " + exception.getMessage(), exception);
+        }
+    }
+
     private ServiceResult<DidDocument> handleWriteResponse(DidDocument doc, String method, TransactionResponse response) {
         if (response.getTransactionReceipt() != null
                 && isSuccessStatus(response.getTransactionReceipt().getStatus())) {
@@ -216,6 +337,21 @@ public class FiscoDidService implements DidService {
         return Boolean.parseBoolean(String.valueOf(raw));
     }
 
+    private long parseLong(CallResponse response) {
+        if (response.getReturnObject() == null || response.getReturnObject().isEmpty()) {
+            return 0L;
+        }
+
+        Object raw = response.getReturnObject().get(0);
+        if (raw instanceof Number number) {
+            return number.longValue();
+        }
+        if (raw instanceof BigInteger bigInteger) {
+            return bigInteger.longValue();
+        }
+        return new BigInteger(String.valueOf(raw)).longValue();
+    }
+
     private boolean isSuccessStatus(Object status) {
         if (status == null) {
             return false;
@@ -233,6 +369,34 @@ public class FiscoDidService implements DidService {
                 client, client.getCryptoSuite().getCryptoKeyPair());
     }
 
+    private DidDocument decodeDidRecord(String did, String rawJson, boolean active) {
+        var decoded = DidDocumentCodec.fromJson(rawJson);
+        return new DidDocument(
+                isBlank(decoded.getDid()) ? did : decoded.getDid(),
+                decoded.getPublicKeyBase64(),
+                decoded.getServiceEndpoint(),
+                decoded.getController(),
+                decoded.getCreated(),
+                decoded.getUpdated(),
+                active);
+    }
+
+    private boolean isMissingMethodError(Exception exception) {
+        var message = exception.getMessage();
+        if (message == null) {
+            return false;
+        }
+        var normalized = message.toLowerCase();
+        return normalized.contains("function not found")
+                || normalized.contains("method not found")
+                || normalized.contains("can't find function")
+                || normalized.contains("transactionreceipt status");
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     private void putCache(String did, DidDocument doc) {
         cache.put(did, new CacheEntry(doc, System.currentTimeMillis() + CACHE_TTL_MS));
     }
@@ -245,5 +409,11 @@ public class FiscoDidService implements DidService {
             return null;
         }
         return entry.doc();
+    }
+
+    private record ChainDidRecord(String documentInfo, boolean active) {
+        private boolean isBlank() {
+            return documentInfo == null || documentInfo.isBlank();
+        }
     }
 }

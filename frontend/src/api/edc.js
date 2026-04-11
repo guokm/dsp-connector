@@ -400,6 +400,24 @@ export async function getTdsDid(did) {
   return response.data
 }
 
+export async function listTdsNodes(params = {}) {
+  const response = await http.get('/tds/nodes', { params })
+  return response.data
+}
+
+export async function discoverTdsNode(payloadOrDid) {
+  const payload = typeof payloadOrDid === 'string'
+    ? { did: payloadOrDid }
+    : payloadOrDid
+  const response = await http.post('/tds/nodes/discover', payload)
+  return response.data
+}
+
+export async function syncTdsNodes(payload = {}) {
+  const response = await http.post('/tds/nodes/sync', payload)
+  return response.data
+}
+
 export async function getTdsContract(contractId) {
   const response = await http.get(`/tds/contracts/${encodeURIComponent(contractId)}`)
   return response.data

@@ -5,7 +5,7 @@
 
 ## 智能合约结构与逻辑
 位于 `./solidity/contracts/`:
-- **`DIDRegistry.sol`**: 分布式身份字典，现已增加 `owner` / `registrar` 权限控制，并支持 DID 的 `register / update / reactivate / deactivate` 全生命周期及元数据查询。
+- **`DIDRegistry.sol`**: 分布式身份字典，现已增加 `owner` / `registrar` 权限控制，并支持 DID 的 `register / update / reactivate / deactivate` 全生命周期、元数据查询，以及链上枚举 `getDIDRecord / getDidCount / getDidAt`。
 - **`DataContractNotary.sol`**: 操作记录机，现已增加 `owner` / `recorder` 权限控制，并支持 `INITIATED / COMPLETED / FAILED` 生命周期状态、失败原因记录与完整链上查询。
 - **`IncentiveToken.sol`**: TDS 项目内循环流转的结算积分 / Token 机制，现已增加 `owner` / `minter` 权限控制，并新增基于 `rewardId` 的幂等奖励接口 `rewardTransfer`。
 - **`UserWalletSettlement.sol`**: 用户钱包分账存证合约，现已增加 `owner` / `recorder` 权限控制，用于记录某次传输在某个 Connector 上分给哪个用户钱包、分账数量和比例。
@@ -75,5 +75,6 @@
 - Feature: `tools/blockchain-mode.sh` 现已成为标准的一键总开关：`on` 会自动建链、编译合约、部署本地地址并重启运行时；`off` 会统一写回关闭态环境变量、停掉本机 FISCO 节点并重启运行时。
 - Fix: 本地链交易签名账户已与 SDK 通讯证书拆分；`start_network.sh` 会把 `nodes/127.0.0.1/node0/conf/node.pem` 同步为 `edc-connector/launchers/connector/conf/certs/chain-account.pem`，避免把 RSA 的 `sdk.key` 误当成 FISCO 交易账户。
 - Feature: `tools/blockchain-mode.sh on` 部署本地合约时已显式传入 `--account-file conf/certs/chain-account.pem`，本地链上账户地址、DID 公钥和四个合约地址会统一写回 `.env.blockchain.local`。
+- Feature: `DIDRegistry.sol` 已新增 DID 枚举能力，新加入节点可以通过链上遍历把已注册 DID 同步为本地节点目录；注意这属于 ABI / 存储结构升级，旧链若要使用该能力，需要重新部署最新版 DIDRegistry。
 
 *注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

@@ -42,6 +42,12 @@ const routes = [
     meta: { title: '数字钱包', icon: 'WalletFilled' },
   },
   {
+    path: '/nodes',
+    name: 'Nodes',
+    component: () => import('../views/Nodes.vue'),
+    meta: { title: '节点目录', icon: 'Share' },
+  },
+  {
     path: '/warehouse-templates',
     name: 'WarehouseTemplates',
     component: () => import('../views/WarehouseTemplates.vue'),

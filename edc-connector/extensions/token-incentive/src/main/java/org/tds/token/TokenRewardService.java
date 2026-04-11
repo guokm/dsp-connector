@@ -37,6 +37,11 @@ import java.util.List;
  */
 public class TokenRewardService {
     private static final int MAX_LEDGER_TX_HASH_LENGTH = 1024;
+    private static final String STATUS_PENDING = "PENDING";
+    private static final String STATUS_CONFIRMED = "CONFIRMED";
+    private static final String STATUS_FAILED = "FAILED";
+    private static final String STATUS_LOCAL_RECORDED = "LOCAL_RECORDED";
+    private static final String LOCAL_ONLY_TX_HASH = "LOCAL_ONLY:CHAIN_DISABLED";
 
     /** IncentiveToken.sol 最小 ABI */
     private static final String TOKEN_ABI = """
@@ -106,7 +111,7 @@ public class TokenRewardService {
     public ServiceResult<TokenRewardOutcome> reward(String contractId, String nodeAddress,
                                        String nodeDid, long dataSizeBytes) {
         String resolvedContractId = contractId == null || contractId.isBlank() ? "unknown-transfer" : contractId;
-        String rewardId = buildRewardId(resolvedContractId, nodeAddress);
+        String rewardId = buildRewardId(resolvedContractId, nodeAddress, nodeDid);
         var existing = findByRewardId(rewardId);
         if (existing != null) {
             monitor.info("[Token] Reward already exists. rewardId=" + rewardId + " status=" + existing.getStatus());
@@ -133,7 +138,7 @@ public class TokenRewardService {
         record.setDataSizeBytes(dataSizeBytes);
         record.setTxHash("PENDING");
         record.setCreateTime(Instant.now().toString());
-        record.setStatus("PENDING");
+        record.setStatus(STATUS_PENDING);
 
         Long recordId = insertLedger(record);
 
@@ -142,15 +147,18 @@ public class TokenRewardService {
             var chainResult = callRewardTransfer(rewardId, resolvedContractId, nodeAddress, amount);
             if (chainResult.succeeded()) {
                 record.setTxHash(fitLedgerTxHash(chainResult.getContent()));
-                record.setStatus("CONFIRMED");
+                record.setStatus(STATUS_CONFIRMED);
             } else {
                 record.setTxHash(fitLedgerTxHash("CHAIN_ERROR:" + chainResult.getFailureDetail()));
-                record.setStatus("FAILED");
+                record.setStatus(STATUS_FAILED);
                 monitor.warning("[Token] Chain reward failed for contractId=" + resolvedContractId
                         + " reason=" + chainResult.getFailureDetail());
             }
             updateLedger(record);
         } else {
+            record.setTxHash(LOCAL_ONLY_TX_HASH);
+            record.setStatus(STATUS_LOCAL_RECORDED);
+            updateLedger(record);
             monitor.warning("[Token] Chain not ready; TDST reward queued locally for contractId=" + resolvedContractId);
         }
 
@@ -248,8 +256,14 @@ public class TokenRewardService {
         }
     }
 
-    private String buildRewardId(String contractId, String nodeAddress) {
-        return contractId + ":" + nodeAddress;
+    private String buildRewardId(String contractId, String nodeAddress, String nodeDid) {
+        if (nodeAddress != null && !nodeAddress.isBlank()) {
+            return contractId + ":" + nodeAddress;
+        }
+        if (nodeDid != null && !nodeDid.isBlank()) {
+            return contractId + ":" + nodeDid;
+        }
+        return contractId + ":local-reward";
     }
 
     public List<TokenLedgerRecord> findRecentRewards(String nodeAddress, int limit) {

@@ -23,6 +23,7 @@ import java.util.Set;
  * 推荐业务方优先使用少量高阶接口完成完整流程：
  * <ul>
  *   <li>{@link #registerDid(Object)}</li>
+ *   <li>{@link #discoverNode(String)}</li>
  *   <li>{@link #publishDataOffering(Object)}</li>
  *   <li>{@link #listAssets(int, int)}</li>
  *   <li>{@link #startDataExchange(Object)}</li>
@@ -175,6 +176,92 @@ public class TdsSpaceClient {
      */
     public JsonNode resolveDid(String did) {
         return getJson("/tds/dids/" + encodePathSegment(requireNonBlank(did, "did is required")));
+    }
+
+    /**
+     * 查询本地节点目录缓存。
+     * <p>
+     * 支持查询参数：
+     * {@code keyword} 关键字模糊搜索；
+     * {@code includeInactive} 是否包含失活节点；
+     * {@code includeLocal} 是否附带本节点；
+     * {@code limit} 返回条数。
+     * <p>
+     * 返回 JSON 字段：
+     * {@code localDid} 当前节点 DID；
+     * {@code items} 节点列表，每项包含
+     * {@code did}、{@code serviceEndpoint}、{@code protocolAddress}、{@code controller}、
+     * {@code active}、{@code local}、{@code source}、{@code cachedAt}。
+     */
+    public JsonNode listNodes(Map<String, ?> queryParams) {
+        return getJson("/tds/nodes", queryParams);
+    }
+
+    /**
+     * 按 DID 发现一个节点，并把结果写入 Connector 本地节点目录缓存。
+     * <p>
+     * 入参 JSON 字段：
+     * {@code did} 必填。
+     * <p>
+     * 返回 JSON 字段：
+     * {@code did}、{@code serviceEndpoint}、{@code protocolAddress}、{@code controller}、
+     * {@code active}、{@code local}、{@code source}、{@code cachedAt}。
+     */
+    public JsonNode discoverNode(Object payload) {
+        return postJson("/tds/nodes/discover", payload);
+    }
+
+    /**
+     * 按 DID 发现一个节点。
+     *
+     * @param did 节点 DID，例如 {@code did:tds:provider-node-001}
+     * @return 节点目录 JSON
+     */
+    public JsonNode discoverNode(String did) {
+        var payload = objectMapper.createObjectNode();
+        payload.put("did", requireNonBlank(did, "did is required"));
+        return discoverNode(payload);
+    }
+
+    /**
+     * 从链上分页同步节点目录到本地缓存。
+     * <p>
+     * 入参 JSON 字段：
+     * {@code offset} 起始偏移，默认 0；
+     * {@code limit} 返回条数，默认 200；
+     * {@code includeInactive} 是否包含失活 DID。
+     * <p>
+     * 返回 JSON 字段：
+     * {@code syncedCount} 本次同步条数；
+     * {@code items} 已同步到本地目录的节点列表。
+     */
+    public JsonNode syncNodes(Object payload) {
+        return postJson("/tds/nodes/sync", payload);
+    }
+
+    /**
+     * 从链上同步节点目录到本地缓存。
+     *
+     * @param limit 返回条数
+     * @param includeInactive 是否包含失活 DID
+     * @return 节点目录同步结果
+     */
+    public JsonNode syncNodes(int limit, boolean includeInactive) {
+        var payload = objectMapper.createObjectNode();
+        payload.put("offset", 0);
+        payload.put("limit", Math.max(1, limit));
+        payload.put("includeInactive", includeInactive);
+        return syncNodes(payload);
+    }
+
+    /**
+     * 按 DID 解析节点的 DSP 协议地址。
+     *
+     * @param did 节点 DID
+     * @return 节点的 {@code protocolAddress/serviceEndpoint}
+     */
+    public String resolveNodeAddressByDid(String did) {
+        return resolveNodeAddress(requireNonBlank(did, "did is required"));
     }
 
     /**
@@ -430,7 +517,7 @@ public class TdsSpaceClient {
      * 按常用业务参数拉取目录。
      *
      * @param counterPartyAddress Provider DSP 地址
-     * @param counterPartyId Provider 参与方 ID，可为空，默认 {@code tds-provider-participant}
+     * @param counterPartyId Provider 参与方 ID 或 Provider DID，可为空
      * @param querySpec 自定义 QuerySpec，可为空
      * @return 原始目录响应 JSON
      */
@@ -481,7 +568,10 @@ public class TdsSpaceClient {
      * <p>
      * 支持两种入参：
      * 1. 完整 {@code ContractRequest} JSON；
-     * 2. 简化 JSON：{@code counterPartyAddress + offerId + assetId + permissions + callbackUrl}。
+     * 2. 简化 JSON：{@code counterPartyAddress|counterPartyDid|providerDid + offerId + assetId + permissions + callbackUrl}。
+     * <p>
+     * 若只提供 DID，SDK 会先调用节点发现接口解析 `counterPartyAddress`；
+     * 若未显式传 `providerId`，会优先使用 `providerDid/counterPartyDid` 作为参与方标识。
      *
      * @param payload 谈判请求 JSON
      * @return 谈判创建响应 JSON，通常包含 {@code @id}
@@ -532,8 +622,10 @@ public class TdsSpaceClient {
      * <p>
      * 支持两种入参：
      * 1. 完整 {@code TransferRequest} JSON；
-     * 2. 简化 JSON：{@code assetId + contractId + connectorAddress + destinationUrl}，
+     * 2. 简化 JSON：{@code assetId + contractId + connectorAddress|connectorDid + destinationUrl}，
      * 可附带 {@code requesterUserId}、{@code requesterOrgId}、{@code approvalTicket}、{@code usagePurpose}。
+     * <p>
+     * 若只提供 `connectorDid/providerDid/counterPartyDid`，SDK 会自动解析 Provider DSP 地址。
      *
      * @param payload 传输请求 JSON
      * @return 传输创建响应 JSON，通常包含 {@code @id}
@@ -594,9 +686,9 @@ public class TdsSpaceClient {
      * }}。
      * <p>
      * 其中：
-     * {@code catalogRequest} 可选；
-     * {@code negotiationRequest} 必填；
-     * {@code transferRequest} 必填；
+     * {@code catalogRequest} 可选，可传 {@code counterPartyAddress} 或 {@code counterPartyDid}；
+     * {@code negotiationRequest} 必填，可传 {@code counterPartyAddress} 或 {@code providerDid/counterPartyDid}；
+     * {@code transferRequest} 必填，可传 {@code connectorAddress} 或 {@code connectorDid/providerDid}；
      * 若 {@code transferRequest.contractId} 为空，SDK 会自动使用谈判完成后的 {@code contractAgreementId} 回填。
      * <p>
      * 返回 JSON 字段：
@@ -908,10 +1000,16 @@ public class TdsSpaceClient {
     private ObjectNode prepareCatalogRequest(JsonNode input) {
         var payload = copyObject(input);
         setManagementContext(payload);
+        var counterPartyDid = firstNonBlank(text(payload, "counterPartyDid"), text(payload, "providerDid"), text(payload, "connectorDid"));
+        var counterPartyAddress = firstNonBlank(text(payload, "counterPartyAddress"), resolveNodeAddress(counterPartyDid));
+        payload.put("counterPartyAddress", requireNonBlank(counterPartyAddress,
+                "catalogRequest.counterPartyAddress is required, or provide counterPartyDid/providerDid"));
+        payload.put("counterPartyId", firstNonBlank(text(payload, "counterPartyId"), counterPartyDid, DEFAULT_PROVIDER_PARTICIPANT_ID));
         putIfMissing(payload, "@type", "CatalogRequest");
-        putIfMissing(payload, "counterPartyId", DEFAULT_PROVIDER_PARTICIPANT_ID);
         putIfMissing(payload, "protocol", DSP_PROTOCOL);
-        requireField(payload, "counterPartyAddress", "catalogRequest.counterPartyAddress is required");
+        payload.remove("counterPartyDid");
+        payload.remove("providerDid");
+        payload.remove("connectorDid");
 
         if (!payload.has("querySpec") || !payload.get("querySpec").isObject()) {
             var querySpec = payload.putObject("querySpec");
@@ -934,19 +1032,25 @@ public class TdsSpaceClient {
     private ObjectNode prepareNegotiationRequest(JsonNode input) {
         var request = copyObject(input);
         var payload = objectMapper.createObjectNode();
+        var providerDid = firstNonBlank(text(request, "providerDid"), text(request, "counterPartyDid"));
+        var providerId = firstNonBlank(text(request, "providerId"), providerDid, DEFAULT_PROVIDER_PARTICIPANT_ID);
+        var counterPartyAddress = firstNonBlank(text(request, "counterPartyAddress"), resolveNodeAddress(providerDid));
         setManagementContext(payload);
         payload.put("@type", "ContractRequest");
-        payload.put("counterPartyAddress", requireField(request, "counterPartyAddress", "negotiationRequest.counterPartyAddress is required"));
-        payload.put("providerId", firstNonBlank(text(request, "providerId"), DEFAULT_PROVIDER_PARTICIPANT_ID));
+        payload.put("counterPartyAddress", requireNonBlank(counterPartyAddress,
+                "negotiationRequest.counterPartyAddress is required, or provide providerDid/counterPartyDid"));
+        payload.put("providerId", providerId);
         payload.put("protocol", firstNonBlank(text(request, "protocol"), DSP_PROTOCOL));
 
         if (request.has("policy") && request.get("policy").isObject()) {
-            payload.set("policy", request.get("policy").deepCopy());
+            var policy = ((ObjectNode) request.get("policy")).deepCopy();
+            putIfMissing(policy, "assigner", providerId);
+            payload.set("policy", policy);
         } else {
             var policy = objectMapper.createObjectNode();
             policy.put("@id", requireField(request, "offerId", "negotiationRequest.offerId is required"));
             policy.put("@type", "Offer");
-            policy.put("assigner", firstNonBlank(text(request, "providerId"), DEFAULT_PROVIDER_PARTICIPANT_ID));
+            policy.put("assigner", providerId);
             if (!isBlank(text(request, "assetId"))) {
                 policy.put("target", text(request, "assetId"));
             }
@@ -977,7 +1081,10 @@ public class TdsSpaceClient {
             throw new TdsSdkException("transferRequest.contractId is required, or startDataExchange must wait until negotiation returns contractAgreementId");
         }
 
-        var connectorAddress = requireField(request, "connectorAddress", "transferRequest.connectorAddress is required");
+        var connectorDid = firstNonBlank(text(request, "connectorDid"), text(request, "providerDid"), text(request, "counterPartyDid"));
+        var connectorAddress = firstNonBlank(text(request, "connectorAddress"), resolveNodeAddress(connectorDid));
+        connectorAddress = requireNonBlank(connectorAddress,
+                "transferRequest.connectorAddress is required, or provide connectorDid/providerDid");
         payload.put("@type", "TransferRequest");
         var context = payload.putObject("@context");
         context.put("edc", EDC_CONTEXT);
@@ -1066,6 +1173,22 @@ public class TdsSpaceClient {
             }
             throw exception;
         }
+    }
+
+    private String resolveNodeAddress(String did) {
+        if (isBlank(did)) {
+            return "";
+        }
+
+        var node = discoverNode(did);
+        var address = firstNonBlank(
+                text(node, "protocolAddress"),
+                text(node, "serviceEndpoint"),
+                readPathText(node, "document", "serviceEndpoint"));
+        if (address.isBlank()) {
+            throw new TdsSdkException("Node discovery succeeded but serviceEndpoint is blank for did=" + did);
+        }
+        return address;
     }
 
     private JsonNode requireNode(ObjectNode request, String field, String message) {

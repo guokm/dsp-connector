@@ -25,6 +25,9 @@ public class BlockchainIdentityExtension implements ServiceExtension {
     private static final String LOCAL_NODE_DID        = "tds.did.local.did";
     private static final String LOCAL_NODE_PUBKEY     = "tds.did.local.publicKeyBase64";
     private static final String LOCAL_NODE_ENDPOINT   = "tds.did.local.serviceEndpoint";
+    private static final String AUDIT_DB_URL          = "tds.audit.db.url";
+    private static final String AUDIT_DB_USER         = "tds.audit.db.user";
+    private static final String AUDIT_DB_PASS         = "tds.audit.db.pass";
 
     @Override
     public String name() {
@@ -36,11 +39,39 @@ public class BlockchainIdentityExtension implements ServiceExtension {
         var monitor = context.getMonitor();
         monitor.info("[Identity] Initializing TDS DID Identity extension...");
 
-        boolean enabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(DID_ENABLED, true);
-        if (!enabled) {
-            monitor.warning("[Identity] DID service disabled. Set tds.chain.master.enabled=true to activate chain identity.");
-            // 注册空实现，防止其他模块 NPE
+        boolean didEnabled = context.getSetting(DID_ENABLED, true);
+        boolean chainMasterEnabled = context.getSetting(CHAIN_MASTER_ENABLED, false);
+        if (!didEnabled) {
+            monitor.warning("[Identity] DID service disabled by tds.did.enabled=false.");
             context.registerService(DidService.class, new NoopDidService(monitor));
+            return;
+        }
+
+        String localDid = context.getSetting(LOCAL_NODE_DID, "");
+        String localPubKey = context.getSetting(LOCAL_NODE_PUBKEY, "");
+        String localEndpoint = context.getSetting(LOCAL_NODE_ENDPOINT, "");
+
+        if (!chainMasterEnabled) {
+            var localDidService = new LocalDidService(
+                    monitor,
+                    context.getSetting(AUDIT_DB_URL, "jdbc:mysql://127.0.0.1:3306/tds_audit?useSSL=false"),
+                    context.getSetting(AUDIT_DB_USER, "root"),
+                    context.getSetting(AUDIT_DB_PASS, "CHANGE_ME_BEFORE_DEPLOY"));
+            context.registerService(DidService.class, localDidService);
+
+            if (localDidService.isReady() && !localDid.isBlank()) {
+                var doc = DidDocument.newActive(localDid, localPubKey, localEndpoint);
+                var result = localDidService.register(doc);
+                if (result.succeeded()) {
+                    monitor.info("[Identity] Local node DID stored in local did_cache: " + localDid);
+                } else {
+                    monitor.warning("[Identity] Failed to persist local DID in did_cache: " + result.getFailureDetail());
+                }
+            } else {
+                monitor.info("[Identity] Local DID database fallback is active, but auto-registration was skipped.");
+            }
+
+            monitor.info("[Identity] DidService registered in local-db mode. DID data will be stored in did_cache.");
             return;
         }
 
@@ -62,10 +93,6 @@ public class BlockchainIdentityExtension implements ServiceExtension {
         context.registerService(DidService.class, didService);
 
         // 自动注册本节点 DID（幂等，重复调用安全）
-        String localDid      = context.getSetting(LOCAL_NODE_DID, "");
-        String localPubKey   = context.getSetting(LOCAL_NODE_PUBKEY, "");
-        String localEndpoint = context.getSetting(LOCAL_NODE_ENDPOINT, "");
-
         if (!localDid.isBlank() && bcosClientService != null && bcosClientService.isReady() && !registryAddress.isBlank()) {
             var doc = DidDocument.newActive(localDid, localPubKey, localEndpoint);
             var result = didService.register(doc);
@@ -79,42 +106,5 @@ public class BlockchainIdentityExtension implements ServiceExtension {
         }
 
         monitor.info("[Identity] DidService registered. Peer DIDs will be verified during contract negotiation.");
-    }
-
-    // ---------- no-op fallback ----------
-
-    /**
-     * 当 DID 功能被禁用时使用，所有 verify() 调用返回 true（允许通过），
-     * 其余调用返回错误，避免隐式 NPE。
-     */
-    private static class NoopDidService implements DidService {
-        private final org.eclipse.edc.spi.monitor.Monitor m;
-        NoopDidService(org.eclipse.edc.spi.monitor.Monitor m) { this.m = m; }
-
-        @Override
-        public org.eclipse.edc.spi.result.ServiceResult<DidDocument> register(DidDocument doc) {
-            m.debug("[Identity][noop] register called for " + doc.getDid());
-            return org.eclipse.edc.spi.result.ServiceResult.success(doc);
-        }
-
-        @Override
-        public org.eclipse.edc.spi.result.ServiceResult<DidDocument> resolve(String did) {
-            return org.eclipse.edc.spi.result.ServiceResult.unexpected("DID service is disabled");
-        }
-
-        @Override
-        public boolean verify(String did) {
-            return false;
-        }
-
-        @Override
-        public boolean isReady() {
-            return false;
-        }
-
-        @Override
-        public org.eclipse.edc.spi.result.ServiceResult<Void> deactivate(String did) {
-            return org.eclipse.edc.spi.result.ServiceResult.unexpected("DID service is disabled");
-        }
     }
 }

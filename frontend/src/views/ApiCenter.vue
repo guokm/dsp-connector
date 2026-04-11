@@ -51,6 +51,9 @@ const governanceApis = [
   { method: 'GET', path: '/tds/status', purpose: '查看区块链、DID、合同存证、审计和 Token 模块状态' },
   { method: 'GET', path: '/tds/persistence', purpose: '查看策略、合同、传输、审计、链上数据分别存到哪里' },
   { method: 'GET', path: '/tds/dids/{did}', purpose: '查询 DID 文档和激活状态' },
+  { method: 'GET', path: '/tds/nodes', purpose: '查看本地节点目录缓存，并可附带当前节点信息' },
+  { method: 'POST', path: '/tds/nodes/discover', purpose: '按 DID 主动发现其他 Connector 节点，并写入本地目录缓存' },
+  { method: 'POST', path: '/tds/nodes/sync', purpose: '从链上分页同步已注册节点到本地目录缓存' },
   { method: 'GET', path: '/tds/contracts/{contractId}', purpose: '查询合同链上状态和本地审计关联' },
   { method: 'GET', path: '/tds/transfers/{transferId}', purpose: '查询传输审计、哈希、字节数和奖励节点' },
   { method: 'POST', path: '/tds/business/transfers', purpose: '补录一次传输对应的平台申请人、机构、审批单和用途' },
@@ -105,6 +108,11 @@ const fieldGuides = [
     title: 'connectorId',
     summary: '业务可识别的发布 Connector 标识。',
     detail: '`nodeDid` 解决的是可信身份，`connectorId` 解决的是平台路由和核账口径。数字钱包现在拆成“钱包主档 + Connector 绑定关系”，分账时优先按 `publisherUserId + connectorDid` 命中，并兼容 `connectorId` 做路由和核账。',
+  },
+  {
+    title: 'counterPartyDid / providerDid / connectorDid',
+    summary: '面向节点发现的 DID 入参。',
+    detail: '当业务侧只知道对端 DID，不想维护 DSP 地址时，可以先调用 `/tds/nodes/discover` 做单点发现，或者调用 `/tds/nodes/sync` 从链上批量同步节点目录；SDK 也支持在目录、谈判、传输请求里直接传这些 DID 字段，让它自动解析 `serviceEndpoint` 并补成真实协议地址。',
   },
 ]
 
