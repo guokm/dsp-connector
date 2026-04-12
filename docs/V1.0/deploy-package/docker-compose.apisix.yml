@@ -7,7 +7,7 @@ services:
       MYSQL_DATABASE: tds_audit
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MYSQL_PORT:-3307}:3306"
+      - "${TDS_MYSQL_PORT:-3307}:3306"
     volumes:
       - tds-mysql-data:/var/lib/mysql
     healthcheck:
@@ -29,7 +29,7 @@ services:
       POSTGRES_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD}"
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_EDC_PG_PORT:-5433}:5432"
+      - "${TDS_EDC_PG_PORT:-5433}:5432"
     volumes:
       - tds-edc-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -46,7 +46,7 @@ services:
     image: ${TDS_MOCK_WAREHOUSE_IMAGE}
     container_name: tds-mock-warehouse
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MOCK_WAREHOUSE_PORT:-8090}:8090"
+      - "${TDS_MOCK_WAREHOUSE_PORT:-8090}:8090"
     environment:
       MOCK_WAREHOUSE_PORT: 8090
       TZ: Asia/Shanghai
@@ -64,7 +64,7 @@ services:
     image: ${TDS_WALLET_SERVICE_IMAGE}
     container_name: tds-wallet-service
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_WALLET_SERVICE_PORT:-8091}:8091"
+      - "${TDS_WALLET_SERVICE_PORT:-8091}:8091"
     environment:
       SERVER_PORT: 8091
       TZ: Asia/Shanghai
@@ -104,8 +104,8 @@ services:
     image: ${TDS_EDC_CONNECTOR_IMAGE}
     container_name: tds-edc-connector
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:8181:8181"
-      - "${TDS_BIND_HOST:-127.0.0.1}:8182:8182"
+      - "8181:8181"
+      - "8182:8182"
     environment:
       EDC_WEB_HTTP_PORT: 8181
       EDC_WEB_HTTP_PATH: /api
@@ -174,7 +174,7 @@ services:
     image: ${TDS_FRONTEND_IMAGE}
     container_name: tds-frontend
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_FRONTEND_PORT:-8088}:80"
+      - "${TDS_FRONTEND_PORT:-8088}:80"
     depends_on:
       tds-edc-connector:
         condition: service_healthy

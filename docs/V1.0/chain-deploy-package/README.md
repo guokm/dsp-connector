@@ -17,6 +17,8 @@
    链部署环境模板
 3. `build/contracts/`
    预编译合约产物
+4. `CentOS7联盟链部署命令清单.md`
+   从零到可用的服务器执行步骤
 
 ## 当前口径
 
@@ -73,3 +75,5 @@ bash deploy-local-chain.sh
 1. 这里的“独立链部署包”是为了避免上传整个项目源码
 2. 它仍然是“单机本地链工具包”，适合演示、联调、试点
 3. 如果你们有正式联盟链环境，业务部署不需要用这个包，直接接入外部链即可
+
+如果你要按服务器命令一步步执行，直接看 [CentOS7联盟链部署命令清单.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/CentOS7联盟链部署命令清单.md)。

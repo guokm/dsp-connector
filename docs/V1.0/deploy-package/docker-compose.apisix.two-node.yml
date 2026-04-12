@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD}"
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_CONSUMER_PG_PORT:-5434}:5432"
+      - "${TDS_CONSUMER_PG_PORT:-5434}:5432"
     volumes:
       - tds-consumer-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -25,8 +25,8 @@ services:
     image: ${TDS_EDC_CONNECTOR_IMAGE}
     container_name: tds-edc-consumer
     ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_CONSUMER_PUBLIC_PORT:-8281}:8181"
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_CONSUMER_MANAGEMENT_PORT:-8282}:8182"
+      - "${TDS_CONSUMER_PUBLIC_PORT:-8281}:8181"
+      - "${TDS_CONSUMER_MANAGEMENT_PORT:-8282}:8182"
     environment:
       EDC_WEB_HTTP_PORT: 8181
       EDC_WEB_HTTP_PATH: /api
