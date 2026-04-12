@@ -7,8 +7,25 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ACR_REGISTRY="${ACR_REGISTRY:-crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com}"
 ACR_NAMESPACE="${ACR_NAMESPACE:-tds0411}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
+TARGET_PLATFORM="${TARGET_PLATFORM:-}"
 MYSQL_VERSION="${MYSQL_VERSION:-8.3}"
 POSTGRES_VERSION="${POSTGRES_VERSION:-16-alpine}"
+
+docker_build() {
+  if [[ -n "${TARGET_PLATFORM}" ]]; then
+    docker build --platform "${TARGET_PLATFORM}" -t "$1" "$2"
+  else
+    docker build -t "$1" "$2"
+  fi
+}
+
+docker_pull() {
+  if [[ -n "${TARGET_PLATFORM}" ]]; then
+    docker pull --platform "${TARGET_PLATFORM}" "$1"
+  else
+    docker pull "$1"
+  fi
+}
 
 EDC_IMAGE="${EDC_IMAGE:-${ACR_REGISTRY}/${ACR_NAMESPACE}/tds-edc-connector:${IMAGE_TAG}}"
 WALLET_IMAGE="${WALLET_IMAGE:-${ACR_REGISTRY}/${ACR_NAMESPACE}/tds-wallet-service:${IMAGE_TAG}}"
@@ -24,15 +41,15 @@ else
 fi
 
 echo "==> Building custom images"
-docker build -t "${EDC_IMAGE}" "${ROOT_DIR}/edc-connector"
-docker build -t "${WALLET_IMAGE}" "${ROOT_DIR}/wallet-service"
-docker build -t "${FRONTEND_IMAGE}" "${ROOT_DIR}/frontend"
-docker build -t "${WAREHOUSE_IMAGE}" "${ROOT_DIR}/tools/mock-warehouse"
+docker_build "${EDC_IMAGE}" "${ROOT_DIR}/edc-connector"
+docker_build "${WALLET_IMAGE}" "${ROOT_DIR}/wallet-service"
+docker_build "${FRONTEND_IMAGE}" "${ROOT_DIR}/frontend"
+docker_build "${WAREHOUSE_IMAGE}" "${ROOT_DIR}/tools/mock-warehouse"
 
 echo "==> Mirroring database images"
-docker pull "mysql:${MYSQL_VERSION}"
+docker_pull "mysql:${MYSQL_VERSION}"
 docker tag "mysql:${MYSQL_VERSION}" "${MYSQL_IMAGE}"
-docker pull "postgres:${POSTGRES_VERSION}"
+docker_pull "postgres:${POSTGRES_VERSION}"
 docker tag "postgres:${POSTGRES_VERSION}" "${POSTGRES_IMAGE}"
 
 echo "==> Pushing images to ACR"

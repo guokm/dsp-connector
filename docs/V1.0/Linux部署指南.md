@@ -142,6 +142,7 @@ TDS_EDC_STATE_DB_PASSWORD=CHANGE_ME_PG_PASSWORD
 TDS_CONSUMER_STATE_DB_PASSWORD=CHANGE_ME_CONSUMER_PG_PASSWORD
 TDS_EDC_API_KEY=CHANGE_ME_API_KEY
 TDS_WALLET_API_KEY=CHANGE_ME_WALLET_KEY
+TDS_BIND_HOST=127.0.0.1
 TDS_FRONTEND_PORT=8088
 TDS_MYSQL_PORT=3307
 TDS_EDC_PG_PORT=5433
@@ -149,8 +150,8 @@ TDS_CONSUMER_PG_PORT=5434
 TDS_WALLET_SERVICE_PORT=8091
 TDS_PROVIDER_DID=did:tds:provider-node
 TDS_CONSUMER_DID=did:tds:consumer-node
-TDS_PROVIDER_DID_SERVICE_ENDPOINT=http://provider.example.com/api/protocol/2025-1
-TDS_CONSUMER_DID_SERVICE_ENDPOINT=http://consumer.example.com/api/protocol/2025-1
+TDS_PROVIDER_DID_SERVICE_ENDPOINT=https://provider.example.com/api/protocol/2025-1
+TDS_CONSUMER_DID_SERVICE_ENDPOINT=https://consumer.example.com/api/protocol/2025-1
 TDS_EDC_CONNECTOR_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-edc-connector:v1.0.0
 TDS_WALLET_SERVICE_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-wallet-service:v1.0.0
 TDS_FRONTEND_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/tds-frontend:v1.0.0
@@ -165,6 +166,7 @@ TDS_POSTGRES_IMAGE=registry.cn-hangzhou.aliyuncs.com/<namespace>/postgres:16-alp
 2. 所有密码和 API Key 用正式强口令。
 3. 如果线上是“先推镜像到阿里云个人仓库，再由服务器拉取”，就在 `.env` 里把 4 个自定义镜像变量填成完整的 ACR 地址。
 4. 如果线上机器不能直连 Docker Hub，也把 `TDS_MYSQL_IMAGE` 和 `TDS_POSTGRES_IMAGE` 一并指向阿里云个人仓库。
+5. 如果前面已经有 APISIX 或其他网关，建议把 `TDS_BIND_HOST` 设成 `127.0.0.1`，只让网关访问这些宿主机端口。
 
 ## 6. MySQL 初始化
 
@@ -361,6 +363,18 @@ export ACR_USERNAME=<your-acr-user>
 export ACR_PASSWORD=<your-acr-password-or-token>
 bash tools/push-images-to-acr.sh
 ```
+
+如果要给 CentOS7 常见的 `x86_64 / amd64` 服务器额外推一版镜像，可执行：
+
+```bash
+TARGET_PLATFORM=linux/amd64 \
+IMAGE_TAG=amd64-latest \
+MYSQL_IMAGE=crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/mysql:8.3-amd64 \
+POSTGRES_IMAGE=crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com/tds0411/postgres:16-alpine-amd64 \
+bash tools/push-images-to-acr.sh
+```
+
+如果线上走 APISIX 代理，优先使用新的 [APISIX代理部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/APISIX代理部署指南.md) 和 [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/deploy-package/README.md)。
 
 1. `TDS_CHAIN_MASTER_ENABLED`
 2. `TDS_BLOCKCHAIN_ENABLED`

@@ -39,7 +39,7 @@ function buildIntegrationPayload(row) {
       providerDid: did,
       offerId: 'policy-id-here',
       assetId: 'asset-id-here',
-      callbackUrl: 'http://consumer-host:8282/api/protocol/2025-1',
+      callbackUrl: 'https://consumer.example.com/api/protocol/2025-1',
     },
     transferRequest: {
       assetId: 'asset-id-here',

@@ -6,29 +6,30 @@ import { extractError, getTdsPersistence, getTdsStatus } from '../api/edc'
 const loading = ref(false)
 const status = ref(null)
 const persistence = ref(null)
+const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://provider.example.com'
 
-const runtimeEndpoints = [
+const runtimeEndpoints = computed(() => [
   {
     name: 'EDC Management API',
-    baseUrl: 'http://localhost:8182/api/management',
+    baseUrl: `${currentOrigin}/api/management`,
     purpose: '资产、策略、合同定义、谈判、传输，以及 `/tds/*` 治理查询统一从这里进入。',
   },
   {
     name: 'EDC DSP 2025 API',
-    baseUrl: 'http://tds-edc-connector:8282/api/protocol/2025-1',
-    purpose: '双 Connector 演示中，Consumer 通过这个 Provider 协议地址做 catalog、negotiation、transfer。',
+    baseUrl: 'https://provider.example.com/api/protocol/2025-1',
+    purpose: '通过 APISIX 或其他网关公开给对端 Connector 的 Provider 协议地址，Catalog、Negotiation、Transfer 都走这里。',
   },
   {
     name: 'Frontend Console',
-    baseUrl: 'http://localhost:8088',
-    purpose: '业务、运维、数仓团队统一操作与查看界面。',
+    baseUrl: currentOrigin,
+    purpose: '业务、运维、数仓团队统一操作与查看界面；生产建议由 APISIX 统一承载。',
   },
   {
     name: 'Mock Warehouse',
-    baseUrl: 'http://localhost:8090',
+    baseUrl: 'http://127.0.0.1:8090',
     purpose: '本地联调的样例数仓接口，帮助先打通查询模板与数据流。',
   },
-]
+])
 
 const managementApis = [
   { method: 'POST', path: '/v3/assets', purpose: '创建资产', storage: 'Postgres.public.edc_asset' },
@@ -212,7 +213,7 @@ onMounted(load)
           <div class="panel-heading">
             <div>
               <h3 class="panel-title">控制面 API</h3>
-              <p class="panel-subtitle">这些接口走 `http://localhost:8182/api/management`，负责管理资产、策略、合同和传输。</p>
+              <p class="panel-subtitle">这些接口建议统一走当前站点下的 `/api/management`，由 APISIX 或前端反向代理转发到管理口。</p>
             </div>
           </div>
           <el-table :data="managementApis" stripe>

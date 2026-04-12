@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   extractError,
@@ -28,6 +28,8 @@ const transferResult = ref(null)
 const tokenResult = ref(null)
 const businessResult = ref(null)
 const settlementsResult = ref(null)
+const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://provider.example.com'
+const managementBaseUrl = computed(() => `${currentOrigin}/api/management`)
 
 async function loadStatus() {
   loading.value = true
@@ -254,7 +256,7 @@ onMounted(loadStatus)
             <div class="help-item">
               <div class="help-title">1. 走管理 API</div>
               <div class="help-text">
-                `curl -H "x-api-key: password" http://localhost:8182/api/management/tds/status`，
+                `curl -H "x-api-key: password" {{ managementBaseUrl }}/tds/status`，
                 `.../persistence`，`.../dids/{did}`，`.../contracts/{contractId}`，`.../transfers/{transferId}`，`.../business/transfers/{transferId}`，`.../tokens/{nodeAddress}`，`.../wallets`，`.../wallet-settlements`。
               </div>
             </div>

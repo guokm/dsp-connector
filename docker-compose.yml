@@ -8,7 +8,7 @@ services:
       MYSQL_DATABASE: tds_audit
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_MYSQL_PORT:-3307}:3306"
+      - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_MYSQL_PORT:-3307}:3306"
     volumes:
       - tds-mysql-data:/var/lib/mysql
       - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -33,7 +33,7 @@ services:
       POSTGRES_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD:-TDS_Edc_State_Change_Me_2024}"
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_EDC_PG_PORT:-5433}:5432"
+      - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_EDC_PG_PORT:-5433}:5432"
     volumes:
       - tds-edc-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -54,7 +54,7 @@ services:
       dockerfile: Dockerfile
     container_name: tds-mock-warehouse
     ports:
-      - "8090:8090"    # 宿主机可直接访问 http://localhost:8090
+      - "${TDS_BIND_HOST:-0.0.0.0}:8090:8090"    # 宿主机可直接访问 http://localhost:8090
     environment:
       - MOCK_WAREHOUSE_PORT=8090
       - TZ=Asia/Shanghai
@@ -76,7 +76,7 @@ services:
       dockerfile: Dockerfile
     container_name: tds-wallet-service
     ports:
-      - "${TDS_WALLET_SERVICE_PORT:-8091}:8091"
+      - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_WALLET_SERVICE_PORT:-8091}:8091"
     environment:
       - SERVER_PORT=8091
       - TZ=Asia/Shanghai
@@ -120,8 +120,8 @@ services:
       dockerfile: Dockerfile
     container_name: tds-edc-connector
     ports:
-      - "8181:8181"   # EDC 基础 API / DSP 协议入口
-      - "8182:8182"   # EDC 管理 API（v3 + /tds/*）
+      - "${TDS_BIND_HOST:-0.0.0.0}:8181:8181"   # EDC 基础 API / DSP 协议入口
+      - "${TDS_BIND_HOST:-0.0.0.0}:8182:8182"   # EDC 管理 API（v3 + /tds/*）
     environment:
       - EDC_WEB_HTTP_PORT=8181
       - EDC_WEB_HTTP_PATH=/api
@@ -196,7 +196,7 @@ services:
       dockerfile: Dockerfile
     container_name: tds-frontend
     ports:
-      - "${TDS_FRONTEND_PORT:-8088}:80"     # 宿主机访问 http://localhost:${TDS_FRONTEND_PORT:-8088}
+      - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_FRONTEND_PORT:-8088}:80"     # 宿主机访问 http://localhost:${TDS_FRONTEND_PORT:-8088}
     depends_on:
       tds-edc-connector:
         condition: service_healthy

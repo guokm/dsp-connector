@@ -1,0 +1,96 @@
+services:
+  tds-consumer-postgres:
+    image: ${TDS_POSTGRES_IMAGE}
+    container_name: tds-consumer-postgres
+    environment:
+      POSTGRES_DB: "${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}"
+      POSTGRES_USER: "${TDS_CONSUMER_STATE_DB_USER:-postgres}"
+      POSTGRES_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD}"
+      TZ: Asia/Shanghai
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_CONSUMER_PG_PORT:-5434}:5432"
+    volumes:
+      - tds-consumer-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TDS_CONSUMER_STATE_DB_USER:-postgres} -d ${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-edc-consumer:
+    image: ${TDS_EDC_CONNECTOR_IMAGE}
+    container_name: tds-edc-consumer
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_CONSUMER_PUBLIC_PORT:-8281}:8181"
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_CONSUMER_MANAGEMENT_PORT:-8282}:8182"
+    environment:
+      EDC_WEB_HTTP_PORT: 8181
+      EDC_WEB_HTTP_PATH: /api
+      EDC_WEB_HTTP_MANAGEMENT_PORT: 8182
+      EDC_WEB_HTTP_MANAGEMENT_PATH: /api/management
+      EDC_API_AUTH_KEY: "${TDS_EDC_API_KEY}"
+      EDC_HOSTNAME: tds-edc-consumer
+      EDC_PARTICIPANT_ID: "${TDS_CONSUMER_PARTICIPANT_ID:-tds-consumer-participant}"
+      TZ: Asia/Shanghai
+      TDS_AUDIT_ENABLED: "true"
+      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+      TDS_AUDIT_DB_URL: jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
+      TDS_AUDIT_DB_USER: root
+      TDS_AUDIT_DB_PASS: "${MYSQL_ROOT_PASSWORD}"
+      TDS_CHAIN_MASTER_ENABLED: "${TDS_CHAIN_MASTER_ENABLED:-false}"
+      TDS_BLOCKCHAIN_ENABLED: "${TDS_BLOCKCHAIN_ENABLED:-true}"
+      TDS_BLOCKCHAIN_RPC_NODE: "${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}"
+      TDS_BLOCKCHAIN_GROUP: "${TDS_BLOCKCHAIN_GROUP:-group0}"
+      TDS_BLOCKCHAIN_CERT_PATH: /app/conf/certs
+      TDS_BLOCKCHAIN_ACCOUNT_KEYSTORE_DIR: /app/conf/certs
+      TDS_BLOCKCHAIN_ACCOUNT_FILE: /app/conf/certs/chain-account.pem
+      TDS_BLOCKCHAIN_SM_CRYPTO: "${TDS_BLOCKCHAIN_SM_CRYPTO:-false}"
+      TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS: "${TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS:-}"
+      TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS: "${TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS:-}"
+      TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS: "${TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS:-}"
+      TDS_DID_ENABLED: "${TDS_DID_ENABLED:-true}"
+      TDS_DID_CONTRACT_REGISTRY_ADDRESS: "${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}"
+      TDS_DID_LOCAL_DID: "${TDS_CONSUMER_DID}"
+      TDS_DID_LOCAL_PUBLIC_KEY_BASE64: "${TDS_CONSUMER_DID_PUBLIC_KEY_BASE64:-}"
+      TDS_DID_LOCAL_SERVICE_ENDPOINT: "${TDS_CONSUMER_DID_SERVICE_ENDPOINT}"
+      TDS_CONTRACT_ANCHOR_ENABLED: "${TDS_CONTRACT_ANCHOR_ENABLED:-true}"
+      TDS_TOKEN_ENABLED: "${TDS_TOKEN_ENABLED:-true}"
+      TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS: "${TDS_CHAIN_ACCOUNT_ADDRESS:-}"
+      TDS_TOKEN_REWARD_DEFAULT_NODE_DID: "${TDS_CONSUMER_DID}"
+      TDS_WALLET_ENABLED: "true"
+      TDS_WALLET_SERVICE_BASE_URL: http://tds-wallet-service:8091/api/wallet
+      TDS_WALLET_SERVICE_API_KEY: "${TDS_WALLET_API_KEY}"
+      TDS_WALLET_SERVICE_TIMEOUT_MS: "15000"
+      EDC_DATASOURCE_STATE_URL: jdbc:postgresql://tds-consumer-postgres:5432/${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}
+      EDC_DATASOURCE_STATE_USER: "${TDS_CONSUMER_STATE_DB_USER:-postgres}"
+      EDC_DATASOURCE_STATE_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD}"
+    volumes:
+      - ./conf/certs:/app/conf/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+      tds-consumer-postgres:
+        condition: service_healthy
+      mock-warehouse:
+        condition: service_healthy
+      tds-wallet-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+volumes:
+  tds-consumer-postgres-data:
+    driver: local

@@ -1,0 +1,195 @@
+services:
+  tds-mysql:
+    image: ${TDS_MYSQL_IMAGE}
+    container_name: tds-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD}"
+      MYSQL_DATABASE: tds_audit
+      TZ: Asia/Shanghai
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MYSQL_PORT:-3307}:3306"
+    volumes:
+      - tds-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "--password=${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-edc-postgres:
+    image: ${TDS_POSTGRES_IMAGE}
+    container_name: tds-edc-postgres
+    environment:
+      POSTGRES_DB: "${TDS_EDC_STATE_DB_NAME:-tds_edc}"
+      POSTGRES_USER: "${TDS_EDC_STATE_DB_USER:-postgres}"
+      POSTGRES_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD}"
+      TZ: Asia/Shanghai
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_EDC_PG_PORT:-5433}:5432"
+    volumes:
+      - tds-edc-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TDS_EDC_STATE_DB_USER:-postgres} -d ${TDS_EDC_STATE_DB_NAME:-tds_edc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  mock-warehouse:
+    image: ${TDS_MOCK_WAREHOUSE_IMAGE}
+    container_name: tds-mock-warehouse
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MOCK_WAREHOUSE_PORT:-8090}:8090"
+    environment:
+      MOCK_WAREHOUSE_PORT: 8090
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-wallet-service:
+    image: ${TDS_WALLET_SERVICE_IMAGE}
+    container_name: tds-wallet-service
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_WALLET_SERVICE_PORT:-8091}:8091"
+    environment:
+      SERVER_PORT: 8091
+      TZ: Asia/Shanghai
+      SPRING_DATASOURCE_URL: jdbc:mysql://tds-mysql:3306/tds_wallet?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "${MYSQL_ROOT_PASSWORD}"
+      TDS_WALLET_ENABLED: "true"
+      TDS_WALLET_API_KEY: "${TDS_WALLET_API_KEY}"
+      TDS_CHAIN_MASTER_ENABLED: "${TDS_CHAIN_MASTER_ENABLED:-false}"
+      TDS_WALLET_CHAIN_ENABLED: "${TDS_WALLET_CHAIN_ENABLED:-true}"
+      TDS_WALLET_CHAIN_PEER_IP_PORT: "${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}"
+      TDS_WALLET_CHAIN_GROUP: "${TDS_BLOCKCHAIN_GROUP:-group0}"
+      TDS_WALLET_CHAIN_CERT_PATH: /app/conf/certs
+      TDS_WALLET_CHAIN_KEYSTORE_DIR: /app/conf/certs
+      TDS_WALLET_CHAIN_ACCOUNT_FILE: /app/conf/certs/chain-account.pem
+      TDS_WALLET_CHAIN_SM_CRYPTO: "${TDS_BLOCKCHAIN_SM_CRYPTO:-false}"
+      TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS: "${TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS:-}"
+      TDS_WALLET_TOKEN_CONTRACT_ADDRESS: "${TDS_WALLET_TOKEN_CONTRACT_ADDRESS:-}"
+    volumes:
+      - ./conf/certs:/app/conf/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8091/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-edc-connector:
+    image: ${TDS_EDC_CONNECTOR_IMAGE}
+    container_name: tds-edc-connector
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:8181:8181"
+      - "${TDS_BIND_HOST:-127.0.0.1}:8182:8182"
+    environment:
+      EDC_WEB_HTTP_PORT: 8181
+      EDC_WEB_HTTP_PATH: /api
+      EDC_WEB_HTTP_MANAGEMENT_PORT: 8182
+      EDC_WEB_HTTP_MANAGEMENT_PATH: /api/management
+      EDC_API_AUTH_KEY: "${TDS_EDC_API_KEY}"
+      EDC_HOSTNAME: tds-edc-connector
+      EDC_PARTICIPANT_ID: "${TDS_PROVIDER_PARTICIPANT_ID:-tds-provider-participant}"
+      TZ: Asia/Shanghai
+      TDS_AUDIT_ENABLED: "true"
+      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+      TDS_AUDIT_DB_URL: jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
+      TDS_AUDIT_DB_USER: root
+      TDS_AUDIT_DB_PASS: "${MYSQL_ROOT_PASSWORD}"
+      TDS_CHAIN_MASTER_ENABLED: "${TDS_CHAIN_MASTER_ENABLED:-false}"
+      TDS_BLOCKCHAIN_ENABLED: "${TDS_BLOCKCHAIN_ENABLED:-true}"
+      TDS_BLOCKCHAIN_RPC_NODE: "${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}"
+      TDS_BLOCKCHAIN_GROUP: "${TDS_BLOCKCHAIN_GROUP:-group0}"
+      TDS_BLOCKCHAIN_CERT_PATH: /app/conf/certs
+      TDS_BLOCKCHAIN_ACCOUNT_KEYSTORE_DIR: /app/conf/certs
+      TDS_BLOCKCHAIN_ACCOUNT_FILE: /app/conf/certs/chain-account.pem
+      TDS_BLOCKCHAIN_SM_CRYPTO: "${TDS_BLOCKCHAIN_SM_CRYPTO:-false}"
+      TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS: "${TDS_BLOCKCHAIN_CONTRACT_NOTARY_ADDRESS:-}"
+      TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS: "${TDS_BLOCKCHAIN_CONTRACT_TOKEN_ADDRESS:-}"
+      TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS: "${TDS_BLOCKCHAIN_CONTRACT_WALLET_SETTLEMENT_ADDRESS:-}"
+      TDS_DID_ENABLED: "${TDS_DID_ENABLED:-true}"
+      TDS_DID_CONTRACT_REGISTRY_ADDRESS: "${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}"
+      TDS_DID_LOCAL_DID: "${TDS_PROVIDER_DID}"
+      TDS_DID_LOCAL_PUBLIC_KEY_BASE64: "${TDS_PROVIDER_DID_PUBLIC_KEY_BASE64:-}"
+      TDS_DID_LOCAL_SERVICE_ENDPOINT: "${TDS_PROVIDER_DID_SERVICE_ENDPOINT}"
+      TDS_CONTRACT_ANCHOR_ENABLED: "${TDS_CONTRACT_ANCHOR_ENABLED:-true}"
+      TDS_TOKEN_ENABLED: "${TDS_TOKEN_ENABLED:-true}"
+      TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS: "${TDS_CHAIN_ACCOUNT_ADDRESS:-}"
+      TDS_TOKEN_REWARD_DEFAULT_NODE_DID: "${TDS_PROVIDER_DID}"
+      TDS_WALLET_ENABLED: "true"
+      TDS_WALLET_SERVICE_BASE_URL: http://tds-wallet-service:8091/api/wallet
+      TDS_WALLET_SERVICE_API_KEY: "${TDS_WALLET_API_KEY}"
+      TDS_WALLET_SERVICE_TIMEOUT_MS: "15000"
+      EDC_DATASOURCE_STATE_URL: jdbc:postgresql://tds-edc-postgres:5432/${TDS_EDC_STATE_DB_NAME:-tds_edc}
+      EDC_DATASOURCE_STATE_USER: "${TDS_EDC_STATE_DB_USER:-postgres}"
+      EDC_DATASOURCE_STATE_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD}"
+    volumes:
+      - ./conf/certs:/app/conf/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+      tds-edc-postgres:
+        condition: service_healthy
+      mock-warehouse:
+        condition: service_healthy
+      tds-wallet-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-frontend:
+    image: ${TDS_FRONTEND_IMAGE}
+    container_name: tds-frontend
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_FRONTEND_PORT:-8088}:80"
+    depends_on:
+      tds-edc-connector:
+        condition: service_healthy
+      tds-wallet-service:
+        condition: service_healthy
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+networks:
+  dsp-network:
+    driver: bridge
+
+volumes:
+  tds-mysql-data:
+    driver: local
+  tds-edc-postgres-data:
+    driver: local

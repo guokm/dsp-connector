@@ -6,8 +6,9 @@ const API_KEY = import.meta.env.VITE_EDC_API_KEY || 'password'
 const MANAGEMENT_CONTEXT = import.meta.env.VITE_EDC_MGMT_CONTEXT || 'https://w3id.org/edc/connector/management/v2'
 const DSP_PROTOCOL = import.meta.env.VITE_DSP_PROTOCOL || 'dataspace-protocol-http:2025-1'
 const PROVIDER_PARTICIPANT_ID = import.meta.env.VITE_PROVIDER_PARTICIPANT_ID || 'tds-provider-participant'
-const DEFAULT_PROVIDER_DSP_ADDRESS = import.meta.env.VITE_PROVIDER_DSP_ADDRESS || 'http://tds-edc-connector:8282/api/protocol/2025-1'
-const DEFAULT_CONSUMER_CALLBACK = import.meta.env.VITE_CONSUMER_DSP_CALLBACK || 'http://tds-edc-consumer:8282/api/protocol/2025-1'
+const BROWSER_ORIGIN = typeof window !== 'undefined' ? window.location.origin : ''
+const DEFAULT_PROVIDER_DSP_ADDRESS = import.meta.env.VITE_PROVIDER_DSP_ADDRESS || ''
+const DEFAULT_CONSUMER_CALLBACK = import.meta.env.VITE_CONSUMER_DSP_CALLBACK || (BROWSER_ORIGIN ? `${BROWSER_ORIGIN}/api/protocol/2025-1` : '')
 
 const http = axios.create({
   baseURL: MANAGEMENT_BASE,

@@ -304,8 +304,8 @@ onBeforeUnmount(stopPolling)
                 <el-input v-model="form.assetId" placeholder="asset-customer-risk-daily" />
               </el-form-item>
               <el-form-item label="Provider DSP">
-                <el-input v-model="form.connectorAddress" placeholder="http://tds-edc-connector:8282/api/protocol/2025-1" />
-                <div class="form-tip">推荐直接沿用谈判记录里自动回填的地址；如果手填，使用 Provider 广告出来的 `/api/protocol/2025-1`，不要再用旧的 `/api/dsp` 示例。</div>
+                <el-input v-model="form.connectorAddress" placeholder="https://provider.example.com/api/protocol/2025-1" />
+                <div class="form-tip">推荐直接沿用谈判记录里自动回填的地址；如果手填，使用 Provider 经 APISIX 或网关公开出来的 `/api/protocol/2025-1`，不要再用容器内地址或旧的 `/api/dsp`。</div>
               </el-form-item>
               <el-form-item label="接收端 URL">
                 <el-input v-model="form.destinationUrl" placeholder="http://consumer-receiver:9999/receive" />
