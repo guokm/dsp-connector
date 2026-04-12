@@ -11,6 +11,20 @@ echo "=========================================="
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_CHAIN_VERSION="${FISCO_BCOS_VERSION:-3.5.0}"
 FISCO_RUNTIME_HOME="${ROOT_DIR}/blockchain/.runtime-home"
+FISCO_NODE_HOST="${FISCO_NODE_HOST:-127.0.0.1}"
+FISCO_NODE_COUNT="${FISCO_NODE_COUNT:-1}"
+FISCO_P2P_PORT_START="${FISCO_P2P_PORT_START:-30300}"
+FISCO_RPC_PORT_START="${FISCO_RPC_PORT_START:-20200}"
+NETWORK_DIR="nodes/${FISCO_NODE_HOST}"
+
+validate_positive_integer() {
+    local value="$1"
+    local label="$2"
+    if ! [[ "${value}" =~ ^[0-9]+$ ]] || [ "${value}" -le 0 ]; then
+        echo "❌ ${label} 必须是正整数，当前值: ${value}" >&2
+        exit 1
+    fi
+}
 
 require_cmd() {
     command -v "$1" >/dev/null 2>&1 || {
@@ -192,7 +206,7 @@ EOF
 
 start_nodes() {
     local node_dir
-    for node_dir in nodes/127.0.0.1/node*; do
+    for node_dir in "${NETWORK_DIR}"/node*; do
         [ -d "${node_dir}" ] || continue
         [ -f "${node_dir}/config.ini" ] || continue
         local node_dir_abs
@@ -216,7 +230,7 @@ verify_nodes_started() {
     local node_dir
     local failed="false"
 
-    for node_dir in nodes/127.0.0.1/node*; do
+    for node_dir in "${NETWORK_DIR}"/node*; do
         [ -d "${node_dir}" ] || continue
         expected_count=$((expected_count + 1))
     done
@@ -231,7 +245,7 @@ verify_nodes_started() {
         retries=$((retries - 1))
     done
 
-    for node_dir in nodes/127.0.0.1/node*; do
+    for node_dir in "${NETWORK_DIR}"/node*; do
         [ -d "${node_dir}" ] || continue
         local log_file="${node_dir}/nohup.out"
         if [ ! -f "${log_file}" ] || ! grep -Eq "running|initialize server" "${log_file}"; then
@@ -249,8 +263,8 @@ verify_nodes_started() {
 }
 
 sync_sdk_certs() {
-    local sdk_dir="nodes/127.0.0.1/sdk"
-    local account_file="nodes/127.0.0.1/node0/conf/node.pem"
+    local sdk_dir="${NETWORK_DIR}/sdk"
+    local account_file="${NETWORK_DIR}/node0/conf/node.pem"
     local target_dir="${ROOT_DIR}/edc-connector/launchers/connector/conf/certs"
     if [ ! -d "${sdk_dir}" ]; then
         echo "⚠️ 未找到 SDK 证书目录: ${sdk_dir}"
@@ -277,6 +291,9 @@ require_cmd sed
 require_cmd perl
 require_cmd ps
 require_cmd openssl
+validate_positive_integer "${FISCO_NODE_COUNT}" "FISCO_NODE_COUNT"
+validate_positive_integer "${FISCO_P2P_PORT_START}" "FISCO_P2P_PORT_START"
+validate_positive_integer "${FISCO_RPC_PORT_START}" "FISCO_RPC_PORT_START"
 
 if [ ! -f "build_chain.sh" ] || ! head -n 1 "build_chain.sh" | grep -q '^#!/'; then
     download_build_chain
@@ -289,13 +306,23 @@ if [ -d "nodes" ] && [ -z "$(find "nodes" -mindepth 1 -print -quit 2>/dev/null)"
     rmdir "nodes"
 fi
 
-# 2. 生成本地 4 节点网络架构
-if [ ! -d "nodes/127.0.0.1" ]; then
-    echo "⛓️ 正在生成本地单环境 4 节点联盟链架构..."
+# 2. 生成本地网络架构（默认单机 1 节点，可通过 FISCO_NODE_COUNT 调整）
+if [ -d "${NETWORK_DIR}" ]; then
+    existing_node_count="$(find "${NETWORK_DIR}" -maxdepth 1 -type d -name 'node*' | wc -l | tr -d ' ')"
+    if [ "${existing_node_count}" != "${FISCO_NODE_COUNT}" ]; then
+        backup_dir="${NETWORK_DIR}.backup.$(date +%Y%m%d%H%M%S)"
+        echo "⚠️ 检测到现有链目录节点数为 ${existing_node_count}，与期望 ${FISCO_NODE_COUNT} 不一致。"
+        echo "📦 现有目录将备份到 ${backup_dir}，随后按新的节点数重新生成。"
+        mv "${NETWORK_DIR}" "${backup_dir}"
+    fi
+fi
+
+if [ ! -d "${NETWORK_DIR}" ]; then
+    echo "⛓️ 正在生成本地单环境 ${FISCO_NODE_COUNT} 节点联盟链架构..."
     # -l: 指定 IP 与节点数
     # -p: P2P端口, RPC端口, Channel端口起始 (旧版规范，v3.x 兼容)
     # -e: 如果不用底层直接起，此处省略让脚本默认下载二进制或使用 Docker
-    bash build_chain.sh -v "${BUILD_CHAIN_VERSION}" -l 127.0.0.1:4 -p 30300,20200 -a 0x0000000000000000000000000000000000000000
+    bash build_chain.sh -v "${BUILD_CHAIN_VERSION}" -l "${FISCO_NODE_HOST}:${FISCO_NODE_COUNT}" -p "${FISCO_P2P_PORT_START},${FISCO_RPC_PORT_START}" -a 0x0000000000000000000000000000000000000000
 fi
 
 # 3. 启动节点网络
@@ -306,6 +333,7 @@ verify_nodes_started
 sync_sdk_certs
 
 echo "=========================================="
- echo " 底层联盟链 (FISCO BCOS) 网络已拉起完成！  "
-echo " 各节点 RPC 端口位于 127.0.0.1:20200 ~ 20203"
+echo " 底层联盟链 (FISCO BCOS) 网络已拉起完成！  "
+echo " 节点数量: ${FISCO_NODE_COUNT}"
+echo " 各节点 RPC 端口位于 ${FISCO_NODE_HOST}:$((${FISCO_RPC_PORT_START})) ~ ${FISCO_NODE_HOST}:$((${FISCO_RPC_PORT_START} + FISCO_NODE_COUNT - 1))"
 echo "=========================================="

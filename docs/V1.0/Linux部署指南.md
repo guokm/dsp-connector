@@ -512,9 +512,9 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
-WorkingDirectory=/opt/tds/app
-ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.two-node.yml up -d
-ExecStop=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.two-node.yml down
+WorkingDirectory=/opt/tds/deploy-package
+ExecStart=/usr/bin/docker compose -f docker-compose.apisix.yml -f docker-compose.apisix.two-node.yml up -d
+ExecStop=/usr/bin/docker compose -f docker-compose.apisix.yml -f docker-compose.apisix.two-node.yml down
 RemainAfterExit=yes
 TimeoutStartSec=0
 
@@ -524,7 +524,7 @@ WantedBy=multi-user.target
 
 注意：
 
-1. 如果链能力也需要自启动，建议把 `blockchain-mode.sh on` 纳入独立运维脚本，而不是直接塞进 systemd 单条命令里。
+1. 如果链能力也需要自启动，建议使用独立的 `chain-deploy-package` 做链侧运维，不要把链启动和业务容器启动混成一个 systemd 单元。
 2. 避免服务启动过程中被 systemd 的默认超时误杀。
 
 ## 14. 升级流程建议

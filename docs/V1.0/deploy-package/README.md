@@ -6,6 +6,7 @@
 2. 直接从阿里云个人仓库拉 `amd64` 镜像
 3. 默认只绑定到 `127.0.0.1`
 4. 由 APISIX 统一代理前端、Provider、Consumer
+5. 业务部署不需要上传整个源码仓库
 
 ## 目录说明
 
@@ -43,6 +44,8 @@ bash apisix-admin-routes.sh
 ```
 
 更详细的服务器操作、上传清单、初始化 SQL 执行方式、联盟链部署口径，请看 [服务器部署与联盟链说明.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/deploy-package/服务器部署与联盟链说明.md)。
+
+如果你们需要“链部署”和“业务部署”彻底分开，直接使用独立链包 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)。
 
 ## 推荐公网入口
 
