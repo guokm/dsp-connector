@@ -127,6 +127,8 @@ services:
       - EDC_WEB_HTTP_PATH=/api
       - EDC_WEB_HTTP_MANAGEMENT_PORT=8182
       - EDC_WEB_HTTP_MANAGEMENT_PATH=/api/management
+      - EDC_HOSTNAME=${TDS_PROVIDER_HOSTNAME:-tds-edc-connector}
+      - EDC_PARTICIPANT_ID=${TDS_PROVIDER_PARTICIPANT_ID:-tds-provider-participant}
       - EDC_API_AUTH_KEY=${TDS_EDC_API_KEY:-password}
       - TZ=Asia/Shanghai
       - TDS_AUDIT_ENABLED=true

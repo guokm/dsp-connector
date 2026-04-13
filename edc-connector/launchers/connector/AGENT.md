@@ -18,6 +18,8 @@
 - Feature: `tools/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
 - Feature: 当前 `config.properties` 已改为通过 `tds.wallet.service.*` 指向外部钱包服务；Launcher 不再把钱包主档/分账流水落到 Connector 自己的 `tds_audit` 库里。
 - Feature: `/tds/persistence` 已补充 `warehouse_query_template` 落点说明，用于标识数仓查询模板在线维护表。
+- Fix: Provider 侧 `EDC_HOSTNAME` / `EDC_PARTICIPANT_ID` 已下沉到基础 `docker-compose.yml`，避免只重建单节点 Provider 时缺少 `edc.participant.id`，导致双节点 `demo-flow.sh` 卡在 Step 7 谈判 `REQUESTED`。
+- Fix: `config.properties` 现内置 Provider 默认 `edc.hostname=tds-edc-connector` 与 `edc.participant.id=tds-provider-participant`，作为运行时兜底；双节点模式下 Consumer 继续依赖环境变量覆盖成自己的身份。
 
 ## 常见问题补充
 

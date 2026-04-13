@@ -96,6 +96,10 @@
 - 现在本地仍可 `docker compose build`，线上也可以通过 `.env` 指向阿里云个人仓库镜像，然后执行 `docker compose pull && docker compose up -d --no-build`。
 - Provider 与 Consumer 共用同一个 `tds-edc-connector` 镜像，不需要拆成两个仓库；FISCO BCOS 仍按宿主机脚本启动，不走当前 Compose 的业务镜像仓库。
 
+## 2026-04-13 双节点谈判配置修复
+- Provider 的 `EDC_HOSTNAME` 与 `EDC_PARTICIPANT_ID` 已下沉到基础 `docker-compose.yml`，不再只依赖双节点覆盖文件。
+- 这样即使先用单节点方式起过 Provider，再追加 Consumer 进行双节点联调，Provider 也能稳定拿到 `edc.participant.id`，避免 `tools/demo-flow.sh` 在 Step 7 谈判阶段长期停在 `REQUESTED`。
+
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
 - [x] Step 2: 核心桥接控制端开发 (EDC Connector) --> *控制面扩展、审计、奖励、钱包分账与 Postgres/MySQL 持久化已打通*
