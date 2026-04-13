@@ -29,6 +29,7 @@
 - Fix: `blockchain-notary` 不再在启动时伪造一条传输完成记录，改为注册可复用的 `TransferAuditService`。
 - Fix: `GroupWarehouse` 从错误的 `DataFlowController` 草稿改为符合 EDC SPI 的 `DataSourceFactory` 骨架，并补充对接文档。
 - Fix: Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复双节点目录查询、合同谈判、数据推送完成回调以及 `JsonObject -> Object` 转换失败问题。
+- Fix: 对照 EDC 0.16.0 源码后，Launcher 现已显式配置 `web.http.protocol.*` 与 `web.http.control.*`。由于 `PortMappingRegistryImpl` 会按端口直接判重，当前不能再把 `protocol/control` 与其他 context 共端口复用，现已改为 `8181 = default`、`8182 = management`、`8183 = protocol`、`8184 = control`，不再依赖运行时默认的 `8282 / 9191`。
 - Fix: 钱包分账触发链路现在会优先保留并回填 `connectorId / connectorName / publisherUserId / publisherOrgId / ownerDeptId / providerNodeDid` 等业务字段；分账金额按向上取整且最小为 `1` 的规则计算，避免奖励值较小时出现 `SKIPPED_ZERO_REWARD` 假失败。
 - Fix: Token 台账与平台分账台账中的 `tx_hash / reward_tx_hash / settlement_tx_hash` 已扩展到 `VARCHAR(1024)`，并在 Java 侧统一做安全截断，避免链 SDK 返回超长 `CHAIN_ERROR:{reason}` 时把奖励/分账接口打成数据库 500。
 - Feature: `GroupWarehouse` 已新增真实 JDBC / HTTP 查询执行器、模板白名单配置、inline SQL 安全限制，以及输入流关闭后的审计封装。

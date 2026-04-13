@@ -512,7 +512,7 @@ onMounted(async () => {
                   <el-form :model="negotiationForm" label-width="130px">
                     <el-form-item label="Provider DSP">
                       <el-input v-model="negotiationForm.counterPartyAddress" placeholder="https://provider.example.com/api/protocol/2025-1" />
-                      <div class="form-tip">这里填的是 Consumer Connector 真正去访问的 Provider 协议地址。生产环境建议填 APISIX 暴露出来的公网或内网域名，不要再填容器名或旧的 `/api/dsp`。</div>
+                      <div class="form-tip">这里填的是 Consumer Connector 服务端真正去访问的 Provider 协议地址。Docker 双节点演示默认使用 `http://tds-edc-connector:8183/api/protocol/2025-1`；生产环境建议替换成经 APISIX 暴露出来的 Provider 域名，不要再填旧的 `/api/dsp`。</div>
                     </el-form-item>
                   </el-form>
                   <div class="page-actions">

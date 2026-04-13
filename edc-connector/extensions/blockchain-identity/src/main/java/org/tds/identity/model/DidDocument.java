@@ -16,7 +16,7 @@ public class DidDocument {
     /** Base64 编码的 ED25519 或 SM2 公钥 */
     private final String publicKeyBase64;
 
-    /** 本节点的 DSP 协议入口地址，格式: https://host:port/api/dsp */
+    /** 本节点对外广告的协议入口地址，例如: https://host:port/api/protocol/2025-1 */
     private final String serviceEndpoint;
 
     /** 控制者 DID，一般等于自身（自签名节点） */

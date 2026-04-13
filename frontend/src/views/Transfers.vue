@@ -265,7 +265,7 @@ onBeforeUnmount(stopPolling)
             </div>
             <div class="help-item">
               <div class="help-title">核对 Provider DSP 地址</div>
-              <div class="help-text">`connectorAddress` 要指向提供方广告出来的 `/api/protocol/2025-1`，不要再填旧的 `/api/dsp` 示例。</div>
+              <div class="help-text">`connectorAddress` 要指向 Consumer 服务端可达的 Provider `/api/protocol/2025-1`；Docker 双节点演示默认是 `tds-edc-connector:8183`，不要再填旧的 `/api/dsp`。</div>
             </div>
             <div class="help-item">
               <div class="help-title">接收端必须可达</div>
@@ -305,7 +305,7 @@ onBeforeUnmount(stopPolling)
               </el-form-item>
               <el-form-item label="Provider DSP">
                 <el-input v-model="form.connectorAddress" placeholder="https://provider.example.com/api/protocol/2025-1" />
-                <div class="form-tip">推荐直接沿用谈判记录里自动回填的地址；如果手填，使用 Provider 经 APISIX 或网关公开出来的 `/api/protocol/2025-1`，不要再用容器内地址或旧的 `/api/dsp`。</div>
+                <div class="form-tip">推荐直接沿用谈判记录里自动回填的地址；Docker 双节点演示可直接填 `http://tds-edc-connector:8183/api/protocol/2025-1`。如果手填公网地址，确保它是 Provider 经 APISIX 或网关公开出来的 `/api/protocol/2025-1`，不要再用旧的 `/api/dsp`。</div>
               </el-form-item>
               <el-form-item label="接收端 URL">
                 <el-input v-model="form.destinationUrl" placeholder="http://consumer-receiver:9999/receive" />

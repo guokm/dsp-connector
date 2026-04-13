@@ -51,8 +51,10 @@ bash apisix-admin-routes.sh
 
 1. `https://provider.example.com/`
 2. `https://provider.example.com/api/management/*`
-3. `https://provider.example.com/api/*`
-4. `https://consumer.example.com/api/management/*`
-5. `https://consumer.example.com/api/*`
+3. `https://provider.example.com/api/protocol/*`
+4. `https://provider.example.com/api/*`
+5. `https://consumer.example.com/api/management/*`
+6. `https://consumer.example.com/api/protocol/*`
+7. `https://consumer.example.com/api/*`
 
 这样前端、管理 API 和 DSP 协议地址口径会保持一致。

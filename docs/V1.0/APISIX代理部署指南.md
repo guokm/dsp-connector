@@ -8,7 +8,7 @@
 
 1. 前端、管理 API、DSP 协议入口统一到域名层治理。
 2. Provider 和 Consumer 可以清晰分成两个公网主机名。
-3. 连接器自身不直接暴露 `8181/8182/8281/8282` 到公网。
+3. 连接器自身不直接暴露 `8181/8182/8183/8281/8282/8283` 到公网。
 4. DID 文档里的 `serviceEndpoint` 可以直接写成 APISIX 暴露出来的正式协议地址。
 
 ## 推荐域名口径
@@ -20,9 +20,11 @@
 
 1. `https://provider.example.com/` -> 前端 `127.0.0.1:8088`
 2. `https://provider.example.com/api/management/*` -> Provider 管理口 `127.0.0.1:8182`
-3. `https://provider.example.com/api/*` -> Provider 业务口 `127.0.0.1:8181`
-4. `https://consumer.example.com/api/management/*` -> Consumer 管理口 `127.0.0.1:8282`
-5. `https://consumer.example.com/api/*` -> Consumer 业务口 `127.0.0.1:8281`
+3. `https://provider.example.com/api/protocol/*` -> Provider 协议口 `127.0.0.1:8183`
+4. `https://provider.example.com/api/*` -> Provider 默认口 `127.0.0.1:8181`
+5. `https://consumer.example.com/api/management/*` -> Consumer 管理口 `127.0.0.1:8282`
+6. `https://consumer.example.com/api/protocol/*` -> Consumer 协议口 `127.0.0.1:8283`
+7. `https://consumer.example.com/api/*` -> Consumer 默认口 `127.0.0.1:8281`
 
 ## 必须同步调整的配置
 
@@ -37,10 +39,10 @@
 
 这次已经顺手把前端默认口径改成更适合网关：
 
-1. 控制面文案改成优先使用当前站点的 `/api/management`
-2. 默认 Consumer callback 改成当前浏览器域名下的 `/api/protocol/2025-1`
+1. 前端已拆成 `/api/provider/management` 与 `/api/consumer/management` 两套路由，不再把 Provider / Consumer 管理口混成一个 base URL
+2. 默认 Consumer callback 改成显式的 Consumer 协议地址，避免浏览器同源地址误指到 Provider
 3. Provider DSP 示例地址改成 `https://provider.example.com/api/protocol/2025-1`
-4. 不再默认展示容器内地址 `tds-edc-connector:8282`
+4. 不再默认展示容器内地址 `tds-edc-connector:8183`
 
 ## 现成部署包
 

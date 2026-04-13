@@ -425,6 +425,8 @@ curl -sf http://localhost:8090/health
 curl -sf http://localhost:8091/actuator/health
 curl -sf http://localhost:8181/api/check/health
 curl -sf http://localhost:8281/api/check/health
+curl -sf http://localhost:8183/api/protocol/.well-known/dspace-version
+curl -sf http://localhost:8283/api/protocol/.well-known/dspace-version
 ```
 
 ### 10.2 治理状态检查
@@ -488,8 +490,12 @@ WALLET_TOP_UP_AMOUNT=10 bash tools/demo-flow.sh
 | 端口 | 用途 |
 | --- | --- |
 | `80/443` | 前端与反向代理 |
-| `8182` | Provider 管理口 / 当前协议入口 |
-| `8282` | Consumer 管理口 / 当前协议入口 |
+| `8181` | Provider 默认口，承载健康检查、版本等基础接口 |
+| `8182` | Provider 管理口，承载 Management API、`/tds/*` |
+| `8183` | Provider 协议口，承载 DSP 2025 |
+| `8281` | Consumer 默认口 |
+| `8282` | Consumer 管理口 |
+| `8283` | Consumer 协议口 |
 | `8091` | 钱包服务，若仅内网可不对公网开放 |
 | `20200-20203` | FISCO BCOS 本地节点端口，若链单独部署按实际调整 |
 

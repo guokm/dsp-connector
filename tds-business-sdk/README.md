@@ -39,7 +39,7 @@ var client = TdsSpaceClient.builder()
 {
   "did": "did:tds:biz-system-001",
   "publicKeyBase64": "BASE64_PUBLIC_KEY",
-  "serviceEndpoint": "http://biz-system:18080/api/dsp",
+  "serviceEndpoint": "http://biz-system:18080/api/protocol/2025-1",
   "controller": "did:tds:biz-system-001",
   "active": true
 }
@@ -58,7 +58,7 @@ var didResult = client.registerDid("""
         {
           "did": "did:tds:biz-system-001",
           "publicKeyBase64": "BASE64_PUBLIC_KEY",
-          "serviceEndpoint": "http://biz-system:18080/api/dsp",
+          "serviceEndpoint": "http://biz-system:18080/api/protocol/2025-1",
           "active": true
         }
         """);
@@ -249,7 +249,7 @@ var asset = client.getAsset("asset-customer-risk-20260411");
     "providerDid": "did:tds:provider-node-001",
     "offerId": "policy-customer-risk-20260411",
     "assetId": "asset-customer-risk-20260411",
-    "callbackUrl": "http://consumer-host:8282/api/protocol/2025-1"
+    "callbackUrl": "http://consumer-host:8283/api/protocol/2025-1"
   },
   "transferRequest": {
     "assetId": "asset-customer-risk-20260411",
@@ -282,6 +282,7 @@ var asset = client.getAsset("asset-customer-risk-20260411");
 - `catalogRequest` 可选，不传时表示目录已提前拿到；如果只知道对方 DID，可直接传 `counterPartyDid`
 - `negotiationRequest` 必填，支持完整 `ContractRequest` 或上面的简化字段；如果不传 `counterPartyAddress`，可传 `providerDid/counterPartyDid`
 - `transferRequest` 必填，支持完整 `TransferRequest` 或简化字段；如果不传 `connectorAddress`，可传 `connectorDid/providerDid`
+- `callbackUrl` 要填写 Provider 服务端真正可回调到的 Consumer 协议地址；双节点 Docker 演示默认是 `http://tds-edc-consumer:8183/api/protocol/2025-1`，生产建议替换成正式域名
 - 如果 `transferRequest.contractId` 没填，SDK 会自动用谈判结果里的 `contractAgreementId`
 - 如果没有显式传 `providerId/counterPartyId`，SDK 会优先使用 DID 作为参与方标识；如果你的 EDC 使用的是自定义 participant id，请显式传入
 
@@ -307,7 +308,7 @@ var exchangeResult = client.startDataExchange("""
             "providerDid": "did:tds:provider-node-001",
             "offerId": "policy-customer-risk-20260411",
             "assetId": "asset-customer-risk-20260411",
-            "callbackUrl": "http://consumer-host:8282/api/protocol/2025-1"
+            "callbackUrl": "http://consumer-host:8283/api/protocol/2025-1"
           },
           "transferRequest": {
             "assetId": "asset-customer-risk-20260411",

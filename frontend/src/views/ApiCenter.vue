@@ -10,9 +10,14 @@ const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '
 
 const runtimeEndpoints = computed(() => [
   {
-    name: 'EDC Management API',
-    baseUrl: `${currentOrigin}/api/management`,
-    purpose: '资产、策略、合同定义、谈判、传输，以及 `/tds/*` 治理查询统一从这里进入。',
+    name: 'Provider Management API',
+    baseUrl: `${currentOrigin}/api/provider/management`,
+    purpose: '资产、策略、合同定义、模板、钱包与 `/tds/*` 治理查询默认走这里。',
+  },
+  {
+    name: 'Consumer Management API',
+    baseUrl: `${currentOrigin}/api/consumer/management`,
+    purpose: '目录、谈判、传输这些跨 Connector 交换动作默认走这里。',
   },
   {
     name: 'EDC DSP 2025 API',
@@ -213,7 +218,7 @@ onMounted(load)
           <div class="panel-heading">
             <div>
               <h3 class="panel-title">控制面 API</h3>
-              <p class="panel-subtitle">这些接口建议统一走当前站点下的 `/api/management`，由 APISIX 或前端反向代理转发到管理口。</p>
+              <p class="panel-subtitle">双 Connector 模式下，Provider 管理接口和 Consumer 管理接口不要再混成一个 base URL；前者负责发布与治理，后者负责交换执行。</p>
             </div>
           </div>
           <el-table :data="managementApis" stripe>

@@ -1,23 +1,29 @@
 import axios from 'axios'
-
-const CONNECTOR_BASE = import.meta.env.VITE_EDC_BASE || '/api'
-const MANAGEMENT_BASE = import.meta.env.VITE_EDC_API || '/api/management'
+const PROVIDER_MANAGEMENT_BASE = import.meta.env.VITE_PROVIDER_EDC_API || import.meta.env.VITE_EDC_API || '/api/provider/management'
+const CONSUMER_MANAGEMENT_BASE = import.meta.env.VITE_CONSUMER_EDC_API || '/api/consumer/management'
 const API_KEY = import.meta.env.VITE_EDC_API_KEY || 'password'
 const MANAGEMENT_CONTEXT = import.meta.env.VITE_EDC_MGMT_CONTEXT || 'https://w3id.org/edc/connector/management/v2'
 const DSP_PROTOCOL = import.meta.env.VITE_DSP_PROTOCOL || 'dataspace-protocol-http:2025-1'
 const PROVIDER_PARTICIPANT_ID = import.meta.env.VITE_PROVIDER_PARTICIPANT_ID || 'tds-provider-participant'
-const BROWSER_ORIGIN = typeof window !== 'undefined' ? window.location.origin : ''
-const DEFAULT_PROVIDER_DSP_ADDRESS = import.meta.env.VITE_PROVIDER_DSP_ADDRESS || ''
-const DEFAULT_CONSUMER_CALLBACK = import.meta.env.VITE_CONSUMER_DSP_CALLBACK || (BROWSER_ORIGIN ? `${BROWSER_ORIGIN}/api/protocol/2025-1` : '')
+const DEFAULT_PROVIDER_DSP_ADDRESS = import.meta.env.VITE_PROVIDER_DSP_ADDRESS || 'http://tds-edc-connector:8183/api/protocol/2025-1'
+const DEFAULT_CONSUMER_CALLBACK = import.meta.env.VITE_CONSUMER_DSP_CALLBACK || 'http://tds-edc-consumer:8183/api/protocol/2025-1'
 
-const http = axios.create({
-  baseURL: MANAGEMENT_BASE,
-  timeout: 15000,
-  headers: {
-    'Content-Type': 'application/json',
-    'x-api-key': API_KEY,
-  },
-})
+// 控制台同时编排 Provider 和 Consumer 两个 Connector：
+// - Provider：资产、策略、模板、钱包、治理查询
+// - Consumer：目录、谈判、传输执行
+function createManagementClient(baseURL) {
+  return axios.create({
+    baseURL,
+    timeout: 15000,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': API_KEY,
+    },
+  })
+}
+
+const providerHttp = createManagementClient(PROVIDER_MANAGEMENT_BASE)
+const consumerHttp = createManagementClient(CONSUMER_MANAGEMENT_BASE)
 
 function normalizeCollection(data) {
   if (Array.isArray(data)) return data
@@ -61,8 +67,8 @@ function extractError(error) {
   )
 }
 
-async function postCollection(path, payload) {
-  const response = await http.post(path, payload)
+async function postCollection(client, path, payload) {
+  const response = await client.post(path, payload)
   return normalizeCollection(response.data)
 }
 
@@ -260,47 +266,47 @@ export function buildTransferRequestPayload({
 }
 
 export async function listAssets(offset = 0, limit = 50) {
-  return postCollection('/v3/assets/request', requestPayload(offset, limit))
+  return postCollection(providerHttp, '/v3/assets/request', requestPayload(offset, limit))
 }
 
 export async function getAsset(id) {
-  const response = await http.get(`/v3/assets/${id}`)
+  const response = await providerHttp.get(`/v3/assets/${id}`)
   return response.data
 }
 
 export async function createAsset(payload) {
-  const response = await http.post('/v3/assets', payload)
+  const response = await providerHttp.post('/v3/assets', payload)
   return response.data
 }
 
 export async function deleteAsset(id) {
-  await http.delete(`/v3/assets/${id}`)
+  await providerHttp.delete(`/v3/assets/${id}`)
 }
 
 export async function listPolicies(offset = 0, limit = 50) {
-  return postCollection('/v3/policydefinitions/request', requestPayload(offset, limit))
+  return postCollection(providerHttp, '/v3/policydefinitions/request', requestPayload(offset, limit))
 }
 
 export async function createPolicy(payload) {
-  const response = await http.post('/v3/policydefinitions', payload)
+  const response = await providerHttp.post('/v3/policydefinitions', payload)
   return response.data
 }
 
 export async function listContractDefs(offset = 0, limit = 50) {
-  return postCollection('/v3/contractdefinitions/request', requestPayload(offset, limit))
+  return postCollection(providerHttp, '/v3/contractdefinitions/request', requestPayload(offset, limit))
 }
 
 export async function createContractDef(payload) {
-  const response = await http.post('/v3/contractdefinitions', payload)
+  const response = await providerHttp.post('/v3/contractdefinitions', payload)
   return response.data
 }
 
 export async function listNegotiations(offset = 0, limit = 50) {
-  return postCollection('/v3/contractnegotiations/request', requestPayload(offset, limit))
+  return postCollection(consumerHttp, '/v3/contractnegotiations/request', requestPayload(offset, limit))
 }
 
 export async function getNegotiation(id) {
-  const response = await http.get(`/v3/contractnegotiations/${id}`)
+  const response = await consumerHttp.get(`/v3/contractnegotiations/${id}`)
   return response.data
 }
 
@@ -320,7 +326,7 @@ export async function initiateNegotiation(counterPartyAddress, offerId, permissi
     policy.target = options.assetId
   }
 
-  const response = await http.post('/v3/contractnegotiations', {
+  const response = await consumerHttp.post('/v3/contractnegotiations', {
     '@context': [MANAGEMENT_CONTEXT],
     '@type': 'ContractRequest',
     counterPartyAddress,
@@ -340,21 +346,21 @@ export async function initiateNegotiation(counterPartyAddress, offerId, permissi
 }
 
 export async function listTransfers(offset = 0, limit = 50) {
-  return postCollection('/v3/transferprocesses/request', requestPayload(offset, limit))
+  return postCollection(consumerHttp, '/v3/transferprocesses/request', requestPayload(offset, limit))
 }
 
 export async function getTransfer(id) {
-  const response = await http.get(`/v3/transferprocesses/${id}`)
+  const response = await consumerHttp.get(`/v3/transferprocesses/${id}`)
   return response.data
 }
 
 export async function initiateTransfer(payload) {
-  const response = await http.post('/v3/transferprocesses', payload)
+  const response = await consumerHttp.post('/v3/transferprocesses', payload)
   return response.data
 }
 
 export async function fetchCatalog(counterPartyAddress, options = {}) {
-  const response = await http.post('/v3/catalog/request', {
+  const response = await consumerHttp.post('/v3/catalog/request', {
     '@context': [MANAGEMENT_CONTEXT],
     '@type': 'CatalogRequest',
     counterPartyAddress,
@@ -379,7 +385,7 @@ export {
 
 export async function healthCheck() {
   try {
-    const response = await http.get('/tds/status')
+    const response = await providerHttp.get('/tds/status')
     return response.data
   } catch (error) {
     throw new Error(extractError(error))
@@ -387,22 +393,22 @@ export async function healthCheck() {
 }
 
 export async function getTdsStatus() {
-  const response = await http.get('/tds/status')
+  const response = await providerHttp.get('/tds/status')
   return response.data
 }
 
 export async function getTdsPersistence() {
-  const response = await http.get('/tds/persistence')
+  const response = await providerHttp.get('/tds/persistence')
   return response.data
 }
 
 export async function getTdsDid(did) {
-  const response = await http.get(`/tds/dids/${encodeURIComponent(did)}`)
+  const response = await providerHttp.get(`/tds/dids/${encodeURIComponent(did)}`)
   return response.data
 }
 
 export async function listTdsNodes(params = {}) {
-  const response = await http.get('/tds/nodes', { params })
+  const response = await providerHttp.get('/tds/nodes', { params })
   return response.data
 }
 
@@ -410,99 +416,99 @@ export async function discoverTdsNode(payloadOrDid) {
   const payload = typeof payloadOrDid === 'string'
     ? { did: payloadOrDid }
     : payloadOrDid
-  const response = await http.post('/tds/nodes/discover', payload)
+  const response = await providerHttp.post('/tds/nodes/discover', payload)
   return response.data
 }
 
 export async function syncTdsNodes(payload = {}) {
-  const response = await http.post('/tds/nodes/sync', payload)
+  const response = await providerHttp.post('/tds/nodes/sync', payload)
   return response.data
 }
 
 export async function getTdsContract(contractId) {
-  const response = await http.get(`/tds/contracts/${encodeURIComponent(contractId)}`)
+  const response = await providerHttp.get(`/tds/contracts/${encodeURIComponent(contractId)}`)
   return response.data
 }
 
 export async function getTdsTransfer(transferId) {
-  const response = await http.get(`/tds/transfers/${encodeURIComponent(transferId)}`)
+  const response = await providerHttp.get(`/tds/transfers/${encodeURIComponent(transferId)}`)
   return response.data
 }
 
 export async function recordTransferBusinessContext(payload) {
-  const response = await http.post('/tds/business/transfers', payload)
+  const response = await providerHttp.post('/tds/business/transfers', payload)
   return response.data
 }
 
 export async function getTdsBusinessTransfer(transferId) {
-  const response = await http.get(`/tds/business/transfers/${encodeURIComponent(transferId)}`)
+  const response = await providerHttp.get(`/tds/business/transfers/${encodeURIComponent(transferId)}`)
   return response.data
 }
 
 export async function listTdsBusinessSettlements(params = {}) {
-  const response = await http.get('/tds/business/settlements', { params })
+  const response = await providerHttp.get('/tds/business/settlements', { params })
   return response.data
 }
 
 export async function listTdsTokens(nodeAddress = '', limit = 20) {
-  const response = await http.get('/tds/tokens', {
+  const response = await providerHttp.get('/tds/tokens', {
     params: { nodeAddress, limit },
   })
   return response.data
 }
 
 export async function getTdsToken(nodeAddress) {
-  const response = await http.get(`/tds/tokens/${encodeURIComponent(nodeAddress)}`)
+  const response = await providerHttp.get(`/tds/tokens/${encodeURIComponent(nodeAddress)}`)
   return response.data
 }
 
 export async function getPolicyTemplate(params = {}) {
-  const response = await http.get('/tds/templates/policy', { params })
+  const response = await providerHttp.get('/tds/templates/policy', { params })
   return response.data
 }
 
 export async function getContractDefinitionTemplate(params = {}) {
-  const response = await http.get('/tds/templates/contract-definition', { params })
+  const response = await providerHttp.get('/tds/templates/contract-definition', { params })
   return response.data
 }
 
 export async function listWarehouseTemplates(params = {}) {
-  const response = await http.get('/tds/warehouse-templates', { params })
+  const response = await providerHttp.get('/tds/warehouse-templates', { params })
   return response.data
 }
 
 export async function getWarehouseTemplate(templateId) {
-  const response = await http.get(`/tds/warehouse-templates/${encodeURIComponent(templateId)}`)
+  const response = await providerHttp.get(`/tds/warehouse-templates/${encodeURIComponent(templateId)}`)
   return response.data
 }
 
 export async function upsertWarehouseTemplate(payload) {
-  const response = await http.post('/tds/warehouse-templates', payload)
+  const response = await providerHttp.post('/tds/warehouse-templates', payload)
   return response.data
 }
 
 export async function deleteWarehouseTemplate(templateId) {
-  const response = await http.delete(`/tds/warehouse-templates/${encodeURIComponent(templateId)}`)
+  const response = await providerHttp.delete(`/tds/warehouse-templates/${encodeURIComponent(templateId)}`)
   return response.data
 }
 
 export async function bootstrapWarehouseTemplates() {
-  const response = await http.post('/tds/warehouse-templates/bootstrap')
+  const response = await providerHttp.post('/tds/warehouse-templates/bootstrap')
   return response.data
 }
 
 export async function upsertTdsWallet(payload) {
-  const response = await http.post('/tds/wallets', payload)
+  const response = await providerHttp.post('/tds/wallets', payload)
   return response.data
 }
 
 export async function listTdsWallets(params = {}) {
-  const response = await http.get('/tds/wallets', { params })
+  const response = await providerHttp.get('/tds/wallets', { params })
   return response.data
 }
 
 export async function getTdsWallet(walletUserId, connectorId = '', connectorDid = '') {
-  const response = await http.get(`/tds/wallets/${encodeURIComponent(walletUserId)}`, {
+  const response = await providerHttp.get(`/tds/wallets/${encodeURIComponent(walletUserId)}`, {
     params: {
       ...(connectorId ? { connectorId } : {}),
       ...(connectorDid ? { connectorDid } : {}),
@@ -512,27 +518,27 @@ export async function getTdsWallet(walletUserId, connectorId = '', connectorDid 
 }
 
 export async function listTdsWalletSettlements(params = {}) {
-  const response = await http.get('/tds/wallet-settlements', { params })
+  const response = await providerHttp.get('/tds/wallet-settlements', { params })
   return response.data
 }
 
 export async function getTdsWalletSettlement(settlementId) {
-  const response = await http.get(`/tds/wallet-settlements/${encodeURIComponent(settlementId)}`)
+  const response = await providerHttp.get(`/tds/wallet-settlements/${encodeURIComponent(settlementId)}`)
   return response.data
 }
 
 export async function createTdsWalletRecharge(payload) {
-  const response = await http.post('/tds/wallet-recharges', payload)
+  const response = await providerHttp.post('/tds/wallet-recharges', payload)
   return response.data
 }
 
 export async function listTdsWalletRecharges(params = {}) {
-  const response = await http.get('/tds/wallet-recharges', { params })
+  const response = await providerHttp.get('/tds/wallet-recharges', { params })
   return response.data
 }
 
 export async function getTdsWalletRecharge(rechargeId) {
-  const response = await http.get(`/tds/wallet-recharges/${encodeURIComponent(rechargeId)}`)
+  const response = await providerHttp.get(`/tds/wallet-recharges/${encodeURIComponent(rechargeId)}`)
   return response.data
 }
 

@@ -18,6 +18,16 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/api/provider/management': {
+        target: process.env.VITE_PROVIDER_EDC_API || process.env.VITE_EDC_API || 'http://localhost:8182',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/api/consumer/management': {
+        target: process.env.VITE_CONSUMER_EDC_API || 'http://localhost:8282',
+        changeOrigin: true,
+        secure: false,
+      },
       '/api/management': {
         target: process.env.VITE_EDC_API || 'http://localhost:8182',
         changeOrigin: true,

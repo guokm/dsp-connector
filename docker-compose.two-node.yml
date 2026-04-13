@@ -4,7 +4,11 @@ services:
       EDC_HOSTNAME: tds-edc-connector
       EDC_PARTICIPANT_ID: tds-provider-participant
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null && wget --header='x-api-key: $${EDC_API_AUTH_KEY:-password}' -qO- http://127.0.0.1:8182/api/management/tds/status >/dev/null && wget -qO- http://127.0.0.1:8183/api/protocol/.well-known/dspace-version >/dev/null || exit 1"
+        ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -41,11 +45,16 @@ services:
     ports:
       - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_CONSUMER_PUBLIC_PORT:-8281}:8181"
       - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_CONSUMER_MANAGEMENT_PORT:-8282}:8182"
+      - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_CONSUMER_PROTOCOL_PORT:-8283}:8183"
     environment:
       EDC_WEB_HTTP_PORT: 8181
       EDC_WEB_HTTP_PATH: /api
+      EDC_WEB_HTTP_PROTOCOL_PORT: 8183
+      EDC_WEB_HTTP_PROTOCOL_PATH: /api/protocol
       EDC_WEB_HTTP_MANAGEMENT_PORT: 8182
       EDC_WEB_HTTP_MANAGEMENT_PATH: /api/management
+      EDC_WEB_HTTP_CONTROL_PORT: 8184
+      EDC_WEB_HTTP_CONTROL_PATH: /api/control
       EDC_API_AUTH_KEY: "${TDS_EDC_API_KEY:-password}"
       EDC_HOSTNAME: tds-edc-consumer
       EDC_PARTICIPANT_ID: tds-consumer-participant
@@ -70,7 +79,7 @@ services:
       TDS_DID_CONTRACT_REGISTRY_ADDRESS: "${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}"
       TDS_DID_LOCAL_DID: "${TDS_CONSUMER_DID:-did:tds:consumer-node}"
       TDS_DID_LOCAL_PUBLIC_KEY_BASE64: "${TDS_CONSUMER_DID_PUBLIC_KEY_BASE64:-}"
-      TDS_DID_LOCAL_SERVICE_ENDPOINT: "${TDS_CONSUMER_DID_SERVICE_ENDPOINT:-http://tds-edc-consumer:8181/api/protocol/2025-1}"
+      TDS_DID_LOCAL_SERVICE_ENDPOINT: "${TDS_CONSUMER_DID_SERVICE_ENDPOINT:-http://tds-edc-consumer:8183/api/protocol/2025-1}"
       TDS_CONTRACT_ANCHOR_ENABLED: "${TDS_CONTRACT_ANCHOR_ENABLED:-true}"
       TDS_TOKEN_ENABLED: "${TDS_TOKEN_ENABLED:-true}"
       TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS: "${TDS_CHAIN_ACCOUNT_ADDRESS:-}"
@@ -97,7 +106,11 @@ services:
       tds-wallet-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null && wget --header='x-api-key: $${EDC_API_AUTH_KEY:-password}' -qO- http://127.0.0.1:8182/api/management/tds/status >/dev/null && wget -qO- http://127.0.0.1:8183/api/protocol/.well-known/dspace-version >/dev/null || exit 1"
+        ]
       interval: 10s
       timeout: 5s
       retries: 12

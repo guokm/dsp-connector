@@ -33,7 +33,7 @@
 - Connector Launcher 已新增只读 TDS Management API，用于统一查询区块链状态、DID、合约存证、传输审计和 Token 台账。
 - EDC 控制面核心状态已切换到官方 Postgres SQL store：策略、合同定义、合同谈判、传输过程、EDR/AccessTokenData 不再是内存态，默认由 `tds-edc-postgres` 持久化；MySQL 继续仅承载自定义审计与 Token 台账。
 - 前端已新增“接口总览”页，统一展示 Management API、DSP API、治理查询 API、运行入口和存储落点；当前同步文档为 `docs/V1.0/接口总览与存储说明.md`。
-- 当前标准端口口径：前端默认 `8088`，EDC 管理接口 `8182`，EDC DSP / 通用 API `8181`，MySQL `3307`，Postgres `5433`，Mock Warehouse `8090`。
+- 当前标准端口口径已按 EDC 0.16.0 源码收口：逻辑上存在 `default / management / protocol / control` 四个 HTTP context，且 `PortMappingRegistryImpl` 会按端口直接判重，不能共端口复用。项目现显式拆分为 `8181 = default`、`8182 = management`、`8183 = protocol`、`8184 = control`；宿主机默认公开 Provider `8181/8182/8183`、Consumer `8281/8282/8283`，`control` 仅保留容器内使用。其余基础端口为前端 `8088`、MySQL `3307`、Postgres `5433`、Mock Warehouse `8090`。
 
 ## 2026-04-09 数字钱包与用户分账模块
 - 新增“数字钱包”业务能力：资产发布时除了节点 DID，还支持登记 `connectorId / connectorName`，明确这份资产发布到哪个 Connector。
@@ -99,6 +99,12 @@
 ## 2026-04-13 双节点谈判配置修复
 - Provider 的 `EDC_HOSTNAME` 与 `EDC_PARTICIPANT_ID` 已下沉到基础 `docker-compose.yml`，不再只依赖双节点覆盖文件。
 - 这样即使先用单节点方式起过 Provider，再追加 Consumer 进行双节点联调，Provider 也能稳定拿到 `edc.participant.id`，避免 `tools/demo-flow.sh` 在 Step 7 谈判阶段长期停在 `REQUESTED`。
+
+## 2026-04-13 EDC 端口模型二次收口
+- 已按 Eclipse EDC 0.16.0 源码逐项核对当前 launcher 实际装载的 HTTP context：`default`、`management`、`protocol`、`control` 均已被引入，且 EDC 默认会把 `protocol` 绑到 `8282`、`control` 绑到 `9191`。
+- 继续深挖到 `PortMappingRegistryImpl` 后确认：EDC 0.16.0 会按端口直接判重，`default / management / protocol / control` 不能共端口复用；此前“把 `protocol` 复用到 `8181`、把 `control` 复用到 `8182`”的思路会在启动阶段直接报 `A binding for port already exists`。
+- 现已在 `config.properties`、`docker-compose.yml`、`docker-compose.two-node.yml` 中显式改为 `8181 = default`、`8182 = management`、`8183 = protocol`、`8184 = control`；宿主机默认公开 Provider `8181/8182/8183`、Consumer `8281/8282/8283`，`control` 仅保留容器内使用。
+- 前端控制台现已拆分 Provider / Consumer 两套路由代理：资产、模板、钱包、治理查询走 Provider management；目录、谈判、传输走 Consumer management，不再把双节点职责混进一个 `/api/management`。
 
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
