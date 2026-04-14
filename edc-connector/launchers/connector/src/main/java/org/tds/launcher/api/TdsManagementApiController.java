@@ -19,6 +19,8 @@ import org.tds.contract.OnChainTransferStatus;
 import org.tds.core.bcos.BcosClientService;
 import org.tds.directory.NodeDirectoryRecord;
 import org.tds.directory.NodeDirectoryService;
+import org.tds.exchange.ExchangeEventRecord;
+import org.tds.exchange.ExchangeEventService;
 import org.tds.identity.DidService;
 import org.tds.identity.model.DidDocument;
 import org.tds.notary.TransferAuditService;
@@ -54,7 +56,9 @@ public class TdsManagementApiController {
     private final Supplier<NodeDirectoryService> nodeDirectoryServiceSupplier;
     private final Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier;
     private final Supplier<WalletServiceClient> walletServiceClientSupplier;
+    private final Supplier<ExchangeEventService> exchangeEventServiceSupplier;
     private final boolean tokenEnabled;
+    private final String localParticipantId;
     private final String localDid;
     private final String localPublicKeyBase64;
     private final String localServiceEndpoint;
@@ -84,7 +88,9 @@ public class TdsManagementApiController {
             Supplier<NodeDirectoryService> nodeDirectoryServiceSupplier,
             Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier,
             Supplier<WalletServiceClient> walletServiceClientSupplier,
+            Supplier<ExchangeEventService> exchangeEventServiceSupplier,
             boolean tokenEnabled,
+            String localParticipantId,
             String localDid,
             String localPublicKeyBase64,
             String localServiceEndpoint,
@@ -113,7 +119,9 @@ public class TdsManagementApiController {
         this.nodeDirectoryServiceSupplier = nodeDirectoryServiceSupplier;
         this.warehouseTemplateServiceSupplier = warehouseTemplateServiceSupplier;
         this.walletServiceClientSupplier = walletServiceClientSupplier;
+        this.exchangeEventServiceSupplier = exchangeEventServiceSupplier;
         this.tokenEnabled = tokenEnabled;
+        this.localParticipantId = defaultBlank(localParticipantId);
         this.localDid = localDid;
         this.localPublicKeyBase64 = localPublicKeyBase64 == null ? "" : localPublicKeyBase64;
         this.localServiceEndpoint = localServiceEndpoint == null ? "" : localServiceEndpoint;
@@ -143,7 +151,10 @@ public class TdsManagementApiController {
         var businessUsageService = businessUsageService();
         var tokenRewardService = tokenRewardService();
         var walletServiceClient = walletServiceClient();
+        var exchangeEventService = exchangeEventService();
         var body = new LinkedHashMap<String, Object>();
+        body.put("participantId", localParticipantId);
+        body.put("localDid", defaultBlank(localDid));
         body.put("blockchain", blockchainStatus());
         body.put("did", didStatus());
         body.put("contractAnchoring", serviceStatus(contractService != null && contractService.isReady(), "DataContractNotary"));
@@ -151,6 +162,7 @@ public class TdsManagementApiController {
         body.put("businessLedger", serviceStatus(businessUsageService != null && businessUsageService.isEnabled(), "BusinessUsageService"));
         body.put("token", serviceStatus(tokenRewardService != null && tokenRewardService.isChainReady(), "IncentiveToken"));
         body.put("wallet", walletStatus(walletServiceClient));
+        body.put("exchangeEvents", serviceStatus(exchangeEventService != null && exchangeEventService.isEnabled(), "ExchangeEventService"));
         body.put("identity", identityStatus());
         return json(body);
     }
@@ -367,15 +379,19 @@ public class TdsManagementApiController {
 
     @GET
     @Path("/transfers/{transferId}")
-    public Response transfer(@PathParam("transferId") String transferId) {
+    public Response transfer(@PathParam("transferId") String transferId,
+            @QueryParam("contractId") String contractId,
+            @QueryParam("assetId") String assetId) {
         var auditService = auditService();
         if (auditService == null) {
             return unavailable("TransferAuditService is not registered");
         }
 
-        var auditLog = auditService.findLatestAudit(transferId, null, null);
+        var auditLog = resolveAuditForTransferView(transferId, contractId, assetId);
         if (auditLog == null) {
-            return failure("No audit log found for transferId=" + transferId, Response.Status.NOT_FOUND);
+            return failure("No audit log found for transferId=" + transferId
+                    + ", contractId=" + firstNonBlank(contractId)
+                    + ", assetId=" + firstNonBlank(assetId), Response.Status.NOT_FOUND);
         }
         return json(mapAudit(auditLog));
     }
@@ -445,6 +461,56 @@ public class TdsManagementApiController {
                 "requesterUserId", requesterUserId == null ? "" : requesterUserId,
                 "items", businessUsageService.findRecent(publisherUserId, requesterUserId, limit).stream().map(this::mapUsage).toList()
         ));
+    }
+
+    @GET
+    @Path("/exchange-events")
+    public Response exchangeEvents(
+            @QueryParam("participantId") String participantId,
+            @QueryParam("negotiationId") String negotiationId,
+            @QueryParam("transferId") String transferId,
+            @QueryParam("contractId") String contractId,
+            @QueryParam("assetId") String assetId,
+            @DefaultValue("200") @QueryParam("limit") int limit) {
+        var exchangeEventService = exchangeEventService();
+        if (exchangeEventService == null || !exchangeEventService.isEnabled()) {
+            return unavailable("ExchangeEventService is not registered");
+        }
+
+        var scopedParticipantId = firstNonBlank(participantId, localParticipantId);
+        var items = exchangeEventService.findEvents(
+                scopedParticipantId,
+                firstNonBlank(negotiationId),
+                firstNonBlank(transferId),
+                firstNonBlank(contractId),
+                firstNonBlank(assetId),
+                Math.max(1, Math.min(limit, 1000)));
+
+        return json(Map.of(
+                "participantId", scopedParticipantId,
+                "negotiationId", firstNonBlank(negotiationId),
+                "transferId", firstNonBlank(transferId),
+                "contractId", firstNonBlank(contractId),
+                "assetId", firstNonBlank(assetId),
+                "limit", Math.max(1, Math.min(limit, 1000)),
+                "count", items.size(),
+                "items", items.stream().map(this::mapExchangeEvent).toList()
+        ));
+    }
+
+    @GET
+    @Path("/exchange-events/{eventId}")
+    public Response exchangeEvent(@PathParam("eventId") String eventId) {
+        var exchangeEventService = exchangeEventService();
+        if (exchangeEventService == null || !exchangeEventService.isEnabled()) {
+            return unavailable("ExchangeEventService is not registered");
+        }
+
+        var record = exchangeEventService.findByEventId(eventId);
+        if (record == null) {
+            return failure("No exchange event found for eventId=" + eventId, Response.Status.NOT_FOUND);
+        }
+        return json(mapExchangeEvent(record));
     }
 
     @POST
@@ -627,11 +693,18 @@ public class TdsManagementApiController {
         var settlementRequest = buildWalletSettlementRequest(usageRecord, request);
         var result = walletServiceClient.triggerSettlement(settlementRequest);
         if (result.failed()) {
+            recordManualSettlementEvent(usageRecord, null, request,
+                    "MANUAL_SETTLEMENT_FAILED", "FAILED", "手工触发钱包分账失败。", result.getFailureDetail());
             return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
         }
 
         // 手工触发场景下也要同步回写业务台账，保证运营侧查询口径不分自动/补偿。
         syncBusinessWalletOutcome(businessUsageService, usageRecord, result.getContent());
+        recordManualSettlementEvent(usageRecord, result.getContent(), request,
+                "MANUAL_SETTLEMENT_RECORDED",
+                firstNonBlank(result.getContent().getStatus(), "RECORDED"),
+                "手工触发钱包分账已记录。",
+                "");
         return json(mapWalletSettlement(result.getContent()));
     }
 
@@ -844,7 +917,9 @@ public class TdsManagementApiController {
         var didService = didService();
         var body = new LinkedHashMap<String, Object>();
         body.put("ready", didService != null && didService.isReady());
+        body.put("participantId", localParticipantId);
         body.put("localDid", localDid);
+        body.put("serviceEndpoint", localServiceEndpoint);
         return body;
     }
 
@@ -882,6 +957,10 @@ public class TdsManagementApiController {
 
     private WalletServiceClient walletServiceClient() {
         return walletServiceClientSupplier == null ? null : walletServiceClientSupplier.get();
+    }
+
+    private ExchangeEventService exchangeEventService() {
+        return exchangeEventServiceSupplier == null ? null : exchangeEventServiceSupplier.get();
     }
 
     private Map<String, Object> serviceStatus(boolean ready, String name) {
@@ -939,6 +1018,9 @@ public class TdsManagementApiController {
 
     private Map<String, Object> identityStatus() {
         var body = new LinkedHashMap<String, Object>();
+        body.put("participantId", localParticipantId);
+        body.put("localDid", defaultBlank(localDid));
+        body.put("serviceEndpoint", defaultBlank(localServiceEndpoint));
         var normalizedManagementMode = firstNonBlank(managementAuthMode, "none");
         body.put("managementAuthMode", normalizedManagementMode);
         body.put("managementAuthConfigured", !"none".equalsIgnoreCase(normalizedManagementMode));
@@ -1078,6 +1160,54 @@ public class TdsManagementApiController {
         return body;
     }
 
+    private AuditLog resolveAuditForTransferView(String transferId, String contractId, String assetId) {
+        var auditService = auditService();
+        if (auditService == null) {
+            return null;
+        }
+
+        var auditLog = auditService.findLatestAudit(transferId, null, firstNonBlank(contractId));
+        if (auditLog != null) {
+            return auditLog;
+        }
+
+        var businessUsageService = businessUsageService();
+        if (businessUsageService != null) {
+            var usageRecord = !isBlank(transferId) ? businessUsageService.findByTransferId(transferId) : null;
+            if (usageRecord == null && !isBlank(contractId)) {
+                usageRecord = businessUsageService.findLatestByContractId(contractId);
+            }
+            if (usageRecord == null && !isBlank(assetId)) {
+                usageRecord = businessUsageService.findLatestByAssetId(assetId);
+            }
+            if (usageRecord != null) {
+                auditLog = auditService.findLatestAudit(
+                        firstNonBlank(usageRecord.getTransferId()),
+                        null,
+                        firstNonBlank(usageRecord.getContractId()));
+                if (auditLog != null) {
+                    return auditLog;
+                }
+                auditLog = auditService.findLatestAuditByAssetId(firstNonBlank(usageRecord.getAssetId()));
+                if (auditLog != null) {
+                    return auditLog;
+                }
+            }
+        }
+
+        if (!isBlank(contractId)) {
+            auditLog = auditService.findLatestAudit(null, null, contractId);
+            if (auditLog != null) {
+                return auditLog;
+            }
+        }
+
+        if (!isBlank(assetId)) {
+            auditLog = auditService.findLatestAuditByAssetId(assetId);
+        }
+        return auditLog;
+    }
+
     private Map<String, Object> mapReward(TokenLedgerRecord reward) {
         var body = new LinkedHashMap<String, Object>();
         body.put("id", reward.getId());
@@ -1090,6 +1220,41 @@ public class TdsManagementApiController {
         body.put("txHash", reward.getTxHash());
         body.put("status", reward.getStatus());
         body.put("createTime", reward.getCreateTime());
+        return body;
+    }
+
+    private Map<String, Object> mapExchangeEvent(ExchangeEventRecord record) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("id", record.getId());
+        body.put("eventId", record.getEventId());
+        body.put("phase", record.getPhase());
+        body.put("eventType", record.getEventType());
+        body.put("state", record.getState());
+        body.put("message", record.getMessage());
+        body.put("errorDetail", record.getErrorDetail());
+        body.put("protocol", record.getProtocol());
+        body.put("negotiationId", record.getNegotiationId());
+        body.put("transferId", record.getTransferId());
+        body.put("contractId", record.getContractId());
+        body.put("assetId", record.getAssetId());
+        body.put("localParticipantId", record.getLocalParticipantId());
+        body.put("localNodeDid", record.getLocalNodeDid());
+        body.put("localConnectorRole", record.getLocalConnectorRole());
+        body.put("counterPartyId", record.getCounterPartyId());
+        body.put("counterPartyAddress", record.getCounterPartyAddress());
+        body.put("callbackAddress", record.getCallbackAddress());
+        body.put("connectorId", record.getConnectorId());
+        body.put("connectorName", record.getConnectorName());
+        body.put("publisherUserId", record.getPublisherUserId());
+        body.put("publisherOrgId", record.getPublisherOrgId());
+        body.put("ownerDeptId", record.getOwnerDeptId());
+        body.put("requesterUserId", record.getRequesterUserId());
+        body.put("requesterOrgId", record.getRequesterOrgId());
+        body.put("approvalTicket", record.getApprovalTicket());
+        body.put("usagePurpose", record.getUsagePurpose());
+        body.put("createTime", record.getCreateTime());
+        body.put("detailJson", record.getDetailJson());
+        body.put("detail", parseStructuredJson(record.getDetailJson()));
         return body;
     }
 
@@ -1252,6 +1417,20 @@ public class TdsManagementApiController {
 
     private Response json(Response.Status status, Object body) {
         return Response.status(status).entity(serialize(body)).type(MediaType.APPLICATION_JSON).build();
+    }
+
+    private Object parseStructuredJson(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            if (typeManager != null) {
+                return typeManager.getMapper().readValue(raw, Object.class);
+            }
+            return new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().readValue(raw, Object.class);
+        } catch (Exception ignored) {
+            return raw;
+        }
     }
 
     private String serialize(Object body) {
@@ -1489,6 +1668,55 @@ public class TdsManagementApiController {
         }
     }
 
+    private void recordManualSettlementEvent(PlatformUsageRecord usageRecord, WalletSettlementOutcome outcome,
+            WalletSettlementTriggerRequest request, String eventType, String state, String message, String errorDetail) {
+        var exchangeEventService = exchangeEventService();
+        if (exchangeEventService == null || !exchangeEventService.isEnabled()) {
+            return;
+        }
+
+        var record = new ExchangeEventRecord();
+        record.setPhase("SETTLEMENT");
+        record.setEventType(eventType);
+        record.setState(firstNonBlank(state));
+        record.setMessage(message);
+        record.setErrorDetail(firstNonBlank(errorDetail));
+        record.setTransferId(firstNonBlank(
+                outcome == null ? null : outcome.getTransferId(),
+                request == null ? null : request.getTransferId(),
+                usageRecord == null ? null : usageRecord.getTransferId()));
+        record.setContractId(firstNonBlank(
+                outcome == null ? null : outcome.getContractId(),
+                request == null ? null : request.getContractId(),
+                usageRecord == null ? null : usageRecord.getContractId()));
+        record.setAssetId(firstNonBlank(
+                outcome == null ? null : outcome.getAssetId(),
+                request == null ? null : request.getAssetId(),
+                usageRecord == null ? null : usageRecord.getAssetId()));
+        record.setLocalParticipantId(localParticipantId);
+        record.setLocalNodeDid(localDid);
+        record.setLocalConnectorRole("PROVIDER");
+        if (usageRecord != null) {
+            record.setConnectorId(firstNonBlank(usageRecord.getConnectorId()));
+            record.setConnectorName(firstNonBlank(usageRecord.getConnectorName()));
+            record.setPublisherUserId(firstNonBlank(usageRecord.getPublisherUserId()));
+            record.setPublisherOrgId(firstNonBlank(usageRecord.getPublisherOrgId()));
+            record.setOwnerDeptId(firstNonBlank(usageRecord.getOwnerDeptId()));
+            record.setRequesterUserId(firstNonBlank(usageRecord.getRequesterUserId()));
+            record.setRequesterOrgId(firstNonBlank(usageRecord.getRequesterOrgId()));
+            record.setApprovalTicket(firstNonBlank(usageRecord.getApprovalTicket()));
+            record.setUsagePurpose(firstNonBlank(usageRecord.getUsagePurpose()));
+        }
+        if (outcome != null) {
+            record.setDetailJson("{\"walletUserId\":\"" + safeJson(outcome.getWalletUserId())
+                    + "\",\"walletDid\":\"" + safeJson(outcome.getWalletDid())
+                    + "\",\"settlementAmount\":" + (outcome.getSettlementAmount() == null ? 0L : outcome.getSettlementAmount())
+                    + ",\"txHash\":\"" + safeJson(outcome.getTxHash())
+                    + "\",\"trigger\":\"manual\"}");
+        }
+        exchangeEventService.record(record);
+    }
+
     private String encodePathSegment(String value) {
         return URLEncoder.encode(firstNonBlank(value), StandardCharsets.UTF_8);
     }
@@ -1508,6 +1736,10 @@ public class TdsManagementApiController {
             }
         }
         return "";
+    }
+
+    private String safeJson(String value) {
+        return firstNonBlank(value).replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private Map<String, Object> store(String name, String description) {

@@ -5,6 +5,7 @@ import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.tds.core.bcos.BcosClientService;
+import org.tds.exchange.ExchangeEventService;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.business.BusinessUsageService;
 import org.tds.wallet.client.WalletServiceClient;
@@ -38,6 +39,8 @@ public class TokenIncentiveExtension implements ServiceExtension {
     private static final String BYTES_PER_TOKEN         = "tds.token.reward.bytes.per.token";
     private static final String DEFAULT_NODE_ADDRESS    = "tds.token.reward.default.node.address";
     private static final String DEFAULT_NODE_DID        = "tds.token.reward.default.node.did";
+    private static final String LOCAL_NODE_DID          = "tds.did.local.did";
+    private static final String PARTICIPANT_ID          = "edc.participant.id";
     // 台账 DB 复用 audit 配置
     private static final String AUDIT_DB_URL            = "tds.audit.db.url";
     private static final String AUDIT_DB_USER           = "tds.audit.db.user";
@@ -101,7 +104,18 @@ public class TokenIncentiveExtension implements ServiceExtension {
             var transferAuditService = context.hasService(TransferAuditService.class) ? context.getService(TransferAuditService.class) : null;
             var businessUsageService = context.hasService(BusinessUsageService.class) ? context.getService(BusinessUsageService.class) : null;
             var walletServiceClient = context.hasService(WalletServiceClient.class) ? context.getService(WalletServiceClient.class) : null;
-            var listener = new TransferRewardListener(monitor, tokenRewardService, transferAuditService, businessUsageService, walletServiceClient, defaultAddress, defaultDid);
+            var exchangeEventService = context.hasService(ExchangeEventService.class) ? context.getService(ExchangeEventService.class) : null;
+            var listener = new TransferRewardListener(
+                    monitor,
+                    tokenRewardService,
+                    transferAuditService,
+                    businessUsageService,
+                    walletServiceClient,
+                    exchangeEventService,
+                    context.getSetting(PARTICIPANT_ID, "tds-local-participant"),
+                    context.getSetting(LOCAL_NODE_DID, "did:tds:local-node"),
+                    defaultAddress,
+                    defaultDid);
             observable.registerListener(listener);
             monitor.info("[Token] TransferRewardListener registered. TDST rewards will be issued on transfer COMPLETED.");
         } else {

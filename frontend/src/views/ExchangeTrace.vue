@@ -1,0 +1,573 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import {
+  extractError,
+  getNegotiation,
+  getTransfer,
+  listConsumerExchangeEvents,
+  listProviderExchangeEvents,
+} from '../api/edc'
+
+const route = useRoute()
+
+const loading = ref(false)
+const consumerNegotiation = ref(null)
+const consumerTransfer = ref(null)
+const providerEvents = ref([])
+const consumerEvents = ref([])
+const providerEventQuery = ref({})
+const consumerEventQuery = ref({})
+const currentPage = ref(1)
+const pageSize = ref(20)
+const detailVisible = ref(false)
+const selectedRow = ref(null)
+
+const filters = ref(defaultFilters())
+
+function defaultFilters() {
+  return {
+    negotiationId: `${route.query.negotiationId || ''}`.trim(),
+    transferId: `${route.query.transferId || ''}`.trim(),
+    contractId: `${route.query.contractId || ''}`.trim(),
+    assetId: `${route.query.assetId || ''}`.trim(),
+    side: `${route.query.side || 'ALL'}`.trim() || 'ALL',
+    fetchLimit: Number(route.query.limit || 300) || 300,
+  }
+}
+
+const resolvedIds = computed(() => {
+  const negotiationId = firstNonBlank(
+    filters.value.negotiationId,
+    consumerNegotiation.value?.['@id'],
+    consumerNegotiation.value?.id,
+    extractEventField(consumerEvents.value, 'negotiationId', ['NEGOTIATION']),
+  )
+  const transferId = firstNonBlank(
+    filters.value.transferId,
+    consumerTransfer.value?.['@id'],
+    consumerTransfer.value?.id,
+    extractEventField(consumerEvents.value, 'transferId', ['TRANSFER', 'SETTLEMENT', 'REWARD']),
+    extractEventField(providerEvents.value, 'transferId', ['TRANSFER', 'SETTLEMENT', 'REWARD']),
+  )
+  const contractId = firstNonBlank(
+    filters.value.contractId,
+    consumerNegotiation.value?.contractAgreementId,
+    consumerNegotiation.value?.contractAgreement?.id,
+    consumerTransfer.value?.contractId,
+    extractEventField(consumerEvents.value, 'contractId', ['TRANSFER', 'NEGOTIATION', 'SETTLEMENT', 'REWARD']),
+    extractEventField(providerEvents.value, 'contractId', ['TRANSFER', 'NEGOTIATION', 'SETTLEMENT', 'REWARD']),
+  )
+  const assetId = firstNonBlank(
+    filters.value.assetId,
+    consumerTransfer.value?.assetId,
+    consumerNegotiation.value?.assetId,
+    consumerNegotiation.value?.contractAgreement?.assetId,
+    extractEventField(consumerEvents.value, 'assetId', ['TRANSFER', 'NEGOTIATION', 'SETTLEMENT', 'REWARD']),
+    extractEventField(providerEvents.value, 'assetId', ['TRANSFER', 'NEGOTIATION', 'SETTLEMENT', 'REWARD']),
+  )
+  return { negotiationId, transferId, contractId, assetId }
+})
+
+const mergedEvents = computed(() => {
+  const providerItems = (providerEvents.value || []).map((item) => ({
+    ...item,
+    side: 'PROVIDER',
+    sideLabel: 'Provider',
+  }))
+  const consumerItems = (consumerEvents.value || []).map((item) => ({
+    ...item,
+    side: 'CONSUMER',
+    sideLabel: 'Consumer',
+  }))
+
+  return [...providerItems, ...consumerItems]
+    .sort((left, right) => toTimestamp(right.createTime) - toTimestamp(left.createTime))
+})
+
+const filteredEvents = computed(() => {
+  const side = `${filters.value.side || 'ALL'}`.toUpperCase()
+  if (side === 'ALL') {
+    return mergedEvents.value
+  }
+  return mergedEvents.value.filter((item) => item.side === side)
+})
+
+const pagedEvents = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  return filteredEvents.value.slice(start, start + pageSize.value)
+})
+
+const summaryText = computed(() => {
+  const total = filteredEvents.value.length
+  const providerCount = providerEvents.value.length
+  const consumerCount = consumerEvents.value.length
+  return `共 ${total} 条事件，Provider ${providerCount} 条，Consumer ${consumerCount} 条`
+})
+
+const querySummary = computed(() => {
+  const parts = []
+  if (resolvedIds.value.negotiationId) parts.push(`谈判=${resolvedIds.value.negotiationId}`)
+  if (resolvedIds.value.transferId) parts.push(`传输=${resolvedIds.value.transferId}`)
+  if (resolvedIds.value.contractId) parts.push(`合同=${resolvedIds.value.contractId}`)
+  if (resolvedIds.value.assetId) parts.push(`资产=${resolvedIds.value.assetId}`)
+  return parts.length ? parts.join(' / ') : '当前展示最近交换事件'
+})
+
+const providerQueryText = computed(() => describeQuery('Provider', providerEventQuery.value))
+const consumerQueryText = computed(() => describeQuery('Consumer', consumerEventQuery.value))
+
+async function load() {
+  loading.value = true
+  detailVisible.value = false
+  selectedRow.value = null
+  providerEvents.value = []
+  consumerEvents.value = []
+  providerEventQuery.value = {}
+  consumerEventQuery.value = {}
+  consumerNegotiation.value = null
+  consumerTransfer.value = null
+
+  try {
+    const [negotiationResult, transferResult] = await Promise.allSettled([
+      filters.value.negotiationId ? getNegotiation(filters.value.negotiationId) : Promise.resolve(null),
+      filters.value.transferId ? getTransfer(filters.value.transferId) : Promise.resolve(null),
+    ])
+
+    consumerNegotiation.value = negotiationResult.status === 'fulfilled' ? negotiationResult.value : null
+    consumerTransfer.value = transferResult.status === 'fulfilled' ? transferResult.value : null
+
+    if (negotiationResult.status === 'rejected') {
+      ElMessage.warning(`读取谈判详情失败: ${extractError(negotiationResult.reason)}`)
+    }
+    if (transferResult.status === 'rejected') {
+      ElMessage.warning(`读取传输详情失败: ${extractError(transferResult.reason)}`)
+    }
+
+    const consumerQuery = buildConsumerEventQuery()
+    const initialProviderQuery = buildProviderEventQuery()
+    consumerEventQuery.value = consumerQuery
+    providerEventQuery.value = initialProviderQuery
+
+    const [providerEventsResult, consumerEventsResult] = await Promise.allSettled([
+      listProviderExchangeEvents(initialProviderQuery),
+      listConsumerExchangeEvents(consumerQuery),
+    ])
+
+    let nextProviderEvents = providerEventsResult.status === 'fulfilled'
+      ? (providerEventsResult.value?.items || [])
+      : []
+    let nextConsumerEvents = consumerEventsResult.status === 'fulfilled'
+      ? (consumerEventsResult.value?.items || [])
+      : []
+
+    if (providerEventsResult.status === 'rejected') {
+      ElMessage.warning(`读取 Provider 交换日志失败: ${extractError(providerEventsResult.reason)}`)
+    }
+    if (consumerEventsResult.status === 'rejected') {
+      ElMessage.warning(`读取 Consumer 交换日志失败: ${extractError(consumerEventsResult.reason)}`)
+    }
+
+    const bridgedAssetId = firstNonBlank(
+      resolvedIds.value.assetId,
+      extractEventField(nextConsumerEvents, 'assetId', ['TRANSFER', 'NEGOTIATION', 'SETTLEMENT', 'REWARD']),
+      extractEventField(nextProviderEvents, 'assetId', ['TRANSFER', 'NEGOTIATION', 'SETTLEMENT', 'REWARD']),
+    )
+
+    if (bridgedAssetId && !initialProviderQuery.assetId) {
+      const providerBridgeQuery = { assetId: bridgedAssetId, limit: normalizeLimit(filters.value.fetchLimit) }
+      const providerBridgeResult = await listProviderExchangeEvents(providerBridgeQuery)
+      if ((providerBridgeResult?.items || []).length >= nextProviderEvents.length) {
+        nextProviderEvents = providerBridgeResult?.items || []
+        providerEventQuery.value = providerBridgeQuery
+      }
+    }
+
+    if (bridgedAssetId && !consumerQuery.assetId && !nextConsumerEvents.length) {
+      const consumerBridgeQuery = { assetId: bridgedAssetId, limit: normalizeLimit(filters.value.fetchLimit) }
+      const consumerBridgeResult = await listConsumerExchangeEvents(consumerBridgeQuery)
+      if ((consumerBridgeResult?.items || []).length > nextConsumerEvents.length) {
+        nextConsumerEvents = consumerBridgeResult?.items || []
+        consumerEventQuery.value = consumerBridgeQuery
+      }
+    }
+
+    providerEvents.value = nextProviderEvents
+    consumerEvents.value = nextConsumerEvents
+    currentPage.value = 1
+  } catch (error) {
+    ElMessage.error(`读取交换追踪失败: ${extractError(error)}`)
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetFilters() {
+  filters.value = {
+    negotiationId: '',
+    transferId: '',
+    contractId: '',
+    assetId: '',
+    side: 'ALL',
+    fetchLimit: 300,
+  }
+  currentPage.value = 1
+  pageSize.value = 20
+  load()
+}
+
+function buildConsumerEventQuery() {
+  const limit = normalizeLimit(filters.value.fetchLimit)
+  if (resolvedIds.value.contractId) {
+    return { contractId: resolvedIds.value.contractId, limit }
+  }
+  if (resolvedIds.value.negotiationId) {
+    return { negotiationId: resolvedIds.value.negotiationId, limit }
+  }
+  if (resolvedIds.value.transferId) {
+    return { transferId: resolvedIds.value.transferId, limit }
+  }
+  if (resolvedIds.value.assetId) {
+    return { assetId: resolvedIds.value.assetId, limit }
+  }
+  return { limit }
+}
+
+function buildProviderEventQuery() {
+  const limit = normalizeLimit(filters.value.fetchLimit)
+  const bridgeAssetId = firstNonBlank(
+    resolvedIds.value.assetId,
+    consumerTransfer.value?.assetId,
+    consumerNegotiation.value?.assetId,
+    consumerNegotiation.value?.contractAgreement?.assetId,
+  )
+  if (bridgeAssetId) {
+    return { assetId: bridgeAssetId, limit }
+  }
+  if (filters.value.assetId) {
+    return { assetId: filters.value.assetId, limit }
+  }
+  if (filters.value.contractId) {
+    return { contractId: filters.value.contractId, limit }
+  }
+  if (filters.value.negotiationId) {
+    return { negotiationId: filters.value.negotiationId, limit }
+  }
+  if (filters.value.transferId) {
+    return { transferId: filters.value.transferId, limit }
+  }
+  return { limit }
+}
+
+function openDetail(row) {
+  selectedRow.value = row
+  detailVisible.value = true
+}
+
+function handlePageChange(page) {
+  currentPage.value = page
+}
+
+function handlePageSizeChange(size) {
+  pageSize.value = size
+  currentPage.value = 1
+}
+
+function rowIndex(index) {
+  return (currentPage.value - 1) * pageSize.value + index + 1
+}
+
+function stateTagType(state) {
+  const normalized = `${state || ''}`.toUpperCase()
+  if (['FINALIZED', 'COMPLETED', 'VERIFIED', 'AGREED', 'RECORDED', 'CONFIRMED', 'ANCHORED', 'LOCAL_RECORDED'].includes(normalized)) return 'success'
+  if (['REQUESTED', 'INITIATED', 'STARTUP_REQUESTED', 'STARTING_REQUESTED', 'COMPLETING_REQUESTED', 'INITIAL'].includes(normalized)) return 'info'
+  if (['PROVISIONING', 'SUSPENDED', 'PENDING'].includes(normalized)) return 'warning'
+  if (['TERMINATED', 'FAILED', 'ERROR', 'SKIPPED'].includes(normalized)) return 'danger'
+  return 'info'
+}
+
+function formatValue(value) {
+  return value || '-'
+}
+
+function formatTime(value) {
+  if (!value) return '-'
+  const timestamp = toTimestamp(value)
+  if (!timestamp) return value
+  return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
+}
+
+function formatJson(value) {
+  if (!value) return ''
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
+}
+
+function toTimestamp(value) {
+  const timestamp = Date.parse(value || '')
+  return Number.isNaN(timestamp) ? 0 : timestamp
+}
+
+function firstNonBlank(...values) {
+  return values.find((value) => `${value || ''}`.trim()) || ''
+}
+
+function normalizeLimit(limit) {
+  return Math.max(20, Math.min(1000, Number(limit) || 300))
+}
+
+function extractEventField(items, key, preferredPhases = []) {
+  const list = Array.isArray(items) ? items : []
+  for (const phase of preferredPhases) {
+    const value = firstNonBlank(...list
+      .filter((item) => `${item?.phase || ''}`.toUpperCase() === `${phase || ''}`.toUpperCase())
+      .map((item) => item?.[key]))
+    if (value) {
+      return value
+    }
+  }
+  return firstNonBlank(...list.map((item) => item?.[key]))
+}
+
+function formatNode(item) {
+  return [formatValue(item.phase), formatValue(item.eventType)].join(' / ')
+}
+
+function formatConnector(item) {
+  return firstNonBlank(item.connectorName, item.connectorId, item.localParticipantId, '-')
+}
+
+function formatUsers(item) {
+  const publisher = firstNonBlank(item.publisherUserId, '-')
+  const requester = firstNonBlank(item.requesterUserId, '-')
+  return `${publisher} -> ${requester}`
+}
+
+function formatBriefMessage(item) {
+  return firstNonBlank(item.message, item.errorDetail, '-')
+}
+
+function describeQuery(label, query) {
+  const entries = Object.entries(query || {}).filter(([key, value]) => key !== 'limit' && `${value || ''}`.trim())
+  if (!entries.length) {
+    return `${label} 最近 ${query?.limit || normalizeLimit(filters.value.fetchLimit)} 条`
+  }
+  const [key, value] = entries[0]
+  return `${label} 按 ${key} = ${value}`
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="view-shell" v-loading="loading">
+    <section class="page-banner">
+      <span class="page-kicker">Exchange Trace</span>
+      <h2 class="page-title">交换追踪列表</h2>
+      <p class="page-description">
+        一行就是一个关键节点。输入谈判 ID、传输 ID、合同 ID 或资产 ID 中任意一个，就能把 Provider 和 Consumer 的交换日志拉成一个可翻页列表。
+      </p>
+    </section>
+
+    <section class="panel-grid">
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">查询条件</h3>
+              <p class="panel-subtitle">推荐优先填传输 ID 或资产 ID；如果不填，页面会展示最近事件。</p>
+            </div>
+            <div class="toolbar">
+              <el-button type="primary" @click="load">查询</el-button>
+              <el-button plain @click="resetFilters">重置</el-button>
+            </div>
+          </div>
+
+          <div class="trace-filter-grid">
+            <el-input v-model="filters.negotiationId" placeholder="合同谈判 ID" clearable />
+            <el-input v-model="filters.transferId" placeholder="传输 ID" clearable />
+            <el-input v-model="filters.contractId" placeholder="合同协议 ID" clearable />
+            <el-input v-model="filters.assetId" placeholder="资产 ID" clearable />
+            <el-select v-model="filters.side" placeholder="侧别">
+              <el-option label="全部" value="ALL" />
+              <el-option label="Provider" value="PROVIDER" />
+              <el-option label="Consumer" value="CONSUMER" />
+            </el-select>
+            <el-input-number v-model="filters.fetchLimit" :min="20" :max="1000" controls-position="right" />
+          </div>
+
+          <div class="trace-summary">
+            <span class="chip">{{ summaryText }}</span>
+            <span class="chip">{{ querySummary }}</span>
+            <span class="chip">{{ providerQueryText }}</span>
+            <span class="chip">{{ consumerQueryText }}</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card" data-span="12">
+        <div class="panel-inner">
+          <div class="panel-heading">
+            <div>
+              <h3 class="panel-title">交换事件列表</h3>
+              <p class="panel-subtitle">重点看时间、侧别、节点、状态、资产、合同、传输和错误信息。</p>
+            </div>
+          </div>
+
+          <el-empty
+            v-if="!filteredEvents.length"
+            description="当前条件下没有查到交换事件，可以换一个传输 ID、合同 ID 或资产 ID 再试。"
+          />
+
+          <template v-else>
+            <el-table :data="pagedEvents" border stripe size="small" class="trace-table">
+              <el-table-column label="#" width="70">
+                <template #default="scope">
+                  {{ rowIndex(scope.$index) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="时间" min-width="170">
+                <template #default="{ row }">
+                  {{ formatTime(row.createTime) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="侧别" width="110">
+                <template #default="{ row }">
+                  <el-tag :type="row.side === 'PROVIDER' ? 'success' : 'primary'">{{ row.sideLabel }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="节点" min-width="180" show-overflow-tooltip>
+                <template #default="{ row }">
+                  {{ formatNode(row) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="140">
+                <template #default="{ row }">
+                  <el-tag :type="stateTagType(row.state)">{{ formatValue(row.state) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="assetId" label="资产 ID" min-width="220" show-overflow-tooltip />
+              <el-table-column prop="contractId" label="合同 ID" min-width="220" show-overflow-tooltip />
+              <el-table-column prop="transferId" label="传输 ID" min-width="220" show-overflow-tooltip />
+              <el-table-column label="发布 Connector" min-width="180" show-overflow-tooltip>
+                <template #default="{ row }">
+                  {{ formatConnector(row) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="发布/申请用户" min-width="180" show-overflow-tooltip>
+                <template #default="{ row }">
+                  {{ formatUsers(row) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="说明" min-width="260" show-overflow-tooltip>
+                <template #default="{ row }">
+                  {{ formatBriefMessage(row) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="详情" width="100" fixed="right">
+                <template #default="{ row }">
+                  <el-button link type="primary" @click="openDetail(row)">查看</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <div class="table-footer">
+              <el-pagination
+                v-model:current-page="currentPage"
+                v-model:page-size="pageSize"
+                background
+                layout="total, sizes, prev, pager, next"
+                :page-sizes="[20, 50, 100]"
+                :total="filteredEvents.length"
+                @current-change="handlePageChange"
+                @size-change="handlePageSizeChange"
+              />
+            </div>
+          </template>
+        </div>
+      </article>
+    </section>
+
+    <el-drawer v-model="detailVisible" title="事件详情" size="42%">
+      <template v-if="selectedRow">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="时间">{{ formatTime(selectedRow.createTime) }}</el-descriptions-item>
+          <el-descriptions-item label="侧别">{{ selectedRow.sideLabel }}</el-descriptions-item>
+          <el-descriptions-item label="节点">{{ formatNode(selectedRow) }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ formatValue(selectedRow.state) }}</el-descriptions-item>
+          <el-descriptions-item label="谈判 ID">{{ formatValue(selectedRow.negotiationId) }}</el-descriptions-item>
+          <el-descriptions-item label="合同 ID">{{ formatValue(selectedRow.contractId) }}</el-descriptions-item>
+          <el-descriptions-item label="传输 ID">{{ formatValue(selectedRow.transferId) }}</el-descriptions-item>
+          <el-descriptions-item label="资产 ID">{{ formatValue(selectedRow.assetId) }}</el-descriptions-item>
+          <el-descriptions-item label="发布 Connector">{{ formatConnector(selectedRow) }}</el-descriptions-item>
+          <el-descriptions-item label="本地 Participant">{{ formatValue(selectedRow.localParticipantId) }}</el-descriptions-item>
+          <el-descriptions-item label="本地 DID">{{ formatValue(selectedRow.localNodeDid) }}</el-descriptions-item>
+          <el-descriptions-item label="对端 Participant">{{ formatValue(selectedRow.counterPartyId) }}</el-descriptions-item>
+          <el-descriptions-item label="对端地址">{{ formatValue(selectedRow.counterPartyAddress) }}</el-descriptions-item>
+          <el-descriptions-item label="回调地址">{{ formatValue(selectedRow.callbackAddress) }}</el-descriptions-item>
+          <el-descriptions-item label="发布用户">{{ formatValue(selectedRow.publisherUserId) }}</el-descriptions-item>
+          <el-descriptions-item label="申请用户">{{ formatValue(selectedRow.requesterUserId) }}</el-descriptions-item>
+          <el-descriptions-item label="审批单">{{ formatValue(selectedRow.approvalTicket) }}</el-descriptions-item>
+          <el-descriptions-item label="业务用途">{{ formatValue(selectedRow.usagePurpose) }}</el-descriptions-item>
+          <el-descriptions-item label="说明">{{ formatValue(selectedRow.message) }}</el-descriptions-item>
+          <el-descriptions-item label="错误详情">{{ formatValue(selectedRow.errorDetail) }}</el-descriptions-item>
+        </el-descriptions>
+
+        <pre v-if="selectedRow.detail" class="trace-detail">{{ formatJson(selectedRow.detail) }}</pre>
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<style scoped>
+.trace-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.trace-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.trace-table {
+  margin-top: 8px;
+}
+
+.table-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.trace-detail {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(21, 32, 29, 0.06);
+  color: var(--tds-ink);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+@media (max-width: 1280px) {
+  .trace-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .trace-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .table-footer {
+    justify-content: center;
+  }
+}
+</style>

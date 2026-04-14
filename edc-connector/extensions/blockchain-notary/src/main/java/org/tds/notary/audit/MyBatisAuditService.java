@@ -7,10 +7,12 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.tds.exchange.ExchangeEventRecord;
 import org.tds.directory.NodeDirectoryMapper;
 import org.tds.directory.NodeDirectoryRecord;
 import org.tds.notary.business.PlatformUsageMapper;
 import org.tds.notary.business.PlatformUsageRecord;
+import org.tds.notary.exchange.ExchangeEventLogMapper;
 import org.tds.warehouse.WarehouseTemplateMapper;
 import org.tds.warehouse.WarehouseTemplateRecord;
 
@@ -35,6 +37,7 @@ public class MyBatisAuditService {
         // 显式 SQL 映射，避免运行时依赖 MyBatis-Plus SQL 注入器。
         configuration.addMapper(AuditLogMapper.class);
         configuration.addMapper(PlatformUsageMapper.class);
+        configuration.addMapper(ExchangeEventLogMapper.class);
         configuration.addMapper(WarehouseTemplateMapper.class);
         configuration.addMapper(NodeDirectoryMapper.class);
 
@@ -88,6 +91,16 @@ public class MyBatisAuditService {
         }
     }
 
+    public AuditLog findLatestByAssetId(String assetId) {
+        if (sqlSessionFactory == null || assetId == null || assetId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(AuditLogMapper.class).findLatestByAssetId(assetId);
+        }
+    }
+
     public void insertUsage(PlatformUsageRecord record) {
         if (sqlSessionFactory == null) {
             throw new IllegalStateException("Audit service has not been initialized.");
@@ -128,6 +141,16 @@ public class MyBatisAuditService {
         }
     }
 
+    public PlatformUsageRecord findLatestUsageByAssetId(String assetId) {
+        if (sqlSessionFactory == null || assetId == null || assetId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(PlatformUsageMapper.class).findLatestByAssetId(assetId);
+        }
+    }
+
     public java.util.List<PlatformUsageRecord> findRecentUsages(String publisherUserId, String requesterUserId, int limit) {
         if (sqlSessionFactory == null) {
             return java.util.List.of();
@@ -135,6 +158,38 @@ public class MyBatisAuditService {
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             return session.getMapper(PlatformUsageMapper.class).findRecent(publisherUserId, requesterUserId, Math.max(1, limit));
+        }
+    }
+
+    public void insertExchangeEvent(ExchangeEventRecord record) {
+        if (sqlSessionFactory == null) {
+            throw new IllegalStateException("Audit service has not been initialized.");
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            session.getMapper(ExchangeEventLogMapper.class).insert(record);
+        }
+    }
+
+    public ExchangeEventRecord findExchangeEventByEventId(String eventId) {
+        if (sqlSessionFactory == null || eventId == null || eventId.isBlank()) {
+            return null;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(ExchangeEventLogMapper.class).findByEventId(eventId);
+        }
+    }
+
+    public java.util.List<ExchangeEventRecord> findExchangeEvents(String localParticipantId, String negotiationId,
+            String transferId, String contractId, String assetId, int limit) {
+        if (sqlSessionFactory == null) {
+            return java.util.List.of();
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(ExchangeEventLogMapper.class)
+                    .findEvents(localParticipantId, negotiationId, transferId, contractId, assetId, Math.max(1, limit));
         }
     }
 

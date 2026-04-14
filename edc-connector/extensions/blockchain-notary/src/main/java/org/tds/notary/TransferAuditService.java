@@ -60,12 +60,15 @@ public class TransferAuditService {
         if (auditLog.getContractId() == null) {
             auditLog.setContractId("");
         }
+        normalize(auditLog);
 
         if (auditEnabled && auditService != null) {
             try {
                 auditService.insertLog(auditLog);
                 monitor.debug("[Audit] Persisted data-plane completion. transferId=" + auditLog.getTransferId());
             } catch (Exception e) {
+                monitor.warning("[Audit] Failed to persist audit log for transferId="
+                        + auditLog.getTransferId() + ": " + e.getMessage());
                 remember(auditLog);
                 return ServiceResult.unexpected("Failed to persist audit log: " + e.getMessage());
             }
@@ -168,6 +171,13 @@ public class TransferAuditService {
         return lookupByContractId(contractId);
     }
 
+    public AuditLog findLatestAuditByAssetId(String assetId) {
+        if (assetId == null || assetId.isBlank()) {
+            return null;
+        }
+        return auditEnabled && auditService != null ? auditService.findLatestByAssetId(assetId) : null;
+    }
+
     public boolean isChainReady() {
         return onChainService != null && onChainService.isReady();
     }
@@ -204,6 +214,7 @@ public class TransferAuditService {
     }
 
     private void updateAudit(AuditLog auditLog) {
+        normalize(auditLog);
         if (auditEnabled && auditService != null && auditLog.getId() != null) {
             try {
                 auditService.updateLog(auditLog);
@@ -212,6 +223,39 @@ public class TransferAuditService {
             }
         }
         remember(auditLog);
+    }
+
+    private void normalize(AuditLog auditLog) {
+        if (auditLog == null) {
+            return;
+        }
+        auditLog.setTransferId(defaultBlank(auditLog.getTransferId()));
+        auditLog.setContractId(defaultBlank(auditLog.getContractId()));
+        auditLog.setAssetId(defaultBlank(auditLog.getAssetId()));
+        auditLog.setTransferType(defaultBlank(auditLog.getTransferType()));
+        auditLog.setNodeDid(defaultBlank(auditLog.getNodeDid()));
+        auditLog.setConnectorId(defaultBlank(auditLog.getConnectorId()));
+        auditLog.setConnectorName(defaultBlank(auditLog.getConnectorName()));
+        auditLog.setPublisherUserId(defaultBlank(auditLog.getPublisherUserId()));
+        auditLog.setPublisherOrgId(defaultBlank(auditLog.getPublisherOrgId()));
+        auditLog.setOwnerDeptId(defaultBlank(auditLog.getOwnerDeptId()));
+        auditLog.setRequesterUserId(defaultBlank(auditLog.getRequesterUserId()));
+        auditLog.setRequesterOrgId(defaultBlank(auditLog.getRequesterOrgId()));
+        auditLog.setApprovalTicket(defaultBlank(auditLog.getApprovalTicket()));
+        auditLog.setUsagePurpose(defaultBlank(auditLog.getUsagePurpose()));
+        auditLog.setBlockHash(defaultBlank(auditLog.getBlockHash()));
+        auditLog.setCreateTime(defaultBlank(auditLog.getCreateTime()));
+        auditLog.setDataHash(defaultBlank(auditLog.getDataHash()));
+        auditLog.setStatus(defaultBlank(auditLog.getStatus()));
+        auditLog.setErrorDetail(defaultBlank(auditLog.getErrorDetail()));
+        auditLog.setRewardNodeAddress(defaultBlank(auditLog.getRewardNodeAddress()));
+        auditLog.setRewardNodeDid(defaultBlank(auditLog.getRewardNodeDid()));
+        auditLog.setRawQuery(defaultBlank(auditLog.getRawQuery()));
+        auditLog.setDataSizeBytes(auditLog.getDataSizeBytes() == null ? 0L : auditLog.getDataSizeBytes());
+    }
+
+    private String defaultBlank(String value) {
+        return value == null ? "" : value;
     }
 
     private void mergeBusinessContext(AuditLog auditLog, TransferProcess process) {

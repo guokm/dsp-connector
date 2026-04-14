@@ -30,6 +30,12 @@ const routes = [
     meta: { title: '数据传输', icon: 'Connection' },
   },
   {
+    path: '/exchange-trace',
+    name: 'ExchangeTrace',
+    component: () => import('../views/ExchangeTrace.vue'),
+    meta: { title: '交换追踪', icon: 'Tickets' },
+  },
+  {
     path: '/tokens',
     name: 'Tokens',
     component: () => import('../views/Tokens.vue'),

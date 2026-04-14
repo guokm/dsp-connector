@@ -3,6 +3,8 @@ package org.tds.token;
 import org.eclipse.edc.connector.controlplane.transfer.spi.observe.TransferProcessListener;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.tds.exchange.ExchangeEventRecord;
+import org.tds.exchange.ExchangeEventService;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.audit.AuditLog;
 import org.tds.notary.business.BusinessUsageService;
@@ -44,6 +46,9 @@ public class TransferRewardListener implements TransferProcessListener {
     private final TransferAuditService transferAuditService;
     private final BusinessUsageService businessUsageService;
     private final WalletServiceClient walletServiceClient;
+    private final ExchangeEventService exchangeEventService;
+    private final String localParticipantId;
+    private final String localNodeDid;
     private final String defaultNodeAddress;
     private final String defaultNodeDid;
 
@@ -52,6 +57,9 @@ public class TransferRewardListener implements TransferProcessListener {
             TransferAuditService transferAuditService,
             BusinessUsageService businessUsageService,
             WalletServiceClient walletServiceClient,
+            ExchangeEventService exchangeEventService,
+            String localParticipantId,
+            String localNodeDid,
             String defaultNodeAddress,
             String defaultNodeDid) {
         this.monitor = monitor;
@@ -59,6 +67,9 @@ public class TransferRewardListener implements TransferProcessListener {
         this.transferAuditService = transferAuditService;
         this.businessUsageService = businessUsageService;
         this.walletServiceClient = walletServiceClient;
+        this.exchangeEventService = exchangeEventService;
+        this.localParticipantId = localParticipantId;
+        this.localNodeDid = localNodeDid;
         this.defaultNodeAddress = defaultNodeAddress;
         this.defaultNodeDid = defaultNodeDid;
     }
@@ -83,11 +94,15 @@ public class TransferRewardListener implements TransferProcessListener {
         if ((nodeAddress == null || nodeAddress.isBlank()) && tokenRewardService.isChainReady()) {
             monitor.warning("[Token] No reward node address for transfer " + process.getId()
                     + "; skipping reward. Set tds.token.reward.default.node.address in config.");
+            recordRewardEvent(process, auditLog, null, null,
+                    "REWARD_SKIPPED", "SKIPPED", "未找到奖励接收节点地址，已跳过奖励。");
             return;
         }
         if ((nodeAddress == null || nodeAddress.isBlank()) && (nodeDid == null || nodeDid.isBlank())) {
             monitor.warning("[Token] No reward node DID/address for transfer " + process.getId()
                     + "; skipping reward.");
+            recordRewardEvent(process, auditLog, null, null,
+                    "REWARD_SKIPPED", "SKIPPED", "未找到奖励接收节点 DID/地址，已跳过奖励。");
             return;
         }
 
@@ -101,12 +116,16 @@ public class TransferRewardListener implements TransferProcessListener {
             var outcome = result.getContent();
             monitor.info("[Token] Reward issued. ledgerRecordId=" + outcome.recordId());
             syncBusinessReward(process, auditLog, nodeAddress, nodeDid, outcome);
+            recordRewardEvent(process, auditLog, outcome, null,
+                    "REWARD_RECORDED", outcome.status(), "奖励台账已记录。");
             syncWalletSettlement(process, outcome);
         } else {
             monitor.warning("[Token] Reward failed: " + result.getFailureDetail());
             syncBusinessReward(process, auditLog, nodeAddress, nodeDid,
                     new TokenRewardOutcome(null, contractId + ":" + nodeAddress, contractId, 0L,
                             "CHAIN_ERROR:" + result.getFailureDetail(), "FAILED"));
+            recordRewardEvent(process, auditLog, null, result.getFailureDetail(),
+                    "REWARD_FAILED", "FAILED", "奖励发放失败。");
         }
     }
 
@@ -132,10 +151,14 @@ public class TransferRewardListener implements TransferProcessListener {
         if (result.failed()) {
             monitor.warning("[Wallet] Failed to record wallet settlement for transfer "
                     + process.getId() + ": " + result.getFailureDetail());
+            recordSettlementEvent(process, usageRecord, null, result.getFailureDetail(),
+                    "SETTLEMENT_FAILED", "FAILED", "钱包分账写入失败。");
             return;
         }
 
         syncBusinessWallet(usageRecord, result.getContent());
+        recordSettlementEvent(process, usageRecord, result.getContent(), null,
+                "SETTLEMENT_RECORDED", result.getContent().getStatus(), "钱包分账已记录。");
     }
 
     /**
@@ -145,6 +168,89 @@ public class TransferRewardListener implements TransferProcessListener {
     public void terminated(TransferProcess process) {
         monitor.info("[Token] Transfer TERMINATED. processId=" + process.getId()
                 + " reason=" + process.getErrorDetail());
+        recordRewardEvent(process, null, null, process.getErrorDetail(),
+                "REWARD_SKIPPED", "SKIPPED", "传输已终止，本次不发放奖励。");
+    }
+
+    private void recordRewardEvent(TransferProcess process, AuditLog auditLog, TokenRewardOutcome outcome,
+            String errorDetail, String eventType, String state, String message) {
+        if (exchangeEventService == null || !exchangeEventService.isEnabled() || process == null) {
+            return;
+        }
+
+        var record = new ExchangeEventRecord();
+        record.setPhase("REWARD");
+        record.setEventType(eventType);
+        record.setState(firstNonBlank(state, outcome == null ? null : outcome.status(), ""));
+        record.setMessage(message);
+        record.setErrorDetail(firstNonBlank(errorDetail, outcome == null ? null : outcome.txHash(), ""));
+        record.setProtocol(firstNonBlank(process.getProtocol(), ""));
+        record.setTransferId(firstNonBlank(process.getId(), ""));
+        record.setContractId(firstNonBlank(process.getContractId(), outcome == null ? null : outcome.contractId(), ""));
+        record.setAssetId(firstNonBlank(process.getAssetId(), auditLog == null ? null : auditLog.getAssetId(), ""));
+        record.setLocalParticipantId(firstNonBlank(localParticipantId, ""));
+        record.setLocalNodeDid(firstNonBlank(localNodeDid, ""));
+        record.setLocalConnectorRole(process.getType() == null ? "" : process.getType().name());
+        record.setCounterPartyAddress(firstNonBlank(process.getCounterPartyAddress(), ""));
+        if (auditLog != null) {
+            record.setConnectorId(firstNonBlank(auditLog.getConnectorId(), ""));
+            record.setConnectorName(firstNonBlank(auditLog.getConnectorName(), ""));
+            record.setPublisherUserId(firstNonBlank(auditLog.getPublisherUserId(), ""));
+            record.setPublisherOrgId(firstNonBlank(auditLog.getPublisherOrgId(), ""));
+            record.setOwnerDeptId(firstNonBlank(auditLog.getOwnerDeptId(), ""));
+            record.setRequesterUserId(firstNonBlank(auditLog.getRequesterUserId(), ""));
+            record.setRequesterOrgId(firstNonBlank(auditLog.getRequesterOrgId(), ""));
+            record.setApprovalTicket(firstNonBlank(auditLog.getApprovalTicket(), ""));
+            record.setUsagePurpose(firstNonBlank(auditLog.getUsagePurpose(), ""));
+        }
+        if (outcome != null) {
+            record.setDetailJson("{\"rewardId\":\"" + safe(outcome.rewardId()) + "\",\"rewardAmount\":" + outcome.rewardAmount()
+                    + ",\"txHash\":\"" + safe(outcome.txHash()) + "\"}");
+        }
+        exchangeEventService.record(record);
+    }
+
+    private void recordSettlementEvent(TransferProcess process, PlatformUsageRecord usageRecord, WalletSettlementOutcome outcome,
+            String errorDetail, String eventType, String state, String message) {
+        if (exchangeEventService == null || !exchangeEventService.isEnabled() || process == null) {
+            return;
+        }
+
+        var record = new ExchangeEventRecord();
+        record.setPhase("SETTLEMENT");
+        record.setEventType(eventType);
+        record.setState(firstNonBlank(state, outcome == null ? null : outcome.getStatus(), ""));
+        record.setMessage(message);
+        record.setErrorDetail(firstNonBlank(errorDetail, ""));
+        record.setProtocol(firstNonBlank(process.getProtocol(), ""));
+        record.setTransferId(firstNonBlank(process.getId(), outcome == null ? null : outcome.getTransferId(), ""));
+        record.setContractId(firstNonBlank(process.getContractId(), outcome == null ? null : outcome.getContractId(), ""));
+        record.setAssetId(firstNonBlank(process.getAssetId(), outcome == null ? null : outcome.getAssetId(), usageRecord == null ? null : usageRecord.getAssetId(), ""));
+        record.setLocalParticipantId(firstNonBlank(localParticipantId, ""));
+        record.setLocalNodeDid(firstNonBlank(localNodeDid, ""));
+        record.setLocalConnectorRole(process.getType() == null ? "" : process.getType().name());
+        record.setCounterPartyAddress(firstNonBlank(process.getCounterPartyAddress(), ""));
+        if (usageRecord != null) {
+            record.setConnectorId(firstNonBlank(usageRecord.getConnectorId(), ""));
+            record.setConnectorName(firstNonBlank(usageRecord.getConnectorName(), ""));
+            record.setPublisherUserId(firstNonBlank(usageRecord.getPublisherUserId(), ""));
+            record.setPublisherOrgId(firstNonBlank(usageRecord.getPublisherOrgId(), ""));
+            record.setOwnerDeptId(firstNonBlank(usageRecord.getOwnerDeptId(), ""));
+            record.setRequesterUserId(firstNonBlank(usageRecord.getRequesterUserId(), ""));
+            record.setRequesterOrgId(firstNonBlank(usageRecord.getRequesterOrgId(), ""));
+            record.setApprovalTicket(firstNonBlank(usageRecord.getApprovalTicket(), ""));
+            record.setUsagePurpose(firstNonBlank(usageRecord.getUsagePurpose(), ""));
+        }
+        if (outcome != null) {
+            record.setDetailJson("{\"walletUserId\":\"" + safe(outcome.getWalletUserId()) + "\",\"walletDid\":\"" + safe(outcome.getWalletDid())
+                    + "\",\"settlementAmount\":" + (outcome.getSettlementAmount() == null ? 0L : outcome.getSettlementAmount())
+                    + ",\"txHash\":\"" + safe(outcome.getTxHash()) + "\"}");
+        }
+        exchangeEventService.record(record);
+    }
+
+    private String safe(String value) {
+        return firstNonBlank(value, "").replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     // ---------- helpers ----------

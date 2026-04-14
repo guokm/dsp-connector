@@ -112,6 +112,8 @@ public class TokenRewardService {
                                        String nodeDid, long dataSizeBytes) {
         String resolvedContractId = contractId == null || contractId.isBlank() ? "unknown-transfer" : contractId;
         String rewardId = buildRewardId(resolvedContractId, nodeAddress, nodeDid);
+        String ledgerNodeAddress = resolveLedgerNodeAddress(nodeAddress, nodeDid);
+        String resolvedNodeDid = nodeDid == null ? "" : nodeDid.strip();
         var existing = findByRewardId(rewardId);
         if (existing != null) {
             monitor.info("[Token] Reward already exists. rewardId=" + rewardId + " status=" + existing.getStatus());
@@ -132,8 +134,8 @@ public class TokenRewardService {
         var record = new TokenLedgerRecord();
         record.setRewardId(rewardId);
         record.setContractId(resolvedContractId);
-        record.setNodeAddress(nodeAddress);
-        record.setNodeDid(nodeDid);
+        record.setNodeAddress(ledgerNodeAddress);
+        record.setNodeDid(resolvedNodeDid);
         record.setRewardAmount(amount);
         record.setDataSizeBytes(dataSizeBytes);
         record.setTxHash("PENDING");
@@ -143,7 +145,7 @@ public class TokenRewardService {
         Long recordId = insertLedger(record);
 
         // --- 2. 异步/同步调用链上铸币 ---
-        if (isChainReady()) {
+        if (isChainReady() && nodeAddress != null && !nodeAddress.isBlank()) {
             var chainResult = callRewardTransfer(rewardId, resolvedContractId, nodeAddress, amount);
             if (chainResult.succeeded()) {
                 record.setTxHash(fitLedgerTxHash(chainResult.getContent()));
@@ -156,10 +158,16 @@ public class TokenRewardService {
             }
             updateLedger(record);
         } else {
-            record.setTxHash(LOCAL_ONLY_TX_HASH);
+            if (isChainReady()) {
+                monitor.warning("[Token] Chain is ready but reward node address is empty. "
+                        + "Falling back to local token ledger only for contractId=" + resolvedContractId);
+                record.setTxHash("LOCAL_ONLY:MISSING_NODE_ADDRESS");
+            } else {
+                record.setTxHash(LOCAL_ONLY_TX_HASH);
+                monitor.warning("[Token] Chain not ready; TDST reward queued locally for contractId=" + resolvedContractId);
+            }
             record.setStatus(STATUS_LOCAL_RECORDED);
             updateLedger(record);
-            monitor.warning("[Token] Chain not ready; TDST reward queued locally for contractId=" + resolvedContractId);
         }
 
         return recordId != null
@@ -298,5 +306,15 @@ public class TokenRewardService {
             return normalized;
         }
         return normalized.substring(0, MAX_LEDGER_TX_HASH_LENGTH - 3) + "...";
+    }
+
+    private String resolveLedgerNodeAddress(String nodeAddress, String nodeDid) {
+        if (nodeAddress != null && !nodeAddress.isBlank()) {
+            return nodeAddress.strip();
+        }
+        if (nodeDid != null && !nodeDid.isBlank()) {
+            return "DID:" + nodeDid.strip();
+        }
+        return "LOCAL_ONLY:UNRESOLVED_NODE";
     }
 }

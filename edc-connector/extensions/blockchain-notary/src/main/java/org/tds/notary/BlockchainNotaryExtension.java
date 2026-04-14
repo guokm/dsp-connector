@@ -1,13 +1,18 @@
 package org.tds.notary;
 
+import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.observe.ContractNegotiationObservable;
 import org.eclipse.edc.connector.controlplane.transfer.spi.observe.TransferProcessObservable;
 import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
+import org.tds.contract.ContractExchangeEventListener;
+import org.tds.exchange.ExchangeEventService;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.directory.NodeDirectoryService;
 import org.tds.notary.business.BusinessUsageService;
 import org.tds.notary.audit.MyBatisAuditService;
+import org.tds.notary.exchange.AuditExchangeEventService;
+import org.tds.notary.exchange.TransferExchangeEventListener;
 import org.tds.warehouse.WarehouseTemplateRegistry;
 import org.tds.warehouse.WarehouseTemplateService;
 import org.tds.wallet.client.WalletServiceClient;
@@ -23,6 +28,8 @@ public class BlockchainNotaryExtension implements ServiceExtension {
     private static final String WALLET_SERVICE_API_KEY = "tds.wallet.service.api-key";
     private static final String WALLET_SERVICE_TIMEOUT_MS = "tds.wallet.service.timeout.ms";
     private static final String WAREHOUSE_TEMPLATES_FILE = "tds.warehouse.templates.file";
+    private static final String LOCAL_NODE_DID = "tds.did.local.did";
+    private static final String PARTICIPANT_ID = "edc.participant.id";
     private MyBatisAuditService auditService;
 
     @Override
@@ -56,6 +63,7 @@ public class BlockchainNotaryExtension implements ServiceExtension {
                 ? context.getService(DataContractOnChainService.class)
                 : null;
         var businessUsageService = new BusinessUsageService(context.getMonitor(), auditService, auditEnabled);
+        var exchangeEventService = new AuditExchangeEventService(context.getMonitor(), auditService, auditEnabled);
         var transferAuditService = new TransferAuditService(context.getMonitor(), auditService, auditEnabled, onChainService, businessUsageService);
         var nodeDirectoryService = new NodeDirectoryService(context.getMonitor(), auditService, auditEnabled);
         var warehouseTemplateService = new WarehouseTemplateService(
@@ -81,6 +89,7 @@ public class BlockchainNotaryExtension implements ServiceExtension {
                 walletServiceTimeoutMs);
         context.registerService(TransferAuditService.class, transferAuditService);
         context.registerService(BusinessUsageService.class, businessUsageService);
+        context.registerService(ExchangeEventService.class, exchangeEventService);
         context.registerService(NodeDirectoryService.class, nodeDirectoryService);
         context.registerService(WarehouseTemplateService.class, warehouseTemplateService);
         context.registerService(WalletServiceClient.class, walletServiceClient);
@@ -88,9 +97,26 @@ public class BlockchainNotaryExtension implements ServiceExtension {
 
         if (context.hasService(TransferProcessObservable.class)) {
             context.getService(TransferProcessObservable.class).registerListener(new TransferAuditListener(context.getMonitor(), transferAuditService));
+            context.getService(TransferProcessObservable.class).registerListener(new TransferExchangeEventListener(
+                    context.getMonitor(),
+                    exchangeEventService,
+                    businessUsageService,
+                    context.getSetting(PARTICIPANT_ID, "tds-local-participant"),
+                    context.getSetting(LOCAL_NODE_DID, "did:tds:local-node")));
             context.getMonitor().info("TransferAuditListener registered. Transfer completion will now finalize on-chain audit records.");
         } else {
             context.getMonitor().warning("TransferProcessObservable is unavailable, audit finalization will rely on manual triggers.");
+        }
+
+        if (context.hasService(ContractNegotiationObservable.class)) {
+            context.getService(ContractNegotiationObservable.class).registerListener(new ContractExchangeEventListener(
+                    context.getMonitor(),
+                    exchangeEventService,
+                    context.getSetting(PARTICIPANT_ID, "tds-local-participant"),
+                    context.getSetting(LOCAL_NODE_DID, "did:tds:local-node")));
+            context.getMonitor().info("ContractExchangeEventListener registered. Negotiation milestones will be written into exchange_event_log.");
+        } else {
+            context.getMonitor().warning("ContractNegotiationObservable is unavailable, exchange negotiation trace will be skipped.");
         }
     }
 

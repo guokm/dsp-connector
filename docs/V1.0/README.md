@@ -38,15 +38,17 @@
 2. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/端口、安全与身份认证说明.md)
 3. [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
 4. [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
-5. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/tds-business-sdk接口对象与测试示例.md)
+5. [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
+6. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/tds-business-sdk接口对象与测试示例.md)
 
 这组文档回答：
 
 1. Connector 暴露哪些接口、走哪些端口
 2. 数据交换一条链路怎么跑
 3. 业务系统该怎么接 SDK 和 `/tds/*`
-4. 链关闭时哪些表替代链上可信事实
-5. 当前哪些是配置预留，哪些已经补成真实能力
+4. 手工联调时每一步到底该怎么 `curl`
+5. 链关闭时哪些表替代链上可信事实
+6. 当前哪些是配置预留，哪些已经补成真实能力
 
 ## 3. 部署与运维
 
@@ -116,8 +118,9 @@
 5. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/端口、安全与身份认证说明.md)
 6. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
 7. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
-8. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Linux部署指南.md)
-9. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)
+8. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
+9. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Linux部署指南.md)
+10. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 

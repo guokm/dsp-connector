@@ -392,9 +392,18 @@ export async function healthCheck() {
   }
 }
 
-export async function getTdsStatus() {
+export async function getProviderTdsStatus() {
   const response = await providerHttp.get('/tds/status')
   return response.data
+}
+
+export async function getConsumerTdsStatus() {
+  const response = await consumerHttp.get('/tds/status')
+  return response.data
+}
+
+export async function getTdsStatus() {
+  return getProviderTdsStatus()
 }
 
 export async function getTdsPersistence() {
@@ -442,6 +451,29 @@ export async function recordTransferBusinessContext(payload) {
 
 export async function getTdsBusinessTransfer(transferId) {
   const response = await providerHttp.get(`/tds/business/transfers/${encodeURIComponent(transferId)}`)
+  return response.data
+}
+
+async function listExchangeEvents(client, params = {}) {
+  const response = await client.get('/tds/exchange-events', { params })
+  return response.data
+}
+
+export async function listProviderExchangeEvents(params = {}) {
+  return listExchangeEvents(providerHttp, params)
+}
+
+export async function listConsumerExchangeEvents(params = {}) {
+  return listExchangeEvents(consumerHttp, params)
+}
+
+export async function getProviderExchangeEvent(eventId) {
+  const response = await providerHttp.get(`/tds/exchange-events/${encodeURIComponent(eventId)}`)
+  return response.data
+}
+
+export async function getConsumerExchangeEvent(eventId) {
+  const response = await consumerHttp.get(`/tds/exchange-events/${encodeURIComponent(eventId)}`)
   return response.data
 }
 

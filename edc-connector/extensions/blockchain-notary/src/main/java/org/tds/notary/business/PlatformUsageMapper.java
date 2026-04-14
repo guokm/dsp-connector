@@ -146,6 +146,46 @@ public interface PlatformUsageMapper {
     PlatformUsageRecord findLatestByContractId(@Param("contractId") String contractId);
 
     @Select("""
+            SELECT id,
+                   transfer_id AS transferId,
+                   contract_id AS contractId,
+                   asset_id AS assetId,
+                   connector_id AS connectorId,
+                   connector_name AS connectorName,
+                   publisher_user_id AS publisherUserId,
+                   publisher_org_id AS publisherOrgId,
+                   owner_dept_id AS ownerDeptId,
+                   requester_user_id AS requesterUserId,
+                   requester_org_id AS requesterOrgId,
+                   approval_ticket AS approvalTicket,
+                   usage_purpose AS usagePurpose,
+                   provider_node_did AS providerNodeDid,
+                   reward_node_address AS rewardNodeAddress,
+                   reward_node_did AS rewardNodeDid,
+                   data_hash AS dataHash,
+                   data_size_bytes AS dataSizeBytes,
+                   transfer_status AS transferStatus,
+                   reward_status AS rewardStatus,
+                   reward_amount AS rewardAmount,
+                   reward_tx_hash AS rewardTxHash,
+                   wallet_user_id AS walletUserId,
+                   wallet_name AS walletName,
+                   wallet_address AS walletAddress,
+                   wallet_did AS walletDid,
+                   settlement_ratio_bps AS settlementRatioBps,
+                   settlement_status AS settlementStatus,
+                   settlement_amount AS settlementAmount,
+                   settlement_tx_hash AS settlementTxHash,
+                   create_time AS createTime,
+                   update_time AS updateTime
+            FROM platform_usage_ledger
+            WHERE asset_id = #{assetId}
+            ORDER BY id DESC
+            LIMIT 1
+            """)
+    PlatformUsageRecord findLatestByAssetId(@Param("assetId") String assetId);
+
+    @Select("""
             <script>
             SELECT id,
                    transfer_id AS transferId,

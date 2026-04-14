@@ -130,7 +130,52 @@ CREATE TABLE IF NOT EXISTS platform_usage_ledger (
   COMMENT='平台业务发布、使用与分账台账';
 
 -- ---------------------------------------------------------------------------
--- 表4: warehouse_query_template  —— 数仓查询模板维护表
+-- 表4: exchange_event_log  —— 交换关键事件日志
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS exchange_event_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
+    event_id VARCHAR(128) NOT NULL COMMENT '事件业务标识',
+    phase VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'NEGOTIATION / TRANSFER / REWARD / SETTLEMENT / BUSINESS',
+    event_type VARCHAR(64) NOT NULL DEFAULT '' COMMENT '事件类型',
+    state VARCHAR(64) NOT NULL DEFAULT '' COMMENT '状态快照',
+    message VARCHAR(512) NOT NULL DEFAULT '' COMMENT '事件说明',
+    error_detail TEXT COMMENT '错误详情',
+    protocol VARCHAR(128) NOT NULL DEFAULT '' COMMENT 'DSP 协议版本',
+    negotiation_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '谈判 ID',
+    transfer_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '传输 ID',
+    contract_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '合同 ID',
+    asset_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '资产 ID',
+    local_participant_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '本端 participantId',
+    local_node_did VARCHAR(256) NOT NULL DEFAULT '' COMMENT '本端节点 DID',
+    local_connector_role VARCHAR(32) NOT NULL DEFAULT '' COMMENT '本端在该流程中的角色 PROVIDER / CONSUMER',
+    counter_party_id VARCHAR(256) NOT NULL DEFAULT '' COMMENT '对端 participantId / DID',
+    counter_party_address VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '对端协议地址',
+    callback_address VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '回调地址',
+    connector_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '业务 Connector 标识',
+    connector_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '业务 Connector 名称',
+    publisher_user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '发布账号 ID',
+    publisher_org_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '发布机构 ID',
+    owner_dept_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '归属部门 ID',
+    requester_user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '使用申请账号 ID',
+    requester_org_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '使用申请机构 ID',
+    approval_ticket VARCHAR(256) NOT NULL DEFAULT '' COMMENT '审批单号',
+    usage_purpose VARCHAR(256) NOT NULL DEFAULT '' COMMENT '使用目的',
+    create_time VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间（ISO-8601）',
+    detail_json LONGTEXT COMMENT '补充上下文 JSON',
+    UNIQUE KEY uk_event_id (event_id),
+    INDEX idx_exchange_negotiation_id (negotiation_id),
+    INDEX idx_exchange_transfer_id (transfer_id),
+    INDEX idx_exchange_contract_id (contract_id),
+    INDEX idx_exchange_asset_id (asset_id),
+    INDEX idx_exchange_participant_id (local_participant_id),
+    INDEX idx_exchange_phase (phase),
+    INDEX idx_exchange_create_time (create_time)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COMMENT='交换关键事件日志';
+
+-- ---------------------------------------------------------------------------
+-- 表5: warehouse_query_template  —— 数仓查询模板维护表
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS warehouse_query_template (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
@@ -164,7 +209,7 @@ CREATE TABLE IF NOT EXISTS warehouse_query_template (
   COMMENT='数仓查询模板维护表';
 
 -- ---------------------------------------------------------------------------
--- 表5: did_cache  —— DID 本地镜像（可选，加速链上 DID 查询）
+-- 表6: did_cache  —— DID 本地镜像（可选，加速链上 DID 查询）
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS did_cache (
     did VARCHAR(256) NOT NULL PRIMARY KEY COMMENT 'DID 标识符',
@@ -186,7 +231,7 @@ CREATE TABLE IF NOT EXISTS did_cache (
 USE tds_wallet;
 
 -- ---------------------------------------------------------------------------
--- 表6: user_wallet_account  —— 钱包主档
+-- 表7: user_wallet_account  —— 钱包主档
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS user_wallet_account (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
@@ -211,7 +256,7 @@ CREATE TABLE IF NOT EXISTS user_wallet_account (
   COMMENT='钱包主档';
 
 -- ---------------------------------------------------------------------------
--- 表7: wallet_connector_binding  —— 钱包与 Connector 绑定关系
+-- 表8: wallet_connector_binding  —— 钱包与 Connector 绑定关系
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS wallet_connector_binding (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
@@ -238,7 +283,7 @@ CREATE TABLE IF NOT EXISTS wallet_connector_binding (
   COMMENT='钱包与 Connector 绑定关系';
 
 -- ---------------------------------------------------------------------------
--- 表8: wallet_settlement_ledger  —— 钱包分账流水
+-- 表9: wallet_settlement_ledger  —— 钱包分账流水
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS wallet_settlement_ledger (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',

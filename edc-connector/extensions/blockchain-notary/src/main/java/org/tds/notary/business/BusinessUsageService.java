@@ -198,6 +198,10 @@ public class BusinessUsageService {
         return isEnabled() ? auditService.findLatestUsageByContractId(contractId) : null;
     }
 
+    public PlatformUsageRecord findLatestByAssetId(String assetId) {
+        return isEnabled() ? auditService.findLatestUsageByAssetId(assetId) : null;
+    }
+
     public List<PlatformUsageRecord> findRecent(String publisherUserId, String requesterUserId, int limit) {
         return isEnabled() ? auditService.findRecentUsages(publisherUserId, requesterUserId, Math.max(1, limit)) : List.of();
     }

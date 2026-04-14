@@ -441,12 +441,27 @@ if [ "${RECEIVED_COUNT}" -lt 1 ]; then
 fi
 success "接收端已收到 ${RECEIVED_COUNT} 条 PUSH 记录"
 
-AUDIT_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${PROVIDER_MGMT_URL}/tds/transfers/${TRANSFER_ID}" || true)"
-LOCAL_AUDIT_STATUS="$(printf '%s' "${AUDIT_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); print(data.get('status',''))" 2>/dev/null || true)"
+AUDIT_QUERY_URL="${PROVIDER_MGMT_URL}/tds/transfers/${TRANSFER_ID}?contractId=${AGREEMENT_ID}&assetId=${ASSET_ID}"
+AUDIT_WAIT_SECONDS="${AUDIT_WAIT_SECONDS:-18}"
+AUDIT_WAIT_INTERVAL="${AUDIT_WAIT_INTERVAL:-3}"
+AUDIT_ELAPSED=0
+AUDIT_RESPONSE=""
+LOCAL_AUDIT_STATUS=""
+while [ "${AUDIT_ELAPSED}" -lt "${AUDIT_WAIT_SECONDS}" ]; do
+  AUDIT_RESPONSE="$(exec_json_get "${PROVIDER_SERVICE}" "${AUDIT_QUERY_URL}" || true)"
+  LOCAL_AUDIT_STATUS="$(printf '%s' "${AUDIT_RESPONSE}" | python3 -c "import json,sys; data=json.load(sys.stdin); print(data.get('status',''))" 2>/dev/null || true)"
+  if [ -n "${LOCAL_AUDIT_STATUS}" ]; then
+    break
+  fi
+  info "本地审计暂未返回，等待 ${AUDIT_WAIT_INTERVAL}s ... (${AUDIT_ELAPSED}/${AUDIT_WAIT_SECONDS}s)"
+  sleep "${AUDIT_WAIT_INTERVAL}"
+  AUDIT_ELAPSED=$((AUDIT_ELAPSED + AUDIT_WAIT_INTERVAL))
+done
+
 if [ -n "${LOCAL_AUDIT_STATUS}" ]; then
   success "本地审计已落账: ${LOCAL_AUDIT_STATUS}"
 else
-  warn "本地审计接口暂未返回 localAudit，请结合 Provider 日志进一步确认。"
+  warn "本地审计接口暂未返回审计记录，请结合 Provider 日志或交换追踪页进一步确认。"
 fi
 
 step "STEP 12 / 触发平台到用户的钱包分账"

@@ -31,7 +31,6 @@ public class BlockchainContractExtension implements ServiceExtension {
     private static final String ANCHOR_ENABLED        = "tds.contract.anchor.enabled";
     private static final String NOTARY_ADDRESS        = "tds.blockchain.contract.notary.address";
     private static final String LOCAL_NODE_DID        = "tds.did.local.did";
-
     @Override
     public String name() {
         return "TDS Blockchain (FISCO BCOS) Smart Contract Anchor Extension";
@@ -41,6 +40,7 @@ public class BlockchainContractExtension implements ServiceExtension {
     public void initialize(ServiceExtensionContext context) {
         var monitor = context.getMonitor();
         monitor.info("[ContractAnchor] Initializing blockchain data contract anchor extension...");
+        String localDid = context.getSetting(LOCAL_NODE_DID, "did:tds:local-node");
 
         // 获取 BCOS 客户端
         BcosClientService bcosClientService = null;
@@ -61,26 +61,23 @@ public class BlockchainContractExtension implements ServiceExtension {
         context.registerService(DataContractOnChainService.class, onChainService);
         monitor.info("[ContractAnchor] DataContractOnChainService registered.");
 
-        boolean enabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(ANCHOR_ENABLED, true);
-        if (!enabled) {
-            monitor.warning("[ContractAnchor] Negotiation anchor listener disabled. Set tds.chain.master.enabled=true to activate chain anchoring.");
-            return;
-        }
-
         // 获取 DID 服务（blockchain-identity 模块提供）
         DidService didService = null;
         if (context.hasService(DidService.class)) {
             didService = context.getService(DidService.class);
         }
 
-        String localDid = context.getSetting(LOCAL_NODE_DID, "did:tds:local-node");
+        boolean anchorEnabled = context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(ANCHOR_ENABLED, true);
 
         // 注册谈判监听器到 EDC Observable
         var observable = context.getService(ContractNegotiationObservable.class);
         if (observable != null) {
-            var listener = new NegotiationAnchorListener(monitor, onChainService, didService, localDid);
-            observable.registerListener(listener);
-            monitor.info("[ContractAnchor] NegotiationAnchorListener registered. Contracts will be anchored on FINALIZED.");
+            if (anchorEnabled) {
+                observable.registerListener(new NegotiationAnchorListener(monitor, onChainService, didService, localDid));
+                monitor.info("[ContractAnchor] NegotiationAnchorListener registered. Contracts will be anchored on FINALIZED.");
+            } else {
+                monitor.warning("[ContractAnchor] Chain anchoring is disabled. Negotiation exchange events will be registered by the audit module when available.");
+            }
         } else {
             monitor.warning("[ContractAnchor] ContractNegotiationObservable not found in EDC context. "
                     + "Ensure control-plane-core is on the classpath.");

@@ -124,4 +124,36 @@ public interface AuditLogMapper {
             LIMIT 1
             """)
     AuditLog findLatestByContractId(@Param("contractId") String contractId);
+
+    @Select("""
+            SELECT id,
+                   transfer_id AS transferId,
+                   contract_id AS contractId,
+                   asset_id AS assetId,
+                   transfer_type AS transferType,
+                   node_did AS nodeDid,
+                   connector_id AS connectorId,
+                   connector_name AS connectorName,
+                   publisher_user_id AS publisherUserId,
+                   publisher_org_id AS publisherOrgId,
+                   owner_dept_id AS ownerDeptId,
+                   requester_user_id AS requesterUserId,
+                   requester_org_id AS requesterOrgId,
+                   approval_ticket AS approvalTicket,
+                   usage_purpose AS usagePurpose,
+                   block_hash AS blockHash,
+                   create_time AS createTime,
+                   data_hash AS dataHash,
+                   data_size_bytes AS dataSizeBytes,
+                   status,
+                   error_detail AS errorDetail,
+                   reward_node_address AS rewardNodeAddress,
+                   reward_node_did AS rewardNodeDid,
+                   raw_query AS rawQuery
+            FROM audit_log
+            WHERE asset_id = #{assetId}
+            ORDER BY id DESC
+            LIMIT 1
+            """)
+    AuditLog findLatestByAssetId(@Param("assetId") String assetId);
 }

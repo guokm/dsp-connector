@@ -11,6 +11,7 @@ import org.eclipse.edc.web.spi.configuration.ApiContext;
 import org.tds.contract.DataContractOnChainService;
 import org.tds.core.bcos.BcosClientService;
 import org.tds.directory.NodeDirectoryService;
+import org.tds.exchange.ExchangeEventService;
 import org.tds.identity.DidService;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.business.BusinessUsageService;
@@ -23,6 +24,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
     private static final String LOCAL_NODE_DID = "tds.did.local.did";
     private static final String LOCAL_NODE_PUBLIC_KEY = "tds.did.local.publicKeyBase64";
     private static final String LOCAL_NODE_ENDPOINT = "tds.did.local.serviceEndpoint";
+    private static final String PARTICIPANT_ID = "edc.participant.id";
     private static final String TOKEN_ENABLED = "tds.token.enabled";
     private static final String LEGACY_API_KEY = "edc.api.auth.key";
     private static final String MANAGEMENT_AUTH_TYPE = "web.http.management.auth.type";
@@ -88,7 +90,9 @@ public class TdsManagementApiExtension implements ServiceExtension {
                 () -> context.hasService(NodeDirectoryService.class) ? context.getService(NodeDirectoryService.class) : null,
                 () -> context.hasService(WarehouseTemplateService.class) ? context.getService(WarehouseTemplateService.class) : null,
                 () -> context.hasService(WalletServiceClient.class) ? context.getService(WalletServiceClient.class) : null,
+                () -> context.hasService(ExchangeEventService.class) ? context.getService(ExchangeEventService.class) : null,
                 context.getSetting(TOKEN_ENABLED, false),
+                context.getSetting(PARTICIPANT_ID, "tds-local-participant"),
                 context.getSetting(LOCAL_NODE_DID, "did:tds:local-node"),
                 context.getSetting(LOCAL_NODE_PUBLIC_KEY, ""),
                 context.getSetting(LOCAL_NODE_ENDPOINT, ""),
