@@ -915,6 +915,94 @@ EDC 把“服务能力”和“HTTP 暴露”分开了。
 
 因为从源码上看，它们明显属于 dedicated data plane 形态，而你们当前是单 runtime Connector 底座，不应该在文档里宣称“已经启用”。
 
+### 20.5 当前设计还需要继续收口的地方
+
+对照官方源码后，当前 TDS 设计已经走在正确路线上，但离“生产级可信数据空间底座”还有几处要持续收口。
+
+#### 20.5.1 Management 认证还处在过渡态
+
+当前项目已经把官方 `auth-configuration / auth-tokenbased / auth-delegated` 依赖带进来了，但实际默认运行口径仍然是：
+
+1. `edc.api.auth.key=password`
+2. `/api/management/*` 继续用 legacy API Key
+
+这让本地联调很方便，但生产口径还不够稳。
+
+更合理的演进路线是：
+
+1. 生产切到 `web.http.management.auth.type=delegated`
+2. 对接企业 IAM / JWKS
+3. 再把 `/tds/*` 的业务主体校验作为第二层业务鉴权
+
+也就是说，当前“能跑”不等于“认证模型已经完全收口”。
+
+#### 20.5.2 DSP 协议身份仍然是联调模式
+
+官方 DSP 身份链路是基于 `IdentityService` SPI 的。  
+当前项目虽然没有绕开这套设计，但默认实现还是：
+
+`tds.identity.protocol.mode=iam-mock`
+
+这适合开发和联调，不适合正式跨组织互联。  
+如果后续要做真实合作方接入，就要继续补：
+
+1. 正式的协议身份凭证签发与校验
+2. TLS 与网关暴露口径
+3. DID `serviceEndpoint` 与真实网关地址一致性
+
+#### 20.5.3 端口语义已经正确，但对外说明还要严格区分“运行时端口”和“宿主机映射端口”
+
+从源码看，把 `default / management / protocol / control` 拆成四个独立端口是正确的。  
+当前真正的问题不是端口拆错了，而是对外说明里很容易把下面三件事讲混：
+
+1. Connector 运行时监听端口 `8181/8182/8183/8184`
+2. Provider 宿主机端口 `8181/8182/8183`
+3. Consumer 宿主机端口 `8281/8282/8283`
+
+这会直接导致：
+
+1. `catalog/request` 请求打错口
+2. `counterPartyAddress` 填成 management 地址
+3. 运维把 `8184` 误认为“服务没开”
+
+所以这块不是代码问题，而是必须持续用文档、网关和脚本把口径压实。
+
+#### 20.5.4 `/tds/*` 业务身份过滤器方向是对的，但默认关闭不适合直接上生产
+
+源码上你们已经补了第二层业务身份能力，这是非常正确的增强。  
+但当前默认配置仍然是：
+
+1. `tds.identity.business-auth.enabled=false`
+2. `tds.identity.business-auth.mode=none`
+
+也就是说，当前 `/tds/*` 更多还是“管理面认证通过后即可访问”的状态。  
+如果要直接对接企业业务系统，这一层最好至少切到：
+
+1. `header` 模式，由企业网关透传可信主体
+2. 或短期 `api-key` 模式做测试环境隔离
+
+#### 20.5.5 `public / provision` 虽然预留了，但 dedicated data plane 能力还没有真正落地
+
+这件事本身不是 bug，但必须讲清楚边界：
+
+1. 现在预留 `8185/8186` 是为了兼容未来 dedicated data plane 架构
+2. 不代表当前单 runtime 已具备完整的 dedicated data plane 生产能力
+3. 如果后续真要拆 control plane / data plane，就还需要补 public/provision 对应的运行时、部署、网关、监控与权限模型
+
+#### 20.5.6 DID、协议入口、网关域名三者未来必须统一
+
+当前本地演示里可以先用：
+
+`http://localhost:8183/api/protocol/2025-1`
+
+但生产上真正稳定的口径应该是：
+
+1. 外部合作方访问网关域名
+2. DID `serviceEndpoint` 指向网关域名
+3. 网关再转发到内部 `8183`
+
+如果这三者不统一，后续合作方目录、谈判、协议调用和审计排障都会越来越乱。
+
 ## 21. 建议的源码阅读顺序
 
 如果团队里有人要继续深入 EDC 源码，我建议按这个顺序读：

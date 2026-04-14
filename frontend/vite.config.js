@@ -22,11 +22,13 @@ export default defineConfig({
         target: process.env.VITE_PROVIDER_EDC_API || process.env.VITE_EDC_API || 'http://localhost:8182',
         changeOrigin: true,
         secure: false,
+        rewrite: (path) => path.replace(/^\/api\/provider\/management/, '/api/management'),
       },
       '/api/consumer/management': {
         target: process.env.VITE_CONSUMER_EDC_API || 'http://localhost:8282',
         changeOrigin: true,
         secure: false,
+        rewrite: (path) => path.replace(/^\/api\/consumer\/management/, '/api/management'),
       },
       '/api/management': {
         target: process.env.VITE_EDC_API || 'http://localhost:8182',
