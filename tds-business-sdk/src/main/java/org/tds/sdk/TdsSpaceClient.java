@@ -135,6 +135,16 @@ public class TdsSpaceClient {
     }
 
     /**
+     * 直接发起 DELETE 请求并解析 JSON。
+     *
+     * @param path 管理接口路径
+     * @return 服务返回的 JSON；空响应时返回空对象
+     */
+    public JsonNode deleteJson(String path) {
+        return parseJson(send("DELETE", path, Map.of(), null));
+    }
+
+    /**
      * 查询当前节点的区块链、DID、钱包、Token 等运行状态。
      *
      * @return 响应包含 {@code blockchain}、{@code did}、{@code wallet}、{@code token} 等字段
@@ -289,6 +299,17 @@ public class TdsSpaceClient {
     }
 
     /**
+     * 查询单个钱包主档。
+     *
+     * @param walletUserId 钱包用户 ID
+     * @param queryParams 支持 {@code connectorDid}、{@code connectorId}
+     * @return 钱包主档 JSON
+     */
+    public JsonNode getWallet(String walletUserId, Map<String, ?> queryParams) {
+        return getJson("/tds/wallets/" + encodePathSegment(requireNonBlank(walletUserId, "walletUserId is required")), queryParams);
+    }
+
+    /**
      * 给钱包 DID 充值。
      * <p>
      * 常用入参字段：
@@ -314,6 +335,16 @@ public class TdsSpaceClient {
     }
 
     /**
+     * 查询单笔钱包充值流水。
+     *
+     * @param rechargeId 充值流水 ID
+     * @return 充值流水 JSON
+     */
+    public JsonNode getWalletRecharge(String rechargeId) {
+        return getJson("/tds/wallet-recharges/" + encodePathSegment(requireNonBlank(rechargeId, "rechargeId is required")));
+    }
+
+    /**
      * 触发平台到用户钱包的分账补偿。
      *
      * @param payload 分账触发 JSON；至少需要 {@code transferId} 或 {@code contractId}，以及 {@code rewardAmount}
@@ -321,6 +352,26 @@ public class TdsSpaceClient {
      */
     public JsonNode triggerWalletSettlement(Object payload) {
         return postJson("/tds/wallet-settlements/trigger", payload);
+    }
+
+    /**
+     * 查询钱包分账流水。
+     *
+     * @param queryParams 支持 {@code walletUserId}、{@code connectorDid}、{@code connectorId}、{@code limit}
+     * @return 钱包分账流水列表 JSON
+     */
+    public JsonNode listWalletSettlements(Map<String, ?> queryParams) {
+        return getJson("/tds/wallet-settlements", queryParams);
+    }
+
+    /**
+     * 查询单笔钱包分账流水。
+     *
+     * @param settlementId 分账流水 ID
+     * @return 分账流水 JSON
+     */
+    public JsonNode getWalletSettlement(String settlementId) {
+        return getJson("/tds/wallet-settlements/" + encodePathSegment(requireNonBlank(settlementId, "settlementId is required")));
     }
 
     /**
@@ -672,6 +723,85 @@ public class TdsSpaceClient {
     }
 
     /**
+     * 查询业务分账台账。
+     *
+     * @param queryParams 支持 {@code publisherUserId}、{@code requesterUserId}、{@code limit}
+     * @return 分账台账列表 JSON
+     */
+    public JsonNode listBusinessSettlements(Map<String, ?> queryParams) {
+        return getJson("/tds/business/settlements", queryParams);
+    }
+
+    /**
+     * 查询 Token 激励概览。
+     *
+     * @param queryParams 支持 {@code nodeAddress}、{@code limit}
+     * @return Token 激励状态 JSON
+     */
+    public JsonNode getTokens(Map<String, ?> queryParams) {
+        return getJson("/tds/tokens", queryParams);
+    }
+
+    /**
+     * 查询指定节点地址的 Token 余额与最近奖励。
+     *
+     * @param nodeAddress 节点链上地址
+     * @return Token 详情 JSON
+     */
+    public JsonNode getToken(String nodeAddress) {
+        return getJson("/tds/tokens/" + encodePathSegment(requireNonBlank(nodeAddress, "nodeAddress is required")));
+    }
+
+    /**
+     * 查询数仓查询模板列表。
+     *
+     * @param queryParams 支持 {@code keyword}、{@code includeDisabled}、{@code limit}
+     * @return 模板列表 JSON
+     */
+    public JsonNode listWarehouseTemplates(Map<String, ?> queryParams) {
+        return getJson("/tds/warehouse-templates", queryParams);
+    }
+
+    /**
+     * 查询单个数仓查询模板。
+     *
+     * @param templateId 模板 ID
+     * @return 模板 JSON
+     */
+    public JsonNode getWarehouseTemplate(String templateId) {
+        return getJson("/tds/warehouse-templates/" + encodePathSegment(requireNonBlank(templateId, "templateId is required")));
+    }
+
+    /**
+     * 创建或更新数仓查询模板。
+     *
+     * @param payload 模板 JSON
+     * @return 模板 JSON
+     */
+    public JsonNode upsertWarehouseTemplate(Object payload) {
+        return postJson("/tds/warehouse-templates", payload);
+    }
+
+    /**
+     * 把默认 properties 模板导入数据库模板表。
+     *
+     * @return 导入结果 JSON
+     */
+    public JsonNode bootstrapWarehouseTemplates() {
+        return postJson("/tds/warehouse-templates/bootstrap", Map.of());
+    }
+
+    /**
+     * 删除数仓查询模板。
+     *
+     * @param templateId 模板 ID
+     * @return 删除结果 JSON
+     */
+    public JsonNode deleteWarehouseTemplate(String templateId) {
+        return deleteJson("/tds/warehouse-templates/" + encodePathSegment(requireNonBlank(templateId, "templateId is required")));
+    }
+
+    /**
      * 用一份 JSON 跑完整交换流程。
      * <p>
      * 入参 JSON 结构：
@@ -860,6 +990,8 @@ public class TdsSpaceClient {
             if ("POST".equalsIgnoreCase(method)) {
                 requestBuilder.header("Content-Type", "application/json");
                 requestBuilder.POST(HttpRequest.BodyPublishers.ofString(toJson(payload)));
+            } else if ("DELETE".equalsIgnoreCase(method)) {
+                requestBuilder.DELETE();
             } else {
                 requestBuilder.GET();
             }

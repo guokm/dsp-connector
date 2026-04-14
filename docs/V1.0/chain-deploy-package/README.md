@@ -12,12 +12,14 @@
 ## 目录说明
 
 1. `deploy-local-chain.sh`
-   单机 FISCO BCOS 本地链部署脚本
-2. `chain.env.example`
+   跨环境通用的单机 FISCO BCOS 本地链部署脚本
+2. `deploy-centos7-chain.sh`
+   CentOS7 测试服务器包装脚本，包含主机预检与部署入口
+3. `chain.env.example`
    链部署环境模板
-3. `build/contracts/`
+4. `build/contracts/`
    预编译合约产物
-4. `CentOS7联盟链部署命令清单.md`
+5. `CentOS7联盟链部署命令清单.md`
    从零到可用的服务器执行步骤
 
 ## 当前口径
@@ -39,7 +41,7 @@ cd /opt/tds/chain-deploy-package
 cp chain.env.example chain.env
 vi chain.env
 
-bash deploy-local-chain.sh
+bash deploy-centos7-chain.sh deploy
 ```
 
 ## 执行结果
@@ -75,5 +77,12 @@ bash deploy-local-chain.sh
 1. 这里的“独立链部署包”是为了避免上传整个项目源码
 2. 它仍然是“单机本地链工具包”，适合演示、联调、试点
 3. 如果你们有正式联盟链环境，业务部署不需要用这个包，直接接入外部链即可
+
+如果你们是 CentOS7 测试服务器，推荐先执行：
+
+```bash
+bash deploy-centos7-chain.sh prepare-host
+bash deploy-centos7-chain.sh deploy
+```
 
 如果你要按服务器命令一步步执行，直接看 [CentOS7联盟链部署命令清单.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/CentOS7联盟链部署命令清单.md)。

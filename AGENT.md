@@ -106,6 +106,19 @@
 - 现已在 `config.properties`、`docker-compose.yml`、`docker-compose.two-node.yml` 中显式改为 `8181 = default`、`8182 = management`、`8183 = protocol`、`8184 = control`；宿主机默认公开 Provider `8181/8182/8183`、Consumer `8281/8282/8283`，`control` 仅保留容器内使用。
 - 前端控制台现已拆分 Provider / Consumer 两套路由代理：资产、模板、钱包、治理查询走 Provider management；目录、谈判、传输走 Consumer management，不再把双节点职责混进一个 `/api/management`。
 
+## 2026-04-14 端口安全与 SDK 强类型化
+- 已新增 `docs/V1.0/端口、安全与身份认证说明.md`，对照 EDC 0.16.0 源码把官方常见 6 类 context（`default / management / protocol / control / public / provision`）和当前单 runtime 实际启用的 4 类 context 分开说明，并补充了 `8185 / 8186` 的 dedicated data-plane 预留口径。
+- Launcher 已显式引入 EDC 官方 `auth-configuration`、`auth-tokenbased`、`auth-delegated` 扩展依赖，并在 `config.properties` 中补充企业 IAM / JWKS / delegated auth 的预留配置说明。
+- `/api/management/tds/status` 已新增 `identity` 节点，用于暴露当前 management 认证模式、DSP 身份模式以及业务身份认证状态；`/api/management/tds/identity/me` 现可直接回显当前请求透传进来的业务主体。
+- `tds.identity.business-auth.*` 已不再只是配置预留：当前 Launcher 已真正注册 `/tds/*` 业务身份过滤器，支持 `header` 与 `api-key` 两种模式，同时默认放行 `/tds/status` 便于探活。
+- `tds-business-sdk` 已新增 `TdsTypedSpaceClient`，在保留 `TdsSpaceClient` 原子 JSON 接口的同时，把 DID、节点发现、钱包、业务台账、资产、策略、合同、目录、谈判、传输、数仓模板等接口补成强类型请求/响应对象。
+- `TdsTypedSpaceClient` 第二轮收口已把资产、策略、合同定义、目录、谈判、传输、交换状态、数仓模板等嵌套结构进一步拆成 concrete object；公共业务字段不再用 `Object / JsonNode` 承载，仅保留 `raw` 视图做排障。
+- `tds-business-sdk` 已新增 49 个可执行示例测试，覆盖治理、钱包、资源、交换、模板五大类接口，且测试类和 typed client 公共方法都已补齐注释，可直接作为业务系统接入样例。
+- 2026-04-14 第二轮复查已继续补齐两项生产化细节：一是新增 `docs/V1.0/tds-business-sdk接口对象与测试示例.md`，把各接口对应的请求对象、响应对象和示例测试方法逐项列清；二是将模板接口 `getPolicyTemplate / getContractDefinitionTemplate` 也收口为强类型对象，不再只返回通用 `TemplateResult`。
+- `docs/V1.0/接口总览与存储说明.md` 已改为单 Connector 视角，聚焦一套 `8181/8182/8183/8184` 端口与一份 Postgres/MySQL/联盟链落点说明，避免文档层把双节点演示口径和单节点生产口径混在一起。
+- 本地链环境稳定性也在本轮补强：`blockchain/start_network.sh` 现在会在历史 `nodes` 根目录残留时自动做根目录级备份，避免重复执行一键建链时因 `build_chain.sh` 的 “DIR already exist” 失败；实际验证后，本机 FISCO BCOS、双 Connector、钱包服务和 `tools/demo-flow.sh` 已恢复到链上 `ANCHORED` 闭环。
+- `docs/V1.0/README.md` 已补成 V1.0 文档总索引，按“总览与架构 / 接口与对接 / 部署与运维 / 联盟链 / 业务操作”五类重新归档阅读路径；链侧 CentOS7 测试服务器也新增了 `docs/V1.0/chain-deploy-package/deploy-centos7-chain.sh` 包装脚本。
+
 ## 全局五步实现进度 (5-Steps Plan Tracking)
 - [x] Step 1: 基础设施及合约实现 (Blockchain) --> *DID / Notary / Token / WalletSettlement 合约与权限控制已齐备*
 - [x] Step 2: 核心桥接控制端开发 (EDC Connector) --> *控制面扩展、审计、奖励、钱包分账与 Postgres/MySQL 持久化已打通*

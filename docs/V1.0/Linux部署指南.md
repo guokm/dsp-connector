@@ -4,6 +4,8 @@
 > 适用对象：交付工程师、运维工程师、平台研发  
 > 更新日期：2026-04-11
 
+配套索引：`docs/V1.0/README.md`
+
 ## 1. 文档目标
 
 这份文档解决 3 件事：
@@ -531,6 +533,7 @@ WantedBy=multi-user.target
 注意：
 
 1. 如果链能力也需要自启动，建议使用独立的 `chain-deploy-package` 做链侧运维，不要把链启动和业务容器启动混成一个 systemd 单元。
+2. CentOS7 测试服务器优先使用 `docs/V1.0/chain-deploy-package/deploy-centos7-chain.sh`，先 `prepare-host` 再 `deploy`。
 2. 避免服务启动过程中被 systemd 的默认超时误杀。
 
 ## 14. 升级流程建议

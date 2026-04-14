@@ -1,0 +1,1297 @@
+package org.tds.sdk;
+
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 对业务系统友好的强类型 SDK。
+ * <p>
+ * 底层仍复用 {@link TdsSpaceClient} 的原子调用能力，保留联调时可直接看 JSON 的优势；
+ * 这一层则把常用接口全部包装成请求/响应对象，便于业务系统形成稳定契约。
+ */
+public final class TdsTypedSpaceClient {
+    private final TdsSpaceClient rawClient;
+    private final ObjectMapper objectMapper;
+
+    private TdsTypedSpaceClient(Builder builder) {
+        this.rawClient = TdsSpaceClient.builder()
+                .managementBaseUrl(builder.managementBaseUrl)
+                .apiKey(builder.apiKey)
+                .timeout(builder.timeout)
+                .build();
+        this.objectMapper = new ObjectMapper().findAndRegisterModules();
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** 查询当前 Connector 的运行状态与 readiness。 */
+    public StatusResponse getStatus() {
+        return read(rawClient.getStatus(), StatusResponse.class);
+    }
+
+    /** 查询当前部署的持久化落点说明。 */
+    public PersistenceResponse getPersistence() {
+        return read(rawClient.getPersistence(), PersistenceResponse.class);
+    }
+
+    /** 注册或更新一个 DID 文档。 */
+    public DidRegistrationResponse registerDid(DidRegistrationRequest request) {
+        return read(rawClient.registerDid(request), DidRegistrationResponse.class);
+    }
+
+    /** 解析一个 DID 文档。 */
+    public DidRegistrationResponse resolveDid(String did) {
+        return read(rawClient.resolveDid(did), DidRegistrationResponse.class);
+    }
+
+    /** 查询本地节点目录缓存。 */
+    public NodeDirectoryResponse listNodes(NodeListRequest request) {
+        var raw = rawClient.listNodes(queryMap(
+                "keyword", request == null ? null : request.keyword(),
+                "includeInactive", request == null ? null : request.includeInactive(),
+                "includeLocal", request == null ? null : request.includeLocal(),
+                "limit", request == null ? null : request.limit()));
+        return new NodeDirectoryResponse(
+                text(raw, "localDid"),
+                readList(raw.path("items"), new TypeReference<List<NodeRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 按 DID 主动发现一个外部节点。 */
+    public NodeRecord discoverNode(NodeDiscoveryRequest request) {
+        return read(rawClient.discoverNode(request), NodeRecord.class);
+    }
+
+    /** 只传 DID 时的节点发现快捷方法。 */
+    public NodeRecord discoverNode(String did) {
+        return read(rawClient.discoverNode(did), NodeRecord.class);
+    }
+
+    /** 从链上或注册表批量同步节点目录到本地缓存。 */
+    public NodeSyncResponse syncNodes(NodeSyncRequest request) {
+        var raw = rawClient.syncNodes(request);
+        return new NodeSyncResponse(
+                text(raw, "localDid"),
+                intValue(raw, "offset"),
+                intValue(raw, "limit"),
+                booleanValue(raw, "includeInactive"),
+                intValue(raw, "syncedCount"),
+                readList(raw.path("items"), new TypeReference<List<NodeRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 解析某个 DID 当前可用的 DSP 协议地址。 */
+    public NodeAddressResolutionResponse resolveNodeAddressByDid(String did) {
+        return new NodeAddressResolutionResponse(did, rawClient.resolveNodeAddressByDid(did));
+    }
+
+    /** 创建或更新数字钱包主档。 */
+    public WalletAccountRecord upsertWallet(WalletAccountRequest request) {
+        return read(rawClient.upsertWallet(request), WalletAccountRecord.class);
+    }
+
+    /** 查询钱包主档列表。 */
+    public WalletListResponse listWallets(WalletListRequest request) {
+        var raw = rawClient.listWallets(queryMap(
+                "walletUserId", request == null ? null : request.walletUserId(),
+                "connectorDid", request == null ? null : request.connectorDid(),
+                "connectorId", request == null ? null : request.connectorId(),
+                "limit", request == null ? null : request.limit()));
+        return new WalletListResponse(readList(raw.path("items"), new TypeReference<List<WalletAccountRecord>>() {
+        }), raw);
+    }
+
+    /** 查询指定钱包主档详情。 */
+    public WalletAccountRecord getWallet(WalletLookupRequest request) {
+        if (request == null || blank(request.walletUserId())) {
+            throw new TdsSdkException("walletUserId is required");
+        }
+        return read(rawClient.getWallet(request.walletUserId(), queryMap(
+                "connectorDid", request.connectorDid(),
+                "connectorId", request.connectorId())), WalletAccountRecord.class);
+    }
+
+    /** 给钱包 DID 充值。 */
+    public WalletRechargeRecord rechargeDid(WalletRechargeRequest request) {
+        return read(rawClient.rechargeDid(request), WalletRechargeRecord.class);
+    }
+
+    /** 查询钱包充值流水。 */
+    public WalletRechargeListResponse listWalletRecharges(WalletRechargeListRequest request) {
+        var raw = rawClient.listWalletRecharges(queryMap(
+                "walletUserId", request == null ? null : request.walletUserId(),
+                "walletDid", request == null ? null : request.walletDid(),
+                "connectorDid", request == null ? null : request.connectorDid(),
+                "connectorId", request == null ? null : request.connectorId(),
+                "status", request == null ? null : request.status(),
+                "limit", request == null ? null : request.limit()));
+        return new WalletRechargeListResponse(readList(raw.path("items"), new TypeReference<List<WalletRechargeRecord>>() {
+        }), raw);
+    }
+
+    /** 查询单笔钱包充值记录。 */
+    public WalletRechargeRecord getWalletRecharge(String rechargeId) {
+        return read(rawClient.getWalletRecharge(rechargeId), WalletRechargeRecord.class);
+    }
+
+    /** 手工或补偿触发一笔钱包分账。 */
+    public WalletSettlementRecord triggerWalletSettlement(WalletSettlementTriggerRequest request) {
+        return read(rawClient.triggerWalletSettlement(request), WalletSettlementRecord.class);
+    }
+
+    /** 查询钱包分账流水。 */
+    public WalletSettlementListResponse listWalletSettlements(WalletSettlementListRequest request) {
+        var raw = rawClient.listWalletSettlements(queryMap(
+                "walletUserId", request == null ? null : request.walletUserId(),
+                "connectorDid", request == null ? null : request.connectorDid(),
+                "connectorId", request == null ? null : request.connectorId(),
+                "limit", request == null ? null : request.limit()));
+        return new WalletSettlementListResponse(readList(raw.path("items"), new TypeReference<List<WalletSettlementRecord>>() {
+        }), raw);
+    }
+
+    /** 查询单笔钱包分账记录。 */
+    public WalletSettlementRecord getWalletSettlement(String settlementId) {
+        return read(rawClient.getWalletSettlement(settlementId), WalletSettlementRecord.class);
+    }
+
+    /** 回写一笔业务传输上下文。 */
+    public BusinessTransferRecord recordBusinessTransfer(BusinessTransferRequest request) {
+        return read(rawClient.recordBusinessTransfer(request), BusinessTransferRecord.class);
+    }
+
+    /** 查询单笔业务台账。 */
+    public BusinessTransferRecord getBusinessTransfer(String transferId) {
+        return read(rawClient.getBusinessTransfer(transferId), BusinessTransferRecord.class);
+    }
+
+    /** 查询业务分账台账列表。 */
+    public BusinessSettlementListResponse listBusinessSettlements(BusinessSettlementListRequest request) {
+        var raw = rawClient.listBusinessSettlements(queryMap(
+                "publisherUserId", request == null ? null : request.publisherUserId(),
+                "requesterUserId", request == null ? null : request.requesterUserId(),
+                "limit", request == null ? null : request.limit()));
+        return new BusinessSettlementListResponse(
+                text(raw, "publisherUserId"),
+                text(raw, "requesterUserId"),
+                readList(raw.path("items"), new TypeReference<List<BusinessTransferRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 查询 Token 概览。 */
+    public TokenOverview getTokens(TokenListRequest request) {
+        return read(rawClient.getTokens(queryMap(
+                "nodeAddress", request == null ? null : request.nodeAddress(),
+                "limit", request == null ? null : request.limit())), TokenOverview.class);
+    }
+
+    /** 查询指定节点地址的 Token 详情。 */
+    public TokenOverview getToken(String nodeAddress) {
+        return read(rawClient.getToken(nodeAddress), TokenOverview.class);
+    }
+
+    public ListResult<AssetRecord> listAssets() {
+        return listAssets(new PageQuery(0, 50));
+    }
+
+    /** 查询资产列表。 */
+    public ListResult<AssetRecord> listAssets(PageQuery request) {
+        var offset = request == null ? 0 : request.offset();
+        var limit = request == null ? 50 : request.limit();
+        var raw = rawClient.listAssets(offset, limit);
+        return new ListResult<>(readList(raw, new TypeReference<List<AssetRecord>>() {
+        }), raw);
+    }
+
+    /** 查询单个资产详情。 */
+    public AssetRecord getAsset(String assetId) {
+        return read(rawClient.getAsset(assetId), AssetRecord.class);
+    }
+
+    /** 创建一个资产。 */
+    public OperationResult createAsset(AssetUpsertRequest request) {
+        var raw = rawClient.createAsset(request);
+        return operation(raw, request == null ? "" : request.id());
+    }
+
+    public ListResult<PolicyDefinitionRecord> listPolicyDefinitions() {
+        return listPolicyDefinitions(new PageQuery(0, 50));
+    }
+
+    /** 查询策略定义列表。 */
+    public ListResult<PolicyDefinitionRecord> listPolicyDefinitions(PageQuery request) {
+        var offset = request == null ? 0 : request.offset();
+        var limit = request == null ? 50 : request.limit();
+        var raw = rawClient.listPolicyDefinitions(offset, limit);
+        return new ListResult<>(readList(raw, new TypeReference<List<PolicyDefinitionRecord>>() {
+        }), raw);
+    }
+
+    /** 创建一个策略定义。 */
+    public OperationResult createPolicyDefinition(PolicyDefinitionRequest request) {
+        var raw = rawClient.createPolicyDefinition(request);
+        return operation(raw, request == null ? "" : request.id());
+    }
+
+    /** 获取预填好的策略模板。 */
+    public PolicyTemplateResponse getPolicyTemplate(PolicyTemplateQuery request) {
+        var raw = rawClient.getPolicyTemplate(queryMap(
+                "policyId", request == null ? null : request.policyId(),
+                "purpose", request == null ? null : request.purpose(),
+                "region", request == null ? null : request.region(),
+                "consumerDid", request == null ? null : request.consumerDid(),
+                "validFrom", request == null ? null : request.validFrom(),
+                "validUntil", request == null ? null : request.validUntil()));
+        return new PolicyTemplateResponse(
+                text(raw, "@id", "id"),
+                read(raw.path("@context"), JsonLdContext.class),
+                read(raw.path("policy"), Policy.class),
+                raw);
+    }
+
+    public ListResult<ContractDefinitionRecord> listContractDefinitions() {
+        return listContractDefinitions(new PageQuery(0, 50));
+    }
+
+    /** 查询合同定义列表。 */
+    public ListResult<ContractDefinitionRecord> listContractDefinitions(PageQuery request) {
+        var offset = request == null ? 0 : request.offset();
+        var limit = request == null ? 50 : request.limit();
+        var raw = rawClient.listContractDefinitions(offset, limit);
+        return new ListResult<>(readList(raw, new TypeReference<List<ContractDefinitionRecord>>() {
+        }), raw);
+    }
+
+    /** 创建一个合同定义。 */
+    public OperationResult createContractDefinition(ContractDefinitionRequest request) {
+        var raw = rawClient.createContractDefinition(request);
+        return operation(raw, request == null ? "" : request.id());
+    }
+
+    /** 获取预填好的合同定义模板。 */
+    public ContractDefinitionTemplateResponse getContractDefinitionTemplate(ContractDefinitionTemplateQuery request) {
+        var raw = rawClient.getContractDefinitionTemplate(queryMap(
+                "definitionId", request == null ? null : request.definitionId(),
+                "accessPolicyId", request == null ? null : request.accessPolicyId(),
+                "contractPolicyId", request == null ? null : request.contractPolicyId(),
+                "assetId", request == null ? null : request.assetId()));
+        return new ContractDefinitionTemplateResponse(
+                readList(normalizeArray(raw), new TypeReference<List<ContractDefinitionTemplateRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 一次性发布资产、策略和合同定义。 */
+    public PublishDataOfferingResponse publishDataOffering(PublishDataOfferingRequest request) {
+        var raw = rawClient.publishDataOffering(request);
+        return new PublishDataOfferingResponse(
+                text(raw, "assetId"),
+                text(raw, "policyId"),
+                readList(raw.path("contractDefinitionIds"), new TypeReference<List<String>>() {
+                }),
+                read(raw.path("asset"), AssetRecord.class),
+                read(raw.path("policyDefinition"), PolicyDefinitionRecord.class),
+                readList(raw.path("contractDefinitions"), new TypeReference<List<ContractDefinitionRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 拉取对端目录。 */
+    public CatalogResponse requestCatalog(CatalogRequest request) {
+        var raw = request == null
+                ? rawClient.requestCatalog(Map.of())
+                : rawClient.requestCatalog(queryMap(
+                        "counterPartyAddress", request.counterPartyAddress(),
+                        "counterPartyId", request.counterPartyId(),
+                        "counterPartyDid", request.counterPartyDid(),
+                        "providerDid", request.providerDid(),
+                        "connectorDid", request.connectorDid(),
+                        "protocol", request.protocol(),
+                        "querySpec", request.querySpec()));
+        return toCatalogResponse(raw);
+    }
+
+    public ListResult<NegotiationRecord> listNegotiations() {
+        return listNegotiations(new PageQuery(0, 50));
+    }
+
+    /** 查询谈判列表。 */
+    public ListResult<NegotiationRecord> listNegotiations(PageQuery request) {
+        var raw = rawClient.listNegotiations(request == null ? 0 : request.offset(), request == null ? 50 : request.limit());
+        return new ListResult<>(readList(raw, new TypeReference<List<NegotiationRecord>>() {
+        }), raw);
+    }
+
+    /** 查询单笔谈判详情。 */
+    public NegotiationRecord getNegotiation(String negotiationId) {
+        return read(rawClient.getNegotiation(negotiationId), NegotiationRecord.class);
+    }
+
+    /** 发起一笔合同谈判。 */
+    public OperationResult startNegotiation(NegotiationRequest request) {
+        var raw = rawClient.startNegotiation(request);
+        return operation(raw, text(raw, "@id", "id", "negotiationId"));
+    }
+
+    public ListResult<TransferRecord> listTransfers() {
+        return listTransfers(new PageQuery(0, 50));
+    }
+
+    /** 查询传输流程列表。 */
+    public ListResult<TransferRecord> listTransfers(PageQuery request) {
+        var raw = rawClient.listTransfers(request == null ? 0 : request.offset(), request == null ? 50 : request.limit());
+        return new ListResult<>(readList(raw, new TypeReference<List<TransferRecord>>() {
+        }), raw);
+    }
+
+    /** 查询单笔传输流程详情。 */
+    public TransferRecord getTransfer(String transferId) {
+        return read(rawClient.getTransfer(transferId), TransferRecord.class);
+    }
+
+    /** 发起一笔数据传输。 */
+    public OperationResult startTransfer(TransferRequest request) {
+        var raw = rawClient.startTransfer(request);
+        return operation(raw, text(raw, "@id", "id", "transferId"));
+    }
+
+    /** 查询合同链上状态与本地审计聚合视图。 */
+    public ContractStatusResponse getContract(String contractId) {
+        return read(rawClient.getContract(contractId), ContractStatusResponse.class);
+    }
+
+    /** 查询本地传输审计记录。 */
+    public AuditLogRecord getTransferAudit(String transferId) {
+        return read(rawClient.getTransferAudit(transferId), AuditLogRecord.class);
+    }
+
+    /** 一次性发起完整交换流程。 */
+    public DataExchangeStartResponse startDataExchange(DataExchangeStartRequest request) {
+        var raw = rawClient.startDataExchange(request);
+        return new DataExchangeStartResponse(
+                text(raw, "negotiationId"),
+                text(raw, "contractAgreementId"),
+                text(raw, "transferId"),
+                toCatalogResponse(raw.path("catalog")),
+                read(raw.path("negotiation"), NegotiationProgress.class),
+                read(raw.path("transfer"), TransferRecord.class),
+                read(raw.path("businessTransfer"), BusinessTransferRecord.class),
+                raw);
+    }
+
+    /** 查询一笔交换流程的聚合状态。 */
+    public DataExchangeStatusResponse getExchangeStatus(ExchangeStatusRequest request) {
+        var raw = rawClient.getExchangeStatus(request);
+        return new DataExchangeStatusResponse(
+                text(raw, "negotiationId"),
+                text(raw, "transferId"),
+                text(raw, "contractId"),
+                read(raw.path("negotiation"), NegotiationRecord.class),
+                read(raw.path("transfer"), TransferRecord.class),
+                read(raw.path("transferAudit"), AuditLogRecord.class),
+                read(raw.path("businessTransfer"), BusinessTransferRecord.class),
+                read(raw.path("contract"), ContractStatusResponse.class),
+                read(raw.path("statusSummary"), StatusSummary.class),
+                raw);
+    }
+
+    /** 查询数仓模板列表。 */
+    public WarehouseTemplateListResponse listWarehouseTemplates(WarehouseTemplateListRequest request) {
+        var raw = rawClient.listWarehouseTemplates(queryMap(
+                "keyword", request == null ? null : request.keyword(),
+                "includeDisabled", request == null ? null : request.includeDisabled(),
+                "limit", request == null ? null : request.limit()));
+        return new WarehouseTemplateListResponse(
+                booleanValue(raw, "editable"),
+                text(raw, "sourceOfTruth"),
+                readList(raw.path("items"), new TypeReference<List<WarehouseTemplateRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 查询单个数仓模板详情。 */
+    public WarehouseTemplateRecord getWarehouseTemplate(String templateId) {
+        return read(rawClient.getWarehouseTemplate(templateId), WarehouseTemplateRecord.class);
+    }
+
+    /** 创建或更新数仓查询模板。 */
+    public WarehouseTemplateRecord upsertWarehouseTemplate(WarehouseTemplateRequest request) {
+        return read(rawClient.upsertWarehouseTemplate(toWarehouseTemplatePayload(request)), WarehouseTemplateRecord.class);
+    }
+
+    /** 把默认模板导入数据库。 */
+    public WarehouseBootstrapResponse bootstrapWarehouseTemplates() {
+        var raw = rawClient.bootstrapWarehouseTemplates();
+        return new WarehouseBootstrapResponse(
+                booleanValue(raw, "bootstrapped"),
+                intValue(raw, "insertedCount"),
+                intValue(raw, "updatedCount"),
+                raw);
+    }
+
+    /** 删除一个数仓模板。 */
+    public DeleteResult deleteWarehouseTemplate(String templateId) {
+        var raw = rawClient.deleteWarehouseTemplate(templateId);
+        return new DeleteResult(booleanValue(raw, "deleted"), text(raw, "templateId"), raw);
+    }
+
+    private OperationResult operation(JsonNode raw, String fallbackId) {
+        return new OperationResult(firstNonBlank(text(raw, "@id", "id"), fallbackId), text(raw, "message"), raw);
+    }
+
+    private CatalogResponse toCatalogResponse(JsonNode raw) {
+        if (raw == null || raw.isMissingNode() || raw.isNull()) {
+            return null;
+        }
+        return new CatalogResponse(readCatalogDatasets(raw), raw);
+    }
+
+    private List<CatalogDataset> readCatalogDatasets(JsonNode raw) {
+        var datasetNode = raw.path("dcat:dataset");
+        if (!datasetNode.isArray()) {
+            datasetNode = raw.path("datasets");
+        }
+        return readList(datasetNode, new TypeReference<List<CatalogDataset>>() {
+        });
+    }
+
+    private JsonNode toWarehouseTemplatePayload(WarehouseTemplateRequest request) {
+        if (request == null) {
+            return null;
+        }
+        var payload = objectMapper.valueToTree(request);
+        if (payload.isObject()) {
+            var objectNode = (com.fasterxml.jackson.databind.node.ObjectNode) payload;
+            objectNode.remove("headers");
+            if (request.headers() != null && !request.headers().isEmpty()) {
+                objectNode.put("headersJson", writeJson(request.headers()));
+            }
+        }
+        return payload;
+    }
+
+    private <T> T read(JsonNode node, Class<T> type) {
+        try {
+            if (node == null || node.isMissingNode() || node.isNull()) {
+                return null;
+            }
+            return objectMapper.treeToValue(node, type);
+        } catch (Exception exception) {
+            throw new TdsSdkException("Failed to convert JSON to " + type.getSimpleName() + ": " + exception.getMessage(), exception);
+        }
+    }
+
+    private <T> List<T> readList(JsonNode node, TypeReference<List<T>> typeReference) {
+        try {
+            if (node == null || node.isNull() || node.isMissingNode() || !node.isArray()) {
+                return List.of();
+            }
+            return objectMapper.convertValue(node, typeReference);
+        } catch (IllegalArgumentException exception) {
+            throw new TdsSdkException("Failed to convert JSON array: " + exception.getMessage(), exception);
+        }
+    }
+
+    private Map<String, Object> queryMap(Object... keyValues) {
+        var query = new LinkedHashMap<String, Object>();
+        for (int index = 0; index < keyValues.length; index += 2) {
+            var key = String.valueOf(keyValues[index]);
+            var value = keyValues[index + 1];
+            if (value == null) {
+                continue;
+            }
+            if (value instanceof String stringValue && blank(stringValue)) {
+                continue;
+            }
+            query.put(key, value);
+        }
+        return query;
+    }
+
+    private String text(JsonNode node, String... fieldNames) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return "";
+        }
+        for (var fieldName : fieldNames) {
+            var candidate = node.get(fieldName);
+            if (candidate != null && !candidate.isNull() && !candidate.isMissingNode()) {
+                var value = candidate.asText("");
+                if (!value.isBlank()) {
+                    return value;
+                }
+            }
+        }
+        return "";
+    }
+
+    private Integer intValue(JsonNode node, String fieldName) {
+        var candidate = node == null ? null : node.get(fieldName);
+        return candidate != null && candidate.isInt() ? candidate.intValue() : null;
+    }
+
+    private Boolean booleanValue(JsonNode node, String fieldName) {
+        var candidate = node == null ? null : node.get(fieldName);
+        return candidate != null && candidate.isBoolean() ? candidate.booleanValue() : null;
+    }
+
+    private String firstNonBlank(String... values) {
+        for (var value : values) {
+            if (!blank(value)) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    private boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception exception) {
+            throw new TdsSdkException("Failed to convert object to JSON: " + exception.getMessage(), exception);
+        }
+    }
+
+    public static final class Builder {
+        private String managementBaseUrl;
+        private String apiKey;
+        private Duration timeout;
+
+        public Builder managementBaseUrl(String managementBaseUrl) {
+            this.managementBaseUrl = managementBaseUrl;
+            return this;
+        }
+
+        public Builder apiKey(String apiKey) {
+            this.apiKey = apiKey;
+            return this;
+        }
+
+        public Builder timeout(Duration timeout) {
+            this.timeout = timeout;
+            return this;
+        }
+
+        public TdsTypedSpaceClient build() {
+            return new TdsTypedSpaceClient(this);
+        }
+    }
+
+    public record PageQuery(int offset, int limit) {
+    }
+
+    public record ListResult<T>(List<T> items, JsonNode raw) {
+    }
+
+    public record OperationResult(String id, String message, JsonNode raw) {
+    }
+
+    public record DeleteResult(Boolean deleted, String templateId, JsonNode raw) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StatusResponse(
+            BlockchainStatus blockchain,
+            DidRuntimeStatus did,
+            ServiceStatus contractAnchoring,
+            ServiceStatus audit,
+            ServiceStatus businessLedger,
+            ServiceStatus token,
+            WalletRuntimeStatus wallet,
+            IdentityRuntimeStatus identity) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record BlockchainStatus(Boolean enabled, Boolean ready, String peer, String group, String certPath,
+            String keyStoreDir, Boolean smCrypto, String lastError) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DidRuntimeStatus(Boolean ready, String localDid) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ServiceStatus(String service, Boolean ready) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record WalletRuntimeStatus(String service, Boolean enabled, Boolean ready, Boolean chainEnabled,
+            Boolean chainReady, Boolean tokenReady, String peer, String group, String certPath,
+            String keyStoreDir, Boolean smCrypto, String settlementContractAddress,
+            String tokenContractAddress, String lastError) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record IdentityRuntimeStatus(String managementAuthMode, Boolean managementAuthConfigured,
+            String managementAuthContext, String managementAuthAudience, String managementAuthJwksUrl,
+            String protocolIdentityMode, String protocolIdentityProvider,
+            Boolean businessAuthEnabled, String businessAuthMode, String businessAuthIssuer,
+            String businessAuthJwksUrl, String recommendedNextStep) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PersistenceResponse(PersistenceDomain controlPlane, PersistenceDomain auditAndRewards,
+            PersistenceDomain walletService, PersistenceDomain blockchain) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PersistenceDomain(String database, String engine, String schema, String databaseName,
+            String service, String runtime, String network, List<PersistenceStore> stores,
+            List<PersistenceStore> tables, List<PersistenceStore> contracts) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PersistenceStore(String name, String description) {
+    }
+
+    public record DidRegistrationRequest(String did, String publicKeyBase64, String serviceEndpoint,
+            String controller, String created, String updated, Boolean active) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DidRegistrationResponse(Boolean ready, DidDocument document) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DidDocument(String did, String controller, String serviceEndpoint,
+            String publicKeyBase64, String created, String updated, Boolean active) {
+    }
+
+    public record NodeListRequest(String keyword, Boolean includeInactive, Integer limit, Boolean includeLocal) {
+    }
+
+    public record NodeDiscoveryRequest(String did) {
+    }
+
+    public record NodeSyncRequest(Integer offset, Integer limit, Boolean includeInactive) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record NodeRecord(String did, String controller, String serviceEndpoint, String protocolAddress,
+            String publicKeyBase64, String created, String updated, Boolean active,
+            Boolean local, String source, String cachedAt) {
+    }
+
+    public record NodeDirectoryResponse(String localDid, List<NodeRecord> items, JsonNode raw) {
+    }
+
+    public record NodeSyncResponse(String localDid, Integer offset, Integer limit, Boolean includeInactive,
+            Integer syncedCount, List<NodeRecord> items, JsonNode raw) {
+    }
+
+    public record NodeAddressResolutionResponse(String did, String protocolAddress) {
+    }
+
+    public record WalletAccountRequest(String walletUserId, String walletDid, String walletAddress,
+            String connectorDid, String connectorId, String connectorName, String walletName,
+            String publisherOrgId, Integer settlementRatioBps, Boolean enabled) {
+    }
+
+    public record WalletListRequest(String walletUserId, String connectorDid, String connectorId, Integer limit) {
+    }
+
+    public record WalletLookupRequest(String walletUserId, String connectorDid, String connectorId) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record WalletAccountRecord(Long id, String walletUserId, String walletDid, String walletAddress,
+            String connectorDid, String connectorId, String connectorName, String walletName,
+            String publisherOrgId, Integer settlementRatioBps, Boolean enabled,
+            String createTime, String updateTime) {
+    }
+
+    public record WalletListResponse(List<WalletAccountRecord> items, JsonNode raw) {
+    }
+
+    public record WalletRechargeRequest(String rechargeId, String walletUserId, String walletDid,
+            String walletAddress, String connectorId, String connectorDid, Long amount,
+            String operatorId, String operatorName, String reason, String sourceType) {
+    }
+
+    public record WalletRechargeListRequest(String walletUserId, String walletDid, String connectorDid,
+            String connectorId, String status, Integer limit) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record WalletRechargeRecord(Long id, String rechargeId, String walletUserId, String walletDid,
+            String walletAddress, String connectorId, String connectorDid, Long amount,
+            String operatorId, String operatorName, String reason, String sourceType,
+            String status, String txHash, String createTime, String updateTime) {
+    }
+
+    public record WalletRechargeListResponse(List<WalletRechargeRecord> items, JsonNode raw) {
+    }
+
+    public record WalletSettlementTriggerRequest(String transferId, String contractId, String assetId,
+            String rewardId, Long rewardAmount, String rewardTxHash, String rewardStatus) {
+    }
+
+    public record WalletSettlementListRequest(String walletUserId, String connectorDid, String connectorId,
+            Integer limit) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record WalletSettlementRecord(Boolean recorded, String message, Long id, String settlementId,
+            String transferId, String contractId, String assetId, String connectorId, String connectorName,
+            String providerNodeDid, String publisherUserId, String publisherOrgId, String walletUserId,
+            String walletName, String walletAddress, String walletDid, Integer settlementRatioBps,
+            Long settlementAmount, String status, String txHash, String createTime, String updateTime) {
+    }
+
+    public record WalletSettlementListResponse(List<WalletSettlementRecord> items, JsonNode raw) {
+    }
+
+    public record BusinessTransferRequest(String transferId, String contractId, String assetId,
+            String connectorId, String connectorName, String publisherUserId, String publisherOrgId,
+            String ownerDeptId, String requesterUserId, String requesterOrgId,
+            String approvalTicket, String usagePurpose, String providerNodeDid) {
+    }
+
+    public record BusinessSettlementListRequest(String publisherUserId, String requesterUserId, Integer limit) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record BusinessTransferRecord(Long id, String transferId, String contractId, String assetId,
+            String connectorId, String connectorName, String publisherUserId, String publisherOrgId,
+            String ownerDeptId, String requesterUserId, String requesterOrgId,
+            String approvalTicket, String usagePurpose, String providerNodeDid,
+            String rewardNodeAddress, String rewardNodeDid, String dataHash, Long dataSizeBytes,
+            String transferStatus, String rewardStatus, Long rewardAmount, String rewardTxHash,
+            String walletUserId, String walletName, String walletAddress, String walletDid,
+            Integer settlementRatioBps, String settlementStatus, Long settlementAmount,
+            String settlementTxHash, String createTime, String updateTime) {
+    }
+
+    public record BusinessSettlementListResponse(String publisherUserId, String requesterUserId,
+            List<BusinessTransferRecord> items, JsonNode raw) {
+    }
+
+    public record TokenListRequest(String nodeAddress, Integer limit) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TokenRewardRecord(Long id, String rewardId, String contractId, String nodeAddress,
+            String nodeDid, Long rewardAmount, Long dataSizeBytes, String txHash,
+            String status, String createTime) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TokenOverview(String nodeAddress, Boolean enabled, Boolean ready, Long balance,
+            String message, List<TokenRewardRecord> recentRewards) {
+    }
+
+    /**
+     * 资产属性对象，覆盖数据资产发布时最常用的业务元信息。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AssetProperties(
+            String name,
+            String description,
+            @JsonProperty("contenttype") String contentType,
+            String version,
+            String connectorId,
+            String connectorName,
+            String publisherUserId,
+            String publisherOrgId,
+            String ownerDeptId,
+            String language) {
+    }
+
+    /**
+     * 资产数据地址对象，兼容 GroupWarehouse、HttpData 等常见资产载荷。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AssetDataAddress(
+            String type,
+            String endpoint,
+            String baseUrl,
+            String queryTemplateId,
+            String queryParams,
+            String nodeDid,
+            String transferType,
+            String fileName,
+            String mediaType) {
+    }
+
+    /**
+     * 资产私有属性对象，对应业务申请人与用途等上下文字段。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AssetPrivateProperties(
+            @JsonProperty("tds.business.requesterUserId") String requesterUserId,
+            @JsonProperty("tds.business.requesterOrgId") String requesterOrgId,
+            @JsonProperty("tds.business.approvalTicket") String approvalTicket,
+            @JsonProperty("tds.business.usagePurpose") String usagePurpose) {
+    }
+
+    /**
+     * 创建或更新资产时的强类型请求对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AssetUpsertRequest(
+            @JsonProperty("@id") String id,
+            AssetProperties properties,
+            AssetDataAddress dataAddress,
+            AssetPrivateProperties privateProperties) {
+    }
+
+    /**
+     * 资产详情响应对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AssetRecord(
+            @JsonProperty("@id") String id,
+            AssetProperties properties,
+            AssetDataAddress dataAddress,
+            AssetPrivateProperties privateProperties) {
+    }
+
+    /**
+     * JSON-LD 常用上下文对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record JsonLdContext(String edc, String odrl, String dcat, String dspace) {
+    }
+
+    /**
+     * ODRL 动作对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PolicyAction(@JsonProperty("odrl:type") String type) {
+    }
+
+    /**
+     * ODRL 约束表达式。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PolicyConstraint(String leftOperand, String operator, String rightOperand) {
+    }
+
+    /**
+     * 策略定义中的 permission / prohibition / obligation 条目。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PolicyPermission(
+            @JsonProperty("odrl:action") PolicyAction action,
+            @JsonProperty("odrl:target") String target,
+            @JsonProperty("odrl:constraint")
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<PolicyConstraint> constraints) {
+    }
+
+    /**
+     * EDC/ODRL 策略对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Policy(
+            @JsonProperty("@id") String id,
+            @JsonProperty("@type") String type,
+            String assigner,
+            String target,
+            @JsonProperty("odrl:permission")
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<PolicyPermission> permission,
+            @JsonProperty("odrl:prohibition")
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<PolicyPermission> prohibition,
+            @JsonProperty("odrl:obligation")
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<PolicyPermission> obligation) {
+    }
+
+    /**
+     * 创建策略定义时的强类型请求对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PolicyDefinitionRequest(
+            @JsonProperty("@id") String id,
+            Policy policy,
+            @JsonProperty("@context") JsonLdContext context) {
+    }
+
+    /**
+     * 策略定义查询结果对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PolicyDefinitionRecord(
+            @JsonProperty("@id") String id,
+            Policy policy) {
+    }
+
+    public record PolicyTemplateQuery(String policyId, String purpose, String region,
+            String consumerDid, String validFrom, String validUntil) {
+    }
+
+    /**
+     * 策略模板对象，便于业务系统直接复用到资产发布流程。
+     */
+    public record PolicyTemplateResponse(String id, JsonLdContext context, Policy policy, JsonNode raw) {
+    }
+
+    /**
+     * 合同定义里的资产筛选条件。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AssetSelectorCriterion(String operandLeft, String operator, String operandRight) {
+    }
+
+    /**
+     * 创建合同定义时的强类型请求对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ContractDefinitionRequest(
+            @JsonProperty("@id") String id,
+            String accessPolicyId,
+            String contractPolicyId,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<AssetSelectorCriterion> assetsSelector,
+            @JsonProperty("@context") JsonLdContext context) {
+    }
+
+    /**
+     * 合同定义查询结果对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ContractDefinitionRecord(
+            @JsonProperty("@id") String id,
+            String accessPolicyId,
+            String contractPolicyId,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<AssetSelectorCriterion> assetsSelector) {
+    }
+
+    public record ContractDefinitionTemplateQuery(String definitionId, String accessPolicyId,
+            String contractPolicyId, String assetId) {
+    }
+
+    /**
+     * 合同定义模板对象；SDK 会把单对象和数组两种返回统一成列表。
+     */
+    public record ContractDefinitionTemplateRecord(String id, JsonLdContext context, String accessPolicyId,
+            String contractPolicyId,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<AssetSelectorCriterion> assetsSelector) {
+        @JsonProperty("@id")
+        public String id() {
+            return id;
+        }
+
+        @JsonProperty("@context")
+        public JsonLdContext context() {
+            return context;
+        }
+    }
+
+    public record ContractDefinitionTemplateResponse(List<ContractDefinitionTemplateRecord> items, JsonNode raw) {
+    }
+
+    /**
+     * 一次性发布资产、策略、合同定义的聚合请求对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PublishDataOfferingRequest(AssetUpsertRequest asset,
+            PolicyDefinitionRequest policyDefinition,
+            @JsonProperty("contractDefinition")
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<ContractDefinitionRequest> contractDefinition) {
+    }
+
+    /**
+     * 一次性发布后的聚合响应对象。
+     */
+    public record PublishDataOfferingResponse(String assetId, String policyId, List<String> contractDefinitionIds,
+            AssetRecord asset, PolicyDefinitionRecord policyDefinition,
+            List<ContractDefinitionRecord> contractDefinitions, JsonNode raw) {
+    }
+
+    /**
+     * QuerySpec 过滤条件对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record QueryCriterion(String operandLeft, String operator, String operandRight) {
+    }
+
+    /**
+     * Catalog Request 的 QuerySpec。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record QuerySpec(
+            @JsonProperty("@type") String type,
+            Integer offset,
+            Integer limit,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<QueryCriterion> filter) {
+    }
+
+    /**
+     * 目录请求对象。
+     */
+    public record CatalogRequest(String counterPartyAddress, String counterPartyId, String counterPartyDid,
+            String providerDid, String connectorDid, String protocol, QuerySpec querySpec) {
+    }
+
+    /**
+     * 目录返回中的资产属性对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CatalogAssetProperties(
+            String name,
+            String description,
+            @JsonProperty("contenttype") String contentType,
+            String version,
+            String connectorId,
+            String connectorName,
+            String publisherUserId,
+            String publisherOrgId,
+            String ownerDeptId) {
+    }
+
+    /**
+     * 目录返回中的访问服务对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AccessService(
+            @JsonAlias({"endpointURL", "endpointUrl"}) String endpointUrl,
+            @JsonAlias({"endpointType", "type"}) String endpointType,
+            @JsonAlias({"endpointDescription", "description"}) String endpointDescription) {
+    }
+
+    /**
+     * 目录返回中的 distribution 对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CatalogDistribution(String format, String type, AccessService accessService) {
+    }
+
+    /**
+     * 目录返回中的数据集对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CatalogDataset(
+            @JsonProperty("@id") String id,
+            CatalogAssetProperties properties,
+            @JsonAlias({"odrlPolicy", "odrl:hasPolicy"}) Policy odrlPolicy,
+            @JsonAlias({"distribution", "dcat:distribution"})
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<CatalogDistribution> distribution) {
+    }
+
+    public record CatalogResponse(List<CatalogDataset> datasets, JsonNode raw) {
+    }
+
+    /**
+     * DSP callback 地址对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CallbackAddress(
+            @JsonProperty("@type") String type,
+            Boolean transactional,
+            String uri,
+            List<String> events) {
+    }
+
+    /**
+     * 谈判场景下的简化 permission 表达式。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NegotiationPermission(String action, String target,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<PolicyConstraint> constraints) {
+    }
+
+    /**
+     * 合同谈判请求对象；支持直接传完整 policy，也支持传 offerId + permissions 的简化方式。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NegotiationRequest(String counterPartyAddress, String counterPartyDid, String providerDid,
+            String providerId, String protocol, String offerId, String assetId, Policy policy,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<NegotiationPermission> permissions,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<NegotiationPermission> prohibition,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<NegotiationPermission> obligation,
+            String callbackUrl, List<CallbackAddress> callbackAddresses) {
+    }
+
+    /**
+     * 谈判详情对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record NegotiationRecord(
+            @JsonProperty("@id") String id,
+            String state,
+            String contractAgreementId,
+            String errorDetail,
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+            List<CallbackAddress> callbackAddresses,
+            Policy policy) {
+    }
+
+    /**
+     * 传输目标对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DataDestination(String type, String baseUrl) {
+    }
+
+    /**
+     * 传输私有属性对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record TransferPrivateProperties(
+            @JsonProperty("tds.business.requesterUserId") String requesterUserId,
+            @JsonProperty("tds.business.requesterOrgId") String requesterOrgId,
+            @JsonProperty("tds.business.approvalTicket") String approvalTicket,
+            @JsonProperty("tds.business.usagePurpose") String usagePurpose) {
+    }
+
+    /**
+     * 传输发起请求对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record TransferRequest(String assetId, String contractId, String connectorAddress, String connectorDid,
+            String providerDid, String counterPartyDid, String protocol, String transferType,
+            String destinationUrl, DataDestination dataDestination, TransferPrivateProperties privateProperties,
+            String requesterUserId, String requesterOrgId, String approvalTicket, String usagePurpose) {
+    }
+
+    /**
+     * 传输详情对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TransferRecord(
+            @JsonProperty("@id") String id,
+            String state,
+            String assetId,
+            String contractId,
+            String contractAgreementId,
+            String connectorAddress,
+            String transferType,
+            DataDestination dataDestination,
+            TransferPrivateProperties privateProperties) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record OnChainStatus(String contractId, String providerDid, String consumerDid, String dataHash,
+            String status, Long initiatedAt, Long completedAt, Long updatedAt, String failureReason) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AuditLogRecord(Long id, String transferId, String contractId, String assetId,
+            String transferType, String nodeDid, String connectorId, String connectorName,
+            String publisherUserId, String publisherOrgId, String ownerDeptId,
+            String requesterUserId, String requesterOrgId, String approvalTicket, String usagePurpose,
+            String blockHash, String dataHash, Long dataSizeBytes, String status,
+            String errorDetail, String rewardNodeAddress, String rewardNodeDid,
+            String createTime, String rawQuery) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ContractStatusResponse(String contractId, OnChainStatus onChain,
+            String onChainError, AuditLogRecord localAudit) {
+    }
+
+    public record DataExchangeStartRequest(CatalogRequest catalogRequest, NegotiationRequest negotiationRequest,
+            TransferRequest transferRequest, BusinessTransferRequest businessTransfer,
+            Boolean waitForNegotiation, Long waitForNegotiationSeconds, Long pollIntervalMillis) {
+    }
+
+    public record ExchangeStatusRequest(String negotiationId, String transferId, String contractId) {
+    }
+
+    /**
+     * 交换发起流程中的谈判过程对象，保留 submitted/final 两个阶段。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record NegotiationProgress(String negotiationId, NegotiationRecord submitted,
+            @JsonProperty("final") NegotiationRecord finalState) {
+    }
+
+    /**
+     * 一次性交换发起响应对象。
+     */
+    public record DataExchangeStartResponse(String negotiationId, String contractAgreementId, String transferId,
+            CatalogResponse catalog, NegotiationProgress negotiation, TransferRecord transfer,
+            BusinessTransferRecord businessTransfer, JsonNode raw) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StatusSummary(String negotiationState, String transferState, String auditStatus,
+            String onChainStatus, String settlementStatus, Boolean completed) {
+    }
+
+    /**
+     * 完整交换状态聚合对象。
+     */
+    public record DataExchangeStatusResponse(String negotiationId, String transferId, String contractId,
+            NegotiationRecord negotiation, TransferRecord transfer, AuditLogRecord transferAudit,
+            BusinessTransferRecord businessTransfer, ContractStatusResponse contract,
+            StatusSummary statusSummary, JsonNode raw) {
+    }
+
+    public record WarehouseTemplateListRequest(String keyword, Boolean includeDisabled, Integer limit) {
+    }
+
+    /**
+     * 数仓查询模板请求对象。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record WarehouseTemplateRequest(String templateId, String name, String description, String mode,
+            String endpoint, String sqlText, String tableName, String httpMethod, String bodyTemplate,
+            Map<String, String> headers, String fileName, String mediaType, Integer timeoutSeconds,
+            Integer fetchSize, String nodeDid, String transferType, String parameterExample,
+            String parameterDescription, Boolean enabled) {
+    }
+
+    /**
+     * 数仓查询模板对象。
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record WarehouseTemplateRecord(Long id, String templateId, String name, String description,
+            String mode, String endpoint, String sqlText, String tableName, String httpMethod,
+            String bodyTemplate, String headersJson, Map<String, String> headers, String fileName,
+            String mediaType, Integer timeoutSeconds, Integer fetchSize, String nodeDid,
+            String transferType, String parameterExample, String parameterDescription,
+            Boolean enabled, String source, Boolean editable, String createTime, String updateTime) {
+    }
+
+    public record WarehouseTemplateListResponse(Boolean editable, String sourceOfTruth,
+            List<WarehouseTemplateRecord> items, JsonNode raw) {
+    }
+
+    public record WarehouseBootstrapResponse(Boolean bootstrapped, Integer insertedCount, Integer updatedCount,
+            JsonNode raw) {
+    }
+
+    private JsonNode normalizeArray(JsonNode node) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return objectMapper.createArrayNode();
+        }
+        if (node.isArray()) {
+            return node;
+        }
+        var array = objectMapper.createArrayNode();
+        array.add(node);
+        return array;
+    }
+}

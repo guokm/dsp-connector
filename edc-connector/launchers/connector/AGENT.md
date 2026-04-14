@@ -18,10 +18,16 @@
 - Feature: `tools/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
 - Feature: 当前 `config.properties` 已改为通过 `tds.wallet.service.*` 指向外部钱包服务；Launcher 不再把钱包主档/分账流水落到 Connector 自己的 `tds_audit` 库里。
 - Feature: `/tds/persistence` 已补充 `warehouse_query_template` 落点说明，用于标识数仓查询模板在线维护表。
+- Feature: Launcher 已补充官方认证扩展依赖 `auth-configuration`、`auth-tokenbased`、`auth-delegated`，为后续接企业 IAM / JWKS / delegated auth 预留正式装配位。
+- Feature: `/tds/status` 已新增 `identity` 状态节点，统一暴露 management 认证模式、DSP 身份模式以及业务身份认证开关；同时新增 `/tds/identity/me` 调试入口，用于回显当前请求透传的业务主体。
+- Feature: `tds.identity.business-auth.*` 已补成真实运行时能力：Launcher 会按需在 `/tds/*` 上注册业务身份过滤器，当前支持 `header` 与 `api-key` 两种模式，并默认放行 `/tds/status`。
+- Doc: 已新增 `docs/V1.0/端口、安全与身份认证说明.md` 与 `docs/V1.0/tds-business-sdk接口对象与测试示例.md`，分别沉淀端口安全边界/身份接法和 SDK 接口对象/测试样例，作为对外交付与业务接入的标准口径。
 - Fix: 结合 EDC 0.16.0 源码二次核对后，现已显式收口 4 个 HTTP context：`default`、`management`、`protocol`、`control`。由于 `PortMappingRegistryImpl` 会按物理端口直接判重，当前不能再把 `protocol/control` 与其他 context 共端口复用，现已明确改为 `8181 = default`、`8182 = management`、`8183 = protocol`、`8184 = control`，不再让运行时偷偷回落到默认的 `8282 / 9191`。
+- Doc: 第三轮源码复查已把“官方常见 6 类 context”和“当前 launcher 实际启用 4 类 context”分开说明：`public` 与 `provision` 现仅作为 dedicated data plane 预留口径写入文档与配置注释位，不再和当前单 runtime 启用状态混淆。
 - Fix: Provider 侧 `EDC_HOSTNAME` / `EDC_PARTICIPANT_ID` 已下沉到基础 `docker-compose.yml`，避免只重建单节点 Provider 时缺少 `edc.participant.id`，导致双节点 `demo-flow.sh` 卡在 Step 7 谈判 `REQUESTED`。
 - Fix: `config.properties` 现内置 Provider 默认 `edc.hostname=tds-edc-connector` 与 `edc.participant.id=tds-provider-participant`，作为运行时兜底；双节点模式下 Consumer 继续依赖环境变量覆盖成自己的身份。
 - Fix: 前端控制台现已拆分 Provider / Consumer 两套 management 代理入口，避免资产发布、治理查询、目录拉取、谈判、传输全部误走同一台 Connector 的管理口。
+- Feature: `docker-compose.yml` 与 `docker-compose.two-node.yml` 现已把 `TDS_IDENTITY_PROTOCOL_MODE` 和 `TDS_IDENTITY_BUSINESS_AUTH_*` 透出到运行环境，测试环境无需再手改 `config.properties` 就能打开业务身份校验。
 
 ## 常见问题补充
 
@@ -52,6 +58,13 @@
 - 节点身份默认配置为 `did:tds:local-node`，默认对外服务地址是 `http://localhost:8183/api/protocol/2025-1`。如果开启 DID 注册，写到链上的通常就是这个 DID 及其 service endpoint。
 - 默认链能力开关均为关闭状态，只有在 `tds.blockchain.enabled=true`、`tds.did.enabled=true` 等开关打开且地址配置完整后，才会真正发起链上注册 / 存证。
 - 当前默认链交易账户文件为 `conf/certs/chain-account.pem`；如果在 Linux/生产环境中自定义账户路径，需要同步修改 `tds.blockchain.account.file`，不要再把 `sdk.key` 当成交易签名私钥。
+- 当前 `config.properties` 还预留了身份对接配置：
+  - `tds.identity.protocol.mode`
+  - `tds.identity.business-auth.enabled`
+  - `tds.identity.business-auth.mode`
+  - `tds.identity.business-auth.issuer`
+  - `tds.identity.business-auth.jwks-url`
+  后续如需接企业统一认证，可结合 `web.http.management.auth.type=delegated` 和 `web.http.management.auth.dac.*` 一起启用。
 
 ### 3. 哪些流程有回调 / 监听功能
 - 合同谈判流程有回调：`NegotiationAnchorListener` 实现 `ContractNegotiationListener`，在 `requested/finalized/terminated` 状态变更时被 EDC 回调。当前最关键的是 `finalized`，Provider 会在这里尝试把合约锚定上链。

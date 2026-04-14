@@ -1,21 +1,44 @@
 # TDS Business SDK
 
-面向业务系统的 Java SDK，统一通过 `http://<host>:8182/api/management` 对接数据空间，保持 `JSON in / JSON out`。
+面向业务系统的 Java SDK，统一通过 `http://<host>:8182/api/management` 对接数据空间。
 
-推荐业务系统只对接 5 组核心能力，节点发现作为通用配套能力：
-- `registerDid(payload)`：注册或更新 DID
-- `discoverNode(did)` / `listNodes(queryParams)` / `syncNodes(payload)`：发现、查看并同步其他 Connector 节点
-- `publishDataOffering(payload)`：一次性发布资产、策略、合约
-- `listAssets(offset, limit)` / `getAsset(assetId)`：查询资产
-- `startDataExchange(payload)`：从目录、谈判到发起传输
-- `getExchangeStatus(payload)`：统一查看谈判、传输、审计、链上状态
+当前 SDK 采用双轨设计：
 
-SDK 仍保留原子接口，适合联调或高级场景按步骤拆开控制。
+- `TdsSpaceClient`：保留原有 `JSON in / JSON out` 原子接口，适合排障、联调、脚本化调用。
+- `TdsTypedSpaceClient`：新增强类型接口，请求/响应全部是 concrete object，适合业务系统正式集成。
+
+补充说明：
+
+- `TdsTypedSpaceClient` 现在对外公共请求/响应模型已经不再使用 `Object` 或 `JsonNode` 承载业务字段。
+- 仅少量 `raw` 字段保留原始 JSON，专门用于排障和兼容观察，不建议业务代码依赖。
+
+`TdsTypedSpaceClient` 已覆盖以下接口域：
+
+- 运行状态与持久化：`status`、`persistence`
+- DID 与节点发现：`dids`、`nodes`、`nodes/discover`、`nodes/sync`
+- 钱包与分账：`wallets`、`wallet-recharges`、`wallet-settlements`
+- 业务台账：`business/transfers`、`business/settlements`
+- 激励查询：`tokens`
+- 资产、策略、合同定义：`assets`、`policydefinitions`、`contractdefinitions`
+- 高阶发布：`publishDataOffering`
+- 目录、谈判、传输：`catalog`、`contractnegotiations`、`transferprocesses`
+- 交换状态聚合：`contracts`、`transfers`、`getExchangeStatus`
+- 数仓模板治理：`warehouse-templates`
+
+接口对象和可执行测试映射表，请直接看：
+
+- `docs/V1.0/tds-business-sdk接口对象与测试示例.md`
 
 ## 构建
 
 ```bash
 mvn -q -DskipTests package -f tds-business-sdk/pom.xml
+```
+
+运行全部接口示例测试：
+
+```bash
+mvn test -f tds-business-sdk/pom.xml
 ```
 
 ## 快速开始
@@ -28,6 +51,91 @@ var client = TdsSpaceClient.builder()
         .apiKey("password")
         .build();
 ```
+
+## 强类型客户端
+
+```java
+import org.tds.sdk.TdsTypedSpaceClient;
+
+var client = TdsTypedSpaceClient.builder()
+        .managementBaseUrl("http://localhost:8182/api/management")
+        .apiKey("password")
+        .build();
+```
+
+示例：
+
+```java
+var status = client.getStatus();
+var didResult = client.registerDid(new TdsTypedSpaceClient.DidRegistrationRequest(
+        "did:tds:biz-system-001",
+        "BASE64_PUBLIC_KEY",
+        "http://biz-system:18080/api/protocol/2025-1",
+        "did:tds:biz-system-001",
+        null,
+        null,
+        true
+));
+
+var wallet = client.upsertWallet(new TdsTypedSpaceClient.WalletAccountRequest(
+        "publisher-001",
+        "did:wallet:publisher-001",
+        "0xabc",
+        "did:tds:provider-node-001",
+        "connector-shanghai-provider",
+        "Shanghai Provider Connector",
+        "Alice",
+        "org-provider",
+        6000,
+        true
+));
+
+var assetResult = client.createAsset(new TdsTypedSpaceClient.AssetUpsertRequest(
+        "asset-customer-risk-20260414",
+        new TdsTypedSpaceClient.AssetProperties(
+                "客户风险名单",
+                "供联合风控调用",
+                "text/csv",
+                "v1",
+                "connector-shanghai-provider",
+                "Shanghai Provider Connector",
+                "publisher-001",
+                "org-provider",
+                "dept-risk",
+                "zh-CN"
+        ),
+        new TdsTypedSpaceClient.AssetDataAddress(
+                "GroupWarehouse",
+                null,
+                null,
+                "mockCustomerRisk",
+                "2026-04-14|ALL",
+                "did:tds:warehouse-node",
+                "OUT",
+                "risk.csv",
+                "text/csv"
+        ),
+        null
+));
+```
+
+## 示例测试清单
+
+以下测试类已经把各接口做成可执行示例，既能给接入方参考，也能作为回归测试：
+
+- `src/test/java/org/tds/sdk/GovernanceTypedClientExamplesTest.java`
+- `src/test/java/org/tds/sdk/WalletTypedClientExamplesTest.java`
+- `src/test/java/org/tds/sdk/ResourceTypedClientExamplesTest.java`
+- `src/test/java/org/tds/sdk/ExchangeTypedClientExamplesTest.java`
+- `src/test/java/org/tds/sdk/WarehouseTypedClientExamplesTest.java`
+
+其中模板类接口现在也已经是强类型对象：
+
+- `getPolicyTemplate(...) -> PolicyTemplateResponse`
+- `getContractDefinitionTemplate(...) -> ContractDefinitionTemplateResponse`
+- `requestCatalog(...) -> CatalogResponse`
+- `startDataExchange(...) -> DataExchangeStartResponse`
+- `getExchangeStatus(...) -> DataExchangeStatusResponse`
 
 ## 核心接口
 

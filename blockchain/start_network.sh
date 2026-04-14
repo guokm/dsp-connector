@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 进入 blockchain/build_chain_ops 工作目录
-cd "$(dirname "$0")/build_chain_ops"
-
 echo "=========================================="
 echo "    FISCO BCOS 底层联盟链网络初始化       "
 echo "=========================================="
 
-ROOT_DIR="$(cd ../.. && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_CHAIN_VERSION="${FISCO_BCOS_VERSION:-3.5.0}"
 FISCO_RUNTIME_HOME="${ROOT_DIR}/blockchain/.runtime-home"
+CHAIN_WORKDIR="${ROOT_DIR}/blockchain/.local-chain-runtime"
 FISCO_NODE_HOST="${FISCO_NODE_HOST:-127.0.0.1}"
 FISCO_NODE_COUNT="${FISCO_NODE_COUNT:-1}"
 FISCO_P2P_PORT_START="${FISCO_P2P_PORT_START:-30300}"
 FISCO_RPC_PORT_START="${FISCO_RPC_PORT_START:-20200}"
-NETWORK_DIR="nodes/${FISCO_NODE_HOST}"
+BUILD_CHAIN_SCRIPT="${CHAIN_WORKDIR}/build_chain.sh"
+NETWORK_ROOT="${CHAIN_WORKDIR}/nodes"
+NETWORK_DIR="${NETWORK_ROOT}/${FISCO_NODE_HOST}"
 
 validate_positive_integer() {
     local value="$1"
@@ -36,25 +37,26 @@ require_cmd() {
 # Keep FISCO helper binaries inside the workspace so "one-click on" works
 # in sandboxes and on machines where writing to ~/.fisco is restricted.
 mkdir -p "${FISCO_RUNTIME_HOME}"
+mkdir -p "${CHAIN_WORKDIR}"
 export HOME="${FISCO_RUNTIME_HOME}"
+cd "${CHAIN_WORKDIR}"
 
 download_build_chain() {
-    local target_file="build_chain.sh"
     local urls=(
         "https://github.com/FISCO-BCOS/FISCO-BCOS/releases/download/v${BUILD_CHAIN_VERSION}/build_chain.sh"
         "https://osp-1257653870.cos.ap-guangzhou.myqcloud.com/FISCO-BCOS/releases/v${BUILD_CHAIN_VERSION}/build_chain.sh"
     )
 
-    rm -f "${target_file}"
+    rm -f "${BUILD_CHAIN_SCRIPT}"
     for url in "${urls[@]}"; do
         echo "⬇️ 尝试下载建链脚本: ${url}"
-        if curl -fL# "${url}" -o "${target_file}"; then
-            chmod u+x "${target_file}"
-            if head -n 1 "${target_file}" | grep -q '^#!/'; then
+        if curl -fL# "${url}" -o "${BUILD_CHAIN_SCRIPT}"; then
+            chmod u+x "${BUILD_CHAIN_SCRIPT}"
+            if head -n 1 "${BUILD_CHAIN_SCRIPT}" | grep -q '^#!/'; then
                 return 0
             fi
         fi
-        rm -f "${target_file}"
+        rm -f "${BUILD_CHAIN_SCRIPT}"
     done
 
     echo "❌ 无法下载有效的 build_chain.sh，请检查网络或手工放置脚本。" >&2
@@ -140,10 +142,10 @@ EOF
 }
 
 normalize_build_chain_script() {
-    perl -0pi -e 's/curl -IL -o \/dev\/null -s -w %\{http_code\}/curl --http1.1 -IL -o \/dev\/null -s -w %\{http_code\}/g' build_chain.sh
-    perl -0pi -e 's/curl -#LO /curl --http1.1 -fL#O /g' build_chain.sh
-    perl -0pi -e 's|/FISCO-BCOS/releases/\$\{compatibility_version\}/|/FISCO-BCOS/releases/v\$\{compatibility_version\}/|g' build_chain.sh
-    perl -0pi -e 's|/releases/download/\$\{compatibility_version\}/|/releases/download/v\$\{compatibility_version\}/|g' build_chain.sh
+    perl -0pi -e 's/curl -IL -o \/dev\/null -s -w %\{http_code\}/curl --http1.1 -IL -o \/dev\/null -s -w %\{http_code\}/g' "${BUILD_CHAIN_SCRIPT}"
+    perl -0pi -e 's/curl -#LO /curl --http1.1 -fL#O /g' "${BUILD_CHAIN_SCRIPT}"
+    perl -0pi -e 's|/FISCO-BCOS/releases/\$\{compatibility_version\}/|/FISCO-BCOS/releases/v\$\{compatibility_version\}/|g' "${BUILD_CHAIN_SCRIPT}"
+    perl -0pi -e 's|/releases/download/\$\{compatibility_version\}/|/releases/download/v\$\{compatibility_version\}/|g' "${BUILD_CHAIN_SCRIPT}"
 }
 
 find_fisco_pids() {
@@ -295,15 +297,15 @@ validate_positive_integer "${FISCO_NODE_COUNT}" "FISCO_NODE_COUNT"
 validate_positive_integer "${FISCO_P2P_PORT_START}" "FISCO_P2P_PORT_START"
 validate_positive_integer "${FISCO_RPC_PORT_START}" "FISCO_RPC_PORT_START"
 
-if [ ! -f "build_chain.sh" ] || ! head -n 1 "build_chain.sh" | grep -q '^#!/'; then
+if [ ! -f "${BUILD_CHAIN_SCRIPT}" ] || ! head -n 1 "${BUILD_CHAIN_SCRIPT}" | grep -q '^#!/'; then
     download_build_chain
 fi
 ensure_wget_shim
 ensure_tassl_shim
 normalize_build_chain_script
 
-if [ -d "nodes" ] && [ -z "$(find "nodes" -mindepth 1 -print -quit 2>/dev/null)" ]; then
-    rmdir "nodes"
+if [ -d "${NETWORK_ROOT}" ] && [ -z "$(find "${NETWORK_ROOT}" -mindepth 1 -print -quit 2>/dev/null)" ]; then
+    rmdir "${NETWORK_ROOT}"
 fi
 
 # 2. 生成本地网络架构（默认单机 1 节点，可通过 FISCO_NODE_COUNT 调整）
@@ -317,12 +319,21 @@ if [ -d "${NETWORK_DIR}" ]; then
     fi
 fi
 
+# build_chain.sh 要求输出目录不存在。上面的节点级备份会留下 nodes 根目录，
+# 其中可能还残留 ca 或历史备份目录，因此这里再做一次根目录级兜底备份，
+# 确保脚本可以反复执行而不会因为 “DIR already exist” 失败。
+if [ ! -d "${NETWORK_DIR}" ] && [ -d "${NETWORK_ROOT}" ] && [ -n "$(find "${NETWORK_ROOT}" -mindepth 1 -print -quit 2>/dev/null)" ]; then
+    nodes_root_backup="${CHAIN_WORKDIR}/nodes.root.backup.$(date +%Y%m%d%H%M%S)"
+    echo "📦 检测到遗留的 nodes 根目录，将整体备份到 ${nodes_root_backup}。"
+    mv "${NETWORK_ROOT}" "${nodes_root_backup}"
+fi
+
 if [ ! -d "${NETWORK_DIR}" ]; then
     echo "⛓️ 正在生成本地单环境 ${FISCO_NODE_COUNT} 节点联盟链架构..."
     # -l: 指定 IP 与节点数
     # -p: P2P端口, RPC端口, Channel端口起始 (旧版规范，v3.x 兼容)
     # -e: 如果不用底层直接起，此处省略让脚本默认下载二进制或使用 Docker
-    bash build_chain.sh -v "${BUILD_CHAIN_VERSION}" -l "${FISCO_NODE_HOST}:${FISCO_NODE_COUNT}" -p "${FISCO_P2P_PORT_START},${FISCO_RPC_PORT_START}" -a 0x0000000000000000000000000000000000000000
+    bash "${BUILD_CHAIN_SCRIPT}" -v "${BUILD_CHAIN_VERSION}" -l "${FISCO_NODE_HOST}:${FISCO_NODE_COUNT}" -p "${FISCO_P2P_PORT_START},${FISCO_RPC_PORT_START}" -a 0x0000000000000000000000000000000000000000
 fi
 
 # 3. 启动节点网络

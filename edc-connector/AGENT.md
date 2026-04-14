@@ -30,6 +30,10 @@
 - Fix: `GroupWarehouse` 从错误的 `DataFlowController` 草稿改为符合 EDC SPI 的 `DataSourceFactory` 骨架，并补充对接文档。
 - Fix: Launcher 已补齐 DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 与手工 SPI 注册的 `TdsJsonTransformerExtension`，修复双节点目录查询、合同谈判、数据推送完成回调以及 `JsonObject -> Object` 转换失败问题。
 - Fix: 对照 EDC 0.16.0 源码后，Launcher 现已显式配置 `web.http.protocol.*` 与 `web.http.control.*`。由于 `PortMappingRegistryImpl` 会按端口直接判重，当前不能再把 `protocol/control` 与其他 context 共端口复用，现已改为 `8181 = default`、`8182 = management`、`8183 = protocol`、`8184 = control`，不再依赖运行时默认的 `8282 / 9191`。
+- Doc: 第三轮源码复查已进一步确认官方 connector/data-plane 组合常见 6 类 context：`default / management / protocol / control / public / provision`。当前单 runtime 仅启用前 4 类，`public / provision` 只在文档和 `config.properties` 中做 future dedicated data plane 预留，不宣称已启用。
+- Feature: 生产化身份治理继续补强：Launcher 已把 `tds.identity.business-auth.*` 从“配置预留”升级为真实运行时过滤器，并提供 `/tds/identity/me` 作为企业网关透传调试接口。
+- Feature: 运维交付侧已新增 `docs/V1.0/README.md` 文档总索引，并把链侧 CentOS7 测试服务器脚本补成 `deploy-centos7-chain.sh`；本地链运行目录也已从源码模板目录分离到 `blockchain/.local-chain-runtime/`。
+- Feature: Launcher 已显式引入 EDC 官方 `auth-configuration`、`auth-tokenbased`、`auth-delegated` 依赖，并在 `/tds/status` 中新增 `identity` 节点，作为后续接企业身份认证时的观测与配置出口。
 - Fix: 钱包分账触发链路现在会优先保留并回填 `connectorId / connectorName / publisherUserId / publisherOrgId / ownerDeptId / providerNodeDid` 等业务字段；分账金额按向上取整且最小为 `1` 的规则计算，避免奖励值较小时出现 `SKIPPED_ZERO_REWARD` 假失败。
 - Fix: Token 台账与平台分账台账中的 `tx_hash / reward_tx_hash / settlement_tx_hash` 已扩展到 `VARCHAR(1024)`，并在 Java 侧统一做安全截断，避免链 SDK 返回超长 `CHAIN_ERROR:{reason}` 时把奖励/分账接口打成数据库 500。
 - Feature: `GroupWarehouse` 已新增真实 JDBC / HTTP 查询执行器、模板白名单配置、inline SQL 安全限制，以及输入流关闭后的审计封装。

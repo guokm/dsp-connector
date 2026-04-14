@@ -8,6 +8,8 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.edc.spi.result.ServiceResult;
@@ -56,6 +58,21 @@ public class TdsManagementApiController {
     private final String localDid;
     private final String localPublicKeyBase64;
     private final String localServiceEndpoint;
+    private final String managementAuthMode;
+    private final String managementAuthContext;
+    private final String managementAuthJwksUrl;
+    private final String managementAuthAudience;
+    private final String protocolIdentityMode;
+    private final boolean businessAuthEnabled;
+    private final String businessAuthMode;
+    private final String businessAuthIssuer;
+    private final String businessAuthJwksUrl;
+    private final String businessAuthUserHeader;
+    private final String businessAuthOrgHeader;
+    private final String businessAuthRolesHeader;
+    private final String businessAuthConnectorHeader;
+    private final String businessAuthApiKeyHeader;
+    private final List<String> businessAuthSkipPaths;
     private final TypeManager typeManager;
 
     public TdsManagementApiController(Supplier<BcosClientService> bcosClientServiceSupplier,
@@ -71,6 +88,21 @@ public class TdsManagementApiController {
             String localDid,
             String localPublicKeyBase64,
             String localServiceEndpoint,
+            String managementAuthMode,
+            String managementAuthContext,
+            String managementAuthJwksUrl,
+            String managementAuthAudience,
+            String protocolIdentityMode,
+            boolean businessAuthEnabled,
+            String businessAuthMode,
+            String businessAuthIssuer,
+            String businessAuthJwksUrl,
+            String businessAuthUserHeader,
+            String businessAuthOrgHeader,
+            String businessAuthRolesHeader,
+            String businessAuthConnectorHeader,
+            String businessAuthApiKeyHeader,
+            List<String> businessAuthSkipPaths,
             TypeManager typeManager) {
         this.bcosClientServiceSupplier = bcosClientServiceSupplier;
         this.didServiceSupplier = didServiceSupplier;
@@ -85,6 +117,21 @@ public class TdsManagementApiController {
         this.localDid = localDid;
         this.localPublicKeyBase64 = localPublicKeyBase64 == null ? "" : localPublicKeyBase64;
         this.localServiceEndpoint = localServiceEndpoint == null ? "" : localServiceEndpoint;
+        this.managementAuthMode = defaultBlank(managementAuthMode);
+        this.managementAuthContext = defaultBlank(managementAuthContext);
+        this.managementAuthJwksUrl = defaultBlank(managementAuthJwksUrl);
+        this.managementAuthAudience = defaultBlank(managementAuthAudience);
+        this.protocolIdentityMode = defaultBlank(protocolIdentityMode);
+        this.businessAuthEnabled = businessAuthEnabled;
+        this.businessAuthMode = defaultBlank(businessAuthMode);
+        this.businessAuthIssuer = defaultBlank(businessAuthIssuer);
+        this.businessAuthJwksUrl = defaultBlank(businessAuthJwksUrl);
+        this.businessAuthUserHeader = defaultBlank(businessAuthUserHeader);
+        this.businessAuthOrgHeader = defaultBlank(businessAuthOrgHeader);
+        this.businessAuthRolesHeader = defaultBlank(businessAuthRolesHeader);
+        this.businessAuthConnectorHeader = defaultBlank(businessAuthConnectorHeader);
+        this.businessAuthApiKeyHeader = defaultBlank(businessAuthApiKeyHeader);
+        this.businessAuthSkipPaths = businessAuthSkipPaths == null ? List.of() : List.copyOf(businessAuthSkipPaths);
         this.typeManager = typeManager;
     }
 
@@ -104,6 +151,35 @@ public class TdsManagementApiController {
         body.put("businessLedger", serviceStatus(businessUsageService != null && businessUsageService.isEnabled(), "BusinessUsageService"));
         body.put("token", serviceStatus(tokenRewardService != null && tokenRewardService.isChainReady(), "IncentiveToken"));
         body.put("wallet", walletStatus(walletServiceClient));
+        body.put("identity", identityStatus());
+        return json(body);
+    }
+
+    @GET
+    @Path("/identity/me")
+    public Response currentBusinessIdentity(@Context HttpHeaders headers) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("businessAuthEnabled", businessAuthEnabled);
+        body.put("businessAuthMode", defaultBlank(businessAuthMode));
+        body.put("businessAuthIssuer", defaultBlank(businessAuthIssuer));
+        body.put("businessAuthJwksUrl", defaultBlank(businessAuthJwksUrl));
+        body.put("scope", "/api/management/tds/*");
+        body.put("skipPaths", businessAuthSkipPaths);
+        body.put("headers", Map.of(
+                "user", defaultBlank(businessAuthUserHeader),
+                "org", defaultBlank(businessAuthOrgHeader),
+                "roles", defaultBlank(businessAuthRolesHeader),
+                "connector", defaultBlank(businessAuthConnectorHeader),
+                "apiKey", defaultBlank(businessAuthApiKeyHeader)
+        ));
+        body.put("userId", resolveHeader(headers, businessAuthUserHeader));
+        body.put("orgId", resolveHeader(headers, businessAuthOrgHeader));
+        body.put("roles", splitListHeader(resolveHeader(headers, businessAuthRolesHeader)));
+        body.put("connectorId", resolveHeader(headers, businessAuthConnectorHeader));
+        body.put("apiKeyPresent", !resolveHeader(headers, businessAuthApiKeyHeader).isBlank());
+        body.put("message", businessAuthEnabled
+                ? "This endpoint reflects the business identity passed by the gateway or enterprise caller."
+                : "Business auth is disabled; enable it before exposing /tds/* endpoints to enterprise systems.");
         return json(body);
     }
 
@@ -859,6 +935,59 @@ public class TdsManagementApiController {
         body.put("tokenContractAddress", status.getTokenContractAddress());
         body.put("lastError", status.getLastError());
         return body;
+    }
+
+    private Map<String, Object> identityStatus() {
+        var body = new LinkedHashMap<String, Object>();
+        var normalizedManagementMode = firstNonBlank(managementAuthMode, "none");
+        body.put("managementAuthMode", normalizedManagementMode);
+        body.put("managementAuthConfigured", !"none".equalsIgnoreCase(normalizedManagementMode));
+        body.put("managementAuthContext", defaultBlank(managementAuthContext));
+        body.put("managementAuthAudience", defaultBlank(managementAuthAudience));
+        body.put("managementAuthJwksUrl", defaultBlank(managementAuthJwksUrl));
+        body.put("protocolIdentityMode", firstNonBlank(protocolIdentityMode, "iam-mock"));
+        body.put("protocolIdentityProvider", "iam-mock".equalsIgnoreCase(protocolIdentityMode)
+                ? "org.eclipse.edc.iam.mock.MockIdentityService"
+                : "custom-or-official-identity-service");
+        body.put("businessAuthEnabled", businessAuthEnabled);
+        body.put("businessAuthMode", defaultBlank(businessAuthMode));
+        body.put("businessAuthIssuer", defaultBlank(businessAuthIssuer));
+        body.put("businessAuthJwksUrl", defaultBlank(businessAuthJwksUrl));
+        body.put("businessAuthScope", "/api/management/tds/*");
+        body.put("businessAuthHeaders", Map.of(
+                "user", defaultBlank(businessAuthUserHeader),
+                "org", defaultBlank(businessAuthOrgHeader),
+                "roles", defaultBlank(businessAuthRolesHeader),
+                "connector", defaultBlank(businessAuthConnectorHeader),
+                "apiKey", defaultBlank(businessAuthApiKeyHeader)
+        ));
+        body.put("businessAuthSkipPaths", businessAuthSkipPaths);
+        body.put("recommendedNextStep", businessAuthEnabled
+                ? "Verify gateway headers through /tds/identity/me and then map them into enterprise business permissions."
+                : "Keep business auth disabled for local demos; enable header or api-key mode before connecting enterprise systems.");
+        return body;
+    }
+
+    private String resolveHeader(HttpHeaders headers, String headerName) {
+        if (headers == null || headerName == null || headerName.isBlank()) {
+            return "";
+        }
+        var values = headers.getRequestHeader(headerName);
+        if (values == null || values.isEmpty()) {
+            return "";
+        }
+        var value = values.getFirst();
+        return value == null ? "" : value.trim();
+    }
+
+    private List<String> splitListHeader(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of();
+        }
+        return List.of(value.split(",")).stream()
+                .map(String::trim)
+                .filter(item -> !item.isBlank())
+                .toList();
     }
 
     private String safeExceptionMessage(Throwable exception) {

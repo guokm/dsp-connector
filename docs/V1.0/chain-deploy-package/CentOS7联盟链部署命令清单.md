@@ -109,6 +109,7 @@ ls
 README.md
 build/
 chain.env.example
+deploy-centos7-chain.sh
 deploy-local-chain.sh
 CentOS7联盟链部署命令清单.md
 ```
@@ -161,11 +162,18 @@ docker login --username=<你的阿里云账号> crpi-uk2dt0zvrqi3waek.cn-beijing
 
 ## 7. 执行联盟链部署
 
-执行：
+先做主机准备：
 
 ```bash
 cd /opt/tds/chain-deploy-package
-bash deploy-local-chain.sh
+bash deploy-centos7-chain.sh prepare-host
+```
+
+再执行链部署：
+
+```bash
+cd /opt/tds/chain-deploy-package
+bash deploy-centos7-chain.sh deploy
 ```
 
 这个脚本会自动完成：
@@ -333,7 +341,7 @@ ps -ef | grep fisco-bcos | grep -v grep | awk '{print $2}' | xargs -r kill -9
 
 ```bash
 cd /opt/tds/chain-deploy-package
-bash deploy-local-chain.sh
+bash deploy-centos7-chain.sh deploy
 ```
 
 ## 14. 常见问题
@@ -374,7 +382,7 @@ FISCO_NODE_COUNT=4
 
 ```bash
 cd /opt/tds/chain-deploy-package
-bash deploy-local-chain.sh
+bash deploy-centos7-chain.sh deploy
 ```
 
 脚本会自动把旧目录备份后按新节点数重建。
@@ -395,6 +403,7 @@ bash deploy-local-chain.sh
 /opt/tds/
   └── chain-deploy-package/
       ├── chain.env
+      ├── deploy-centos7-chain.sh
       ├── deploy-local-chain.sh
       ├── build/contracts/
       ├── runtime/

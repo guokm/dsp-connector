@@ -59,9 +59,11 @@
 - **用户分账情况**: 通过 `UserWalletSettlement.getSettlement(settlementId)` 查看某次传输给用户钱包分了多少、分账比例是多少。
 
 ### 当前仓库的限制
-- 仓库内目前只有建链脚本和 Solidity 合约，没有现成的“部署合约并查询”的自动化脚本。
-- Java 侧尚未完全接好链上 wrapper，因此真实业务数据是否落链，仍依赖后续 EDC 侧事件钩子与链上调用补全。
-- 如果合约还未部署，链上只能看到基础块与交易，看不到本项目的业务状态数据。
+- 仓库内已经提供两套自动化链部署入口：
+  - 本地研发入口：`blockchain/start_network.sh`
+  - 服务器链部署包：`docs/V1.0/chain-deploy-package/deploy-local-chain.sh` 与 `deploy-centos7-chain.sh`
+- Java 侧链路已经接通到可运行状态：Connector 负责 DID / 合同 / 审计 / Token，独立 `wallet-service` 负责钱包充值与钱包分账链上写入。
+- 如果合约还未部署，链上只能看到基础块与交易，看不到本项目的业务状态数据；这时系统会回退到 MySQL 可信底账模式。
 
 ## 逻辑修改变更日志 (Changelog)
 - Init: 搭建了本结构，并用纯 Solidity 初步实现了三个逻辑合约。尚未部署到真实存活的节点网络上。
@@ -71,10 +73,13 @@
 - Feature: `UserWalletSettlement` 当前由独立 `wallet-service` 负责调用；Connector 不再直接维护钱包链上存证事务。
 - Doc: 补充了链上数据查看说明，明确了基础链数据、合约状态、事件的查看路径，以及本项目当前的前置条件与限制。
 - Fix: `start_network.sh` 改为在仓库内维护 FISCO 运行时 HOME，并通过双重 fork + `setsid` 方式拉起节点，避免“一键开链”后节点随着当前 shell/沙箱会话退出而被回收。
+- Fix: `start_network.sh` 已补齐重复执行时的根目录级备份兜底。若历史 `nodes/127.0.0.1` 已被迁走但 `nodes` 根目录仍残留 `ca` 或旧备份目录，脚本会先整体备份 `nodes` 根目录，再重新生成链结构，避免 `build_chain.sh` 因 “DIR already exist” 中断。
 - Fix: `compile-contracts.mjs` 已固定 `evmVersion=paris`，兼容 FISCO BCOS 3.5.0，避免部署 `DIDRegistry / DataContractNotary / IncentiveToken / UserWalletSettlement` 时触发 `invalid/undefined opcode`。
 - Feature: `tools/blockchain-mode.sh` 现已成为标准的一键总开关：`on` 会自动建链、编译合约、部署本地地址并重启运行时；`off` 会统一写回关闭态环境变量、停掉本机 FISCO 节点并重启运行时。
 - Fix: 本地链交易签名账户已与 SDK 通讯证书拆分；`start_network.sh` 会把 `nodes/127.0.0.1/node0/conf/node.pem` 同步为 `edc-connector/launchers/connector/conf/certs/chain-account.pem`，避免把 RSA 的 `sdk.key` 误当成 FISCO 交易账户。
 - Feature: `tools/blockchain-mode.sh on` 部署本地合约时已显式传入 `--account-file conf/certs/chain-account.pem`，本地链上账户地址、DID 公钥和四个合约地址会统一写回 `.env.blockchain.local`。
 - Feature: `DIDRegistry.sol` 已新增 DID 枚举能力，新加入节点可以通过链上遍历把已注册 DID 同步为本地节点目录；注意这属于 ABI / 存储结构升级，旧链若要使用该能力，需要重新部署最新版 DIDRegistry。
+- Fix: `start_network.sh` 已把本地链运行目录从 `blockchain/build_chain_ops/` 迁到 `blockchain/.local-chain-runtime/`，避免历史失败目录、运行残留和源码模板混在一起。
+- Feature: `docs/V1.0/chain-deploy-package/deploy-centos7-chain.sh` 已补齐 CentOS7 测试服务器包装脚本，可先 `prepare-host` 再 `deploy`，让链部署包更贴近测试环境交付。
 
 *注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*

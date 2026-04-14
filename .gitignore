@@ -20,7 +20,11 @@ target/*
 
 # 区块链节点数据与证书（含私钥，绝对不可提交）
 blockchain/build_chain_ops/nodes/
+blockchain/build_chain_ops/nodes.*
 blockchain/build_chain_ops/build_chain.sh
+blockchain/build_chain_ops/bin/*.tar.gz
+blockchain/build_chain_ops/bin/fisco-bcos
+blockchain/.local-chain-runtime/
 blockchain/build/
 blockchain/node_modules/
 blockchain/.runtime-home/
