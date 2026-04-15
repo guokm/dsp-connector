@@ -60,12 +60,22 @@ public class AuditExchangeEventService implements ExchangeEventService {
     }
 
     @Override
+    public int countEvents(String localParticipantId, String negotiationId, String transferId,
+            String contractId, String assetId) {
+        if (!isEnabled()) {
+            return 0;
+        }
+        return auditService.countExchangeEvents(localParticipantId, negotiationId, transferId, contractId, assetId);
+    }
+
+    @Override
     public List<ExchangeEventRecord> findEvents(String localParticipantId, String negotiationId, String transferId,
-            String contractId, String assetId, int limit) {
+            String contractId, String assetId, int offset, int limit) {
         if (!isEnabled()) {
             return List.of();
         }
-        return auditService.findExchangeEvents(localParticipantId, negotiationId, transferId, contractId, assetId, Math.max(1, limit));
+        return auditService.findExchangeEvents(localParticipantId, negotiationId, transferId, contractId, assetId,
+                Math.max(0, offset), Math.max(1, limit));
     }
 
     private boolean isBlank(String value) {

@@ -181,15 +181,28 @@ public class MyBatisAuditService {
         }
     }
 
+    public int countExchangeEvents(String localParticipantId, String negotiationId,
+            String transferId, String contractId, String assetId) {
+        if (sqlSessionFactory == null) {
+            return 0;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(ExchangeEventLogMapper.class)
+                    .countEvents(localParticipantId, negotiationId, transferId, contractId, assetId);
+        }
+    }
+
     public java.util.List<ExchangeEventRecord> findExchangeEvents(String localParticipantId, String negotiationId,
-            String transferId, String contractId, String assetId, int limit) {
+            String transferId, String contractId, String assetId, int offset, int limit) {
         if (sqlSessionFactory == null) {
             return java.util.List.of();
         }
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             return session.getMapper(ExchangeEventLogMapper.class)
-                    .findEvents(localParticipantId, negotiationId, transferId, contractId, assetId, Math.max(1, limit));
+                    .findEvents(localParticipantId, negotiationId, transferId, contractId, assetId,
+                            Math.max(0, offset), Math.max(1, limit));
         }
     }
 
@@ -284,14 +297,24 @@ public class MyBatisAuditService {
         }
     }
 
-    public java.util.List<NodeDirectoryRecord> findNodeDirectories(String keyword, boolean includeInactive, int limit) {
+    public int countNodeDirectories(String keyword, boolean includeInactive) {
+        if (sqlSessionFactory == null) {
+            return 0;
+        }
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(NodeDirectoryMapper.class).countNodes(keyword, includeInactive);
+        }
+    }
+
+    public java.util.List<NodeDirectoryRecord> findNodeDirectories(String keyword, boolean includeInactive, int offset, int limit) {
         if (sqlSessionFactory == null) {
             return java.util.List.of();
         }
 
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
             return session.getMapper(NodeDirectoryMapper.class)
-                    .findNodes(keyword, includeInactive, Math.max(1, limit));
+                    .findNodes(keyword, includeInactive, Math.max(0, offset), Math.max(1, limit));
         }
     }
 }

@@ -18,6 +18,13 @@ const settlements = ref([])
 const recharges = ref([])
 const dialogVisible = ref(false)
 const rechargeDialogVisible = ref(false)
+const pageSize = 10
+const walletPage = ref(1)
+const settlementPage = ref(1)
+const rechargePage = ref(1)
+const walletTotal = ref(0)
+const settlementTotal = ref(0)
+const rechargeTotal = ref(0)
 
 const filters = ref({
   walletUserId: '',
@@ -91,13 +98,15 @@ async function load() {
     walletUserId: filters.value.walletUserId,
     connectorDid: filters.value.connectorDid,
     connectorId: filters.value.connectorId,
-    limit: 200,
+    offset: (walletPage.value - 1) * pageSize,
+    limit: pageSize,
   }
   const settlementParams = {
     walletUserId: filters.value.walletUserId,
     connectorDid: filters.value.connectorDid,
     connectorId: filters.value.connectorId,
-    limit: 200,
+    offset: (settlementPage.value - 1) * pageSize,
+    limit: pageSize,
   }
   const rechargeParams = {
     walletUserId: filters.value.walletUserId,
@@ -105,7 +114,8 @@ async function load() {
     connectorDid: filters.value.connectorDid,
     connectorId: filters.value.connectorId,
     status: filters.value.rechargeStatus,
-    limit: 200,
+    offset: (rechargePage.value - 1) * pageSize,
+    limit: pageSize,
   }
 
   const [walletResult, settlementResult, rechargeResult] = await Promise.allSettled([
@@ -117,6 +127,9 @@ async function load() {
   wallets.value = walletResult.status === 'fulfilled' ? walletResult.value.items || [] : []
   settlements.value = settlementResult.status === 'fulfilled' ? settlementResult.value.items || [] : []
   recharges.value = rechargeResult.status === 'fulfilled' ? rechargeResult.value.items || [] : []
+  walletTotal.value = walletResult.status === 'fulfilled' ? Number(walletResult.value.total || 0) : 0
+  settlementTotal.value = settlementResult.status === 'fulfilled' ? Number(settlementResult.value.total || 0) : 0
+  rechargeTotal.value = rechargeResult.status === 'fulfilled' ? Number(rechargeResult.value.total || 0) : 0
 
   if (walletResult.status === 'rejected') {
     ElMessage.error(`读取钱包失败: ${extractError(walletResult.reason)}`)
@@ -221,6 +234,28 @@ function tagType(status) {
   return 'info'
 }
 
+function handleWalletPageChange(page) {
+  walletPage.value = page
+  load()
+}
+
+function handleSettlementPageChange(page) {
+  settlementPage.value = page
+  load()
+}
+
+function handleRechargePageChange(page) {
+  rechargePage.value = page
+  load()
+}
+
+function searchWallets() {
+  walletPage.value = 1
+  settlementPage.value = 1
+  rechargePage.value = 1
+  load()
+}
+
 onMounted(load)
 </script>
 
@@ -266,7 +301,7 @@ onMounted(load)
               <el-option label="FAILED" value="FAILED" />
               <el-option label="PENDING" value="PENDING" />
             </el-select>
-            <el-button type="primary" @click="load">查询</el-button>
+            <el-button type="primary" @click="searchWallets">查询</el-button>
           </div>
           <el-table :data="walletRows" stripe>
             <el-table-column prop="walletUserId" label="钱包账号" min-width="150" show-overflow-tooltip />
@@ -292,6 +327,15 @@ onMounted(load)
             </el-table-column>
           </el-table>
           <el-empty v-if="!walletRows.length" description="还没有钱包绑定。先把钱包 DID 和 Connector DID 的关系配起来。" />
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <el-pagination
+              :current-page="walletPage"
+              :page-size="pageSize"
+              layout="total, prev, pager, next"
+              :total="walletTotal"
+              @current-change="handleWalletPageChange"
+            />
+          </div>
         </div>
       </article>
 
@@ -320,6 +364,15 @@ onMounted(load)
             <el-table-column prop="txHash" label="链上交易" min-width="220" show-overflow-tooltip />
           </el-table>
           <el-empty v-if="!settlements.length" description="还没有分账流水。等真实传输完成并触发奖励后，这里会自动出现。" />
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <el-pagination
+              :current-page="settlementPage"
+              :page-size="pageSize"
+              layout="total, prev, pager, next"
+              :total="settlementTotal"
+              @current-change="handleSettlementPageChange"
+            />
+          </div>
         </div>
       </article>
 
@@ -348,6 +401,15 @@ onMounted(load)
             <el-table-column prop="txHash" label="链上交易" min-width="220" show-overflow-tooltip />
           </el-table>
           <el-empty v-if="!recharges.length" description="还没有充值流水。可直接在上面的钱包行点击“充值”发起。"/>
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <el-pagination
+              :current-page="rechargePage"
+              :page-size="pageSize"
+              layout="total, prev, pager, next"
+              :total="rechargeTotal"
+              @current-change="handleRechargePageChange"
+            />
+          </div>
         </div>
       </article>
     </section>

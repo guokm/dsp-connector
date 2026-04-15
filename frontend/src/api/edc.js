@@ -72,6 +72,22 @@ async function postCollection(client, path, payload) {
   return normalizeCollection(response.data)
 }
 
+async function postPagedCollection(client, path, offset = 0, limit = 10, extra = {}) {
+  const normalizedOffset = Math.max(0, Number(offset) || 0)
+  const normalizedLimit = Math.max(1, Number(limit) || 10)
+  const response = await client.post(path, requestPayload(normalizedOffset, normalizedLimit + 1, extra))
+  const items = normalizeCollection(response.data)
+  const hasNext = items.length > normalizedLimit
+
+  return {
+    offset: normalizedOffset,
+    limit: normalizedLimit,
+    count: Math.min(items.length, normalizedLimit),
+    hasNext,
+    items: hasNext ? items.slice(0, normalizedLimit) : items,
+  }
+}
+
 function buildConstraint(leftOperand, value, operator = 'odrl:eq') {
   if (!value) return null
   return {
@@ -269,6 +285,10 @@ export async function listAssets(offset = 0, limit = 50) {
   return postCollection(providerHttp, '/v3/assets/request', requestPayload(offset, limit))
 }
 
+export async function listAssetsPage(offset = 0, limit = 10) {
+  return postPagedCollection(providerHttp, '/v3/assets/request', offset, limit)
+}
+
 export async function getAsset(id) {
   const response = await providerHttp.get(`/v3/assets/${id}`)
   return response.data
@@ -287,6 +307,10 @@ export async function listPolicies(offset = 0, limit = 50) {
   return postCollection(providerHttp, '/v3/policydefinitions/request', requestPayload(offset, limit))
 }
 
+export async function listPoliciesPage(offset = 0, limit = 10) {
+  return postPagedCollection(providerHttp, '/v3/policydefinitions/request', offset, limit)
+}
+
 export async function createPolicy(payload) {
   const response = await providerHttp.post('/v3/policydefinitions', payload)
   return response.data
@@ -296,6 +320,10 @@ export async function listContractDefs(offset = 0, limit = 50) {
   return postCollection(providerHttp, '/v3/contractdefinitions/request', requestPayload(offset, limit))
 }
 
+export async function listContractDefsPage(offset = 0, limit = 10) {
+  return postPagedCollection(providerHttp, '/v3/contractdefinitions/request', offset, limit)
+}
+
 export async function createContractDef(payload) {
   const response = await providerHttp.post('/v3/contractdefinitions', payload)
   return response.data
@@ -303,6 +331,10 @@ export async function createContractDef(payload) {
 
 export async function listNegotiations(offset = 0, limit = 50) {
   return postCollection(consumerHttp, '/v3/contractnegotiations/request', requestPayload(offset, limit))
+}
+
+export async function listNegotiationsPage(offset = 0, limit = 10) {
+  return postPagedCollection(consumerHttp, '/v3/contractnegotiations/request', offset, limit)
 }
 
 export async function getNegotiation(id) {
@@ -347,6 +379,10 @@ export async function initiateNegotiation(counterPartyAddress, offerId, permissi
 
 export async function listTransfers(offset = 0, limit = 50) {
   return postCollection(consumerHttp, '/v3/transferprocesses/request', requestPayload(offset, limit))
+}
+
+export async function listTransfersPage(offset = 0, limit = 10) {
+  return postPagedCollection(consumerHttp, '/v3/transferprocesses/request', offset, limit)
 }
 
 export async function getTransfer(id) {
@@ -482,9 +518,9 @@ export async function listTdsBusinessSettlements(params = {}) {
   return response.data
 }
 
-export async function listTdsTokens(nodeAddress = '', limit = 20) {
+export async function listTdsTokens(params = {}) {
   const response = await providerHttp.get('/tds/tokens', {
-    params: { nodeAddress, limit },
+    params,
   })
   return response.data
 }

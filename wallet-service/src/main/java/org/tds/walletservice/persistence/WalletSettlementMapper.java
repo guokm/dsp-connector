@@ -90,6 +90,29 @@ public interface WalletSettlementMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(1)
+            FROM wallet_settlement_ledger
+            <where>
+                <if test="walletUserId != null and walletUserId != ''">
+                    wallet_user_id = #{walletUserId}
+                </if>
+                <if test="connectorId != null and connectorId != ''">
+                    <if test="walletUserId != null and walletUserId != ''">AND</if>
+                    connector_id = #{connectorId}
+                </if>
+                <if test="connectorDid != null and connectorDid != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (connectorId != null and connectorId != '')">AND</if>
+                    provider_node_did = #{connectorDid}
+                </if>
+            </where>
+            </script>
+            """)
+    int countRecent(@Param("walletUserId") String walletUserId,
+            @Param("connectorId") String connectorId,
+            @Param("connectorDid") String connectorDid);
+
+    @Select("""
+            <script>
             SELECT id,
                    settlement_id AS settlementId,
                    transfer_id AS transferId,
@@ -130,10 +153,11 @@ public interface WalletSettlementMapper {
                 </if>
             </where>
             ORDER BY update_time DESC, id DESC
-            LIMIT ${limit}
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<WalletSettlementRecord> findRecent(@Param("walletUserId") String walletUserId,
             @Param("connectorId") String connectorId, @Param("connectorDid") String connectorDid,
+            @Param("offset") int offset,
             @Param("limit") int limit);
 }

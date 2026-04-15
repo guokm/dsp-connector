@@ -6,13 +6,17 @@ import {
   createAsset,
   deleteAsset,
   extractError,
-  listAssets,
+  listAssetsPage,
 } from '../api/edc'
 
 const loading = ref(false)
 const assets = ref([])
 const dialogVisible = ref(false)
 const form = ref(defaultForm())
+const currentPage = ref(1)
+const pageSize = 10
+const hasNextPage = ref(false)
+const pageCount = computed(() => (hasNextPage.value ? currentPage.value + 1 : Math.max(1, currentPage.value)))
 
 function defaultForm() {
   return {
@@ -92,15 +96,22 @@ function getOwnership(row) {
   return `${org} / ${dept}`
 }
 
-async function load() {
+async function load(page = currentPage.value) {
   loading.value = true
   try {
-    assets.value = await listAssets(0, 200)
+    const result = await listAssetsPage((page - 1) * pageSize, pageSize)
+    assets.value = result.items || []
+    currentPage.value = page
+    hasNextPage.value = !!result.hasNext
   } catch (error) {
     ElMessage.error(`加载资产失败: ${extractError(error)}`)
   } finally {
     loading.value = false
   }
+}
+
+function handlePageChange(page) {
+  load(page)
 }
 
 async function handleCreate() {
@@ -194,6 +205,15 @@ onMounted(load)
             </el-table-column>
           </el-table>
           <el-empty v-if="!loading && !assets.length" description="还没有资产。先创建查询模板，再在这里登记。" />
+          <div class="table-pagination">
+            <el-pagination
+              :current-page="currentPage"
+              :page-size="pageSize"
+              layout="prev, pager, next"
+              :page-count="pageCount"
+              @current-change="handlePageChange"
+            />
+          </div>
         </div>
       </article>
 

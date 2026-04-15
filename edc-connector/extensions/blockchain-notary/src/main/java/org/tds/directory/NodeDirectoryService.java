@@ -45,11 +45,18 @@ public class NodeDirectoryService {
         return auditService.findNodeDirectory(did);
     }
 
-    public List<NodeDirectoryRecord> findNodes(String keyword, boolean includeInactive, int limit) {
+    public int countNodes(String keyword, boolean includeInactive) {
+        if (!isEnabled()) {
+            return 0;
+        }
+        return auditService.countNodeDirectories(keyword, includeInactive);
+    }
+
+    public List<NodeDirectoryRecord> findNodes(String keyword, boolean includeInactive, int offset, int limit) {
         if (!isEnabled()) {
             return List.of();
         }
-        return auditService.findNodeDirectories(keyword, includeInactive, Math.max(1, limit));
+        return auditService.findNodeDirectories(keyword, includeInactive, Math.max(0, offset), Math.max(1, limit));
     }
 
     private boolean isBlank(String value) {

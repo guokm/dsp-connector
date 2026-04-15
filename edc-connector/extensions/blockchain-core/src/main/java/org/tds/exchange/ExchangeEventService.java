@@ -13,6 +13,9 @@ public interface ExchangeEventService {
 
     ExchangeEventRecord findByEventId(String eventId);
 
+    int countEvents(String localParticipantId, String negotiationId, String transferId,
+            String contractId, String assetId);
+
     List<ExchangeEventRecord> findEvents(String localParticipantId, String negotiationId, String transferId,
-            String contractId, String assetId, int limit);
+            String contractId, String assetId, int offset, int limit);
 }

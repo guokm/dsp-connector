@@ -62,6 +62,17 @@ public interface TokenLedgerMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(1)
+            FROM token_ledger
+            <if test="nodeAddress != null and nodeAddress != ''">
+                WHERE node_address = #{nodeAddress}
+            </if>
+            </script>
+            """)
+    int countRecentRewards(@Param("nodeAddress") String nodeAddress);
+
+    @Select("""
+            <script>
             SELECT id,
                    reward_id AS rewardId,
                    contract_id AS contractId,
@@ -77,8 +88,10 @@ public interface TokenLedgerMapper {
                 WHERE node_address = #{nodeAddress}
             </if>
             ORDER BY id DESC
-            LIMIT ${limit}
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
-    List<TokenLedgerRecord> findRecentRewards(@Param("nodeAddress") String nodeAddress, @Param("limit") int limit);
+    List<TokenLedgerRecord> findRecentRewards(@Param("nodeAddress") String nodeAddress,
+            @Param("offset") int offset,
+            @Param("limit") int limit);
 }

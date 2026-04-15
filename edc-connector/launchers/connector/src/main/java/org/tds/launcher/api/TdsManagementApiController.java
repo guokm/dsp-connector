@@ -253,38 +253,52 @@ public class TdsManagementApiController {
     public Response nodes(
             @QueryParam("keyword") String keyword,
             @DefaultValue("false") @QueryParam("includeInactive") boolean includeInactive,
-            @DefaultValue("50") @QueryParam("limit") int limit,
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit,
             @DefaultValue("true") @QueryParam("includeLocal") boolean includeLocal) {
-        var itemsByDid = new LinkedHashMap<String, Map<String, Object>>();
-        if (includeLocal) {
-            var localNode = loadLocalNode();
-            if (localNode != null && matchesNodeKeyword(localNode, keyword)) {
-                itemsByDid.put(localNode.getDid(), mapNode(localNode, true, "LOCAL"));
-            }
-        }
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
+        var items = new java.util.ArrayList<Map<String, Object>>();
+        var localNode = includeLocal ? loadLocalNode() : null;
+        var includeLocalNode = localNode != null && matchesNodeKeyword(localNode, keyword);
+        var localCachedRecord = includeLocalNode && nodeDirectoryService() != null ? nodeDirectoryService().findByDid(localDid) : null;
+        var localCachedVisible = localCachedRecord != null && matchesNodeKeyword(localCachedRecord, keyword, includeInactive);
+        var localStandalone = includeLocalNode && !localCachedVisible;
+        var total = localStandalone ? 1 : 0;
 
         var nodeDirectoryService = nodeDirectoryService();
         if (nodeDirectoryService != null && nodeDirectoryService.isEnabled()) {
-            for (var record : nodeDirectoryService.findNodes(keyword, includeInactive, limit)) {
+            total += nodeDirectoryService.countNodes(keyword, includeInactive);
+        }
+
+        if (localStandalone && normalizedOffset == 0) {
+            items.add(mapNode(localNode, true, "LOCAL"));
+        }
+
+        if (nodeDirectoryService != null && nodeDirectoryService.isEnabled()) {
+            var dbOffset = normalizedOffset;
+            if (localStandalone && normalizedOffset > 0) {
+                dbOffset = normalizedOffset - 1;
+            }
+            var dbLimit = normalizedLimit;
+            if (localStandalone && normalizedOffset == 0) {
+                dbLimit = Math.max(0, normalizedLimit - 1);
+            }
+
+            for (var record : dbLimit > 0 ? nodeDirectoryService.findNodes(keyword, includeInactive, dbOffset, dbLimit) : List.<NodeDirectoryRecord>of()) {
                 var local = record.getDid() != null && record.getDid().equals(localDid);
-                var mapped = mapNode(record, local, "CACHE");
-                var existing = itemsByDid.get(record.getDid());
-                if (existing == null) {
-                    itemsByDid.put(record.getDid(), mapped);
-                } else {
-                    if (!existing.containsKey("cachedAt") || existing.get("cachedAt") == null || String.valueOf(existing.get("cachedAt")).isBlank()) {
-                        existing.put("cachedAt", mapped.get("cachedAt"));
-                    }
-                    if (String.valueOf(existing.get("source")).equals("LOCAL")) {
-                        existing.put("source", "LOCAL_CACHE");
-                    }
-                }
+                var mapped = mapNode(record, local, local ? "LOCAL_CACHE" : "CACHE");
+                items.add(mapped);
             }
         }
 
         return json(Map.of(
                 "localDid", defaultBlank(localDid),
-                "items", itemsByDid.values().stream().limit(Math.max(1, limit)).toList()
+                "offset", normalizedOffset,
+                "limit", normalizedLimit,
+                "total", total,
+                "count", items.size(),
+                "items", items
         ));
     }
 
@@ -471,20 +485,30 @@ public class TdsManagementApiController {
             @QueryParam("transferId") String transferId,
             @QueryParam("contractId") String contractId,
             @QueryParam("assetId") String assetId,
-            @DefaultValue("200") @QueryParam("limit") int limit) {
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
         var exchangeEventService = exchangeEventService();
         if (exchangeEventService == null || !exchangeEventService.isEnabled()) {
             return unavailable("ExchangeEventService is not registered");
         }
 
         var scopedParticipantId = firstNonBlank(participantId, localParticipantId);
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, Math.min(limit, 1000));
+        var total = exchangeEventService.countEvents(
+                scopedParticipantId,
+                firstNonBlank(negotiationId),
+                firstNonBlank(transferId),
+                firstNonBlank(contractId),
+                firstNonBlank(assetId));
         var items = exchangeEventService.findEvents(
                 scopedParticipantId,
                 firstNonBlank(negotiationId),
                 firstNonBlank(transferId),
                 firstNonBlank(contractId),
                 firstNonBlank(assetId),
-                Math.max(1, Math.min(limit, 1000)));
+                normalizedOffset,
+                normalizedLimit);
 
         return json(Map.of(
                 "participantId", scopedParticipantId,
@@ -492,7 +516,9 @@ public class TdsManagementApiController {
                 "transferId", firstNonBlank(transferId),
                 "contractId", firstNonBlank(contractId),
                 "assetId", firstNonBlank(assetId),
-                "limit", Math.max(1, Math.min(limit, 1000)),
+                "offset", normalizedOffset,
+                "limit", normalizedLimit,
+                "total", total,
                 "count", items.size(),
                 "items", items.stream().map(this::mapExchangeEvent).toList()
         ));
@@ -534,7 +560,8 @@ public class TdsManagementApiController {
             @QueryParam("walletUserId") String walletUserId,
             @QueryParam("connectorDid") String connectorDid,
             @QueryParam("connectorId") String connectorId,
-            @DefaultValue("20") @QueryParam("limit") int limit) {
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
         var walletServiceClient = walletServiceClient();
         if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
             return unavailable("WalletServiceClient is not registered");
@@ -543,7 +570,8 @@ public class TdsManagementApiController {
                 "walletUserId", firstNonBlank(walletUserId),
                 "connectorDid", firstNonBlank(connectorDid),
                 "connectorId", firstNonBlank(connectorId),
-                "limit", String.valueOf(limit)));
+                "offset", String.valueOf(Math.max(0, offset)),
+                "limit", String.valueOf(Math.max(1, limit))));
     }
 
     @GET
@@ -566,7 +594,8 @@ public class TdsManagementApiController {
             @QueryParam("walletUserId") String walletUserId,
             @QueryParam("connectorDid") String connectorDid,
             @QueryParam("connectorId") String connectorId,
-            @DefaultValue("20") @QueryParam("limit") int limit) {
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
         var walletServiceClient = walletServiceClient();
         if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
             return unavailable("WalletServiceClient is not registered");
@@ -575,7 +604,8 @@ public class TdsManagementApiController {
                 "walletUserId", firstNonBlank(walletUserId),
                 "connectorDid", firstNonBlank(connectorDid),
                 "connectorId", firstNonBlank(connectorId),
-                "limit", String.valueOf(limit)));
+                "offset", String.valueOf(Math.max(0, offset)),
+                "limit", String.valueOf(Math.max(1, limit))));
     }
 
     @GET
@@ -610,7 +640,8 @@ public class TdsManagementApiController {
             @QueryParam("connectorDid") String connectorDid,
             @QueryParam("connectorId") String connectorId,
             @QueryParam("status") String status,
-            @DefaultValue("20") @QueryParam("limit") int limit) {
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
         var walletServiceClient = walletServiceClient();
         if (walletServiceClient == null || !walletServiceClient.isEnabled()) {
             return unavailable("WalletServiceClient is not registered");
@@ -621,7 +652,8 @@ public class TdsManagementApiController {
                 "connectorDid", firstNonBlank(connectorDid),
                 "connectorId", firstNonBlank(connectorId),
                 "status", firstNonBlank(status),
-                "limit", String.valueOf(limit)));
+                "offset", String.valueOf(Math.max(0, offset)),
+                "limit", String.valueOf(Math.max(1, limit))));
     }
 
     @GET
@@ -711,17 +743,23 @@ public class TdsManagementApiController {
     @GET
     @Path("/tokens")
     public Response tokens(@QueryParam("nodeAddress") String nodeAddress,
-            @DefaultValue("20") @QueryParam("limit") int limit) {
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
         var tokenRewardService = tokenRewardService();
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
         if (tokenRewardService == null) {
-            return json(tokenUnavailableBody(nodeAddress, false));
+            return json(tokenUnavailableBody(nodeAddress, false, normalizedOffset, normalizedLimit));
         }
 
         var body = new LinkedHashMap<String, Object>();
         body.put("nodeAddress", nodeAddress == null ? "" : nodeAddress);
         body.put("enabled", tokenEnabled);
         body.put("ready", tokenRewardService.isChainReady());
-        body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, limit).stream().map(this::mapReward).toList());
+        body.put("offset", normalizedOffset);
+        body.put("limit", normalizedLimit);
+        body.put("total", tokenRewardService.countRecentRewards(nodeAddress));
+        body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, normalizedOffset, normalizedLimit).stream().map(this::mapReward).toList());
         if (nodeAddress != null && !nodeAddress.isBlank()) {
             body.put("balance", tokenRewardService.queryBalance(nodeAddress));
         }
@@ -733,7 +771,7 @@ public class TdsManagementApiController {
     public Response token(@PathParam("nodeAddress") String nodeAddress) {
         var tokenRewardService = tokenRewardService();
         if (tokenRewardService == null) {
-            return json(tokenUnavailableBody(nodeAddress, true));
+            return json(tokenUnavailableBody(nodeAddress, true, 0, 10));
         }
 
         var body = new LinkedHashMap<String, Object>();
@@ -741,7 +779,10 @@ public class TdsManagementApiController {
         body.put("enabled", tokenEnabled);
         body.put("ready", tokenRewardService.isChainReady());
         body.put("balance", tokenRewardService.queryBalance(nodeAddress));
-        body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, 20).stream().map(this::mapReward).toList());
+        body.put("offset", 0);
+        body.put("limit", 10);
+        body.put("total", tokenRewardService.countRecentRewards(nodeAddress));
+        body.put("recentRewards", tokenRewardService.findRecentRewards(nodeAddress, 0, 10).stream().map(this::mapReward).toList());
         return json(body);
     }
 
@@ -1391,12 +1432,15 @@ public class TdsManagementApiController {
         return failure(message, Response.Status.SERVICE_UNAVAILABLE);
     }
 
-    private Map<String, Object> tokenUnavailableBody(String nodeAddress, boolean includeBalance) {
+    private Map<String, Object> tokenUnavailableBody(String nodeAddress, boolean includeBalance, int offset, int limit) {
         var body = new LinkedHashMap<String, Object>();
         body.put("nodeAddress", nodeAddress == null ? "" : nodeAddress);
         body.put("enabled", tokenEnabled);
         body.put("ready", false);
         body.put("service", "IncentiveToken");
+        body.put("offset", Math.max(0, offset));
+        body.put("limit", Math.max(1, limit));
+        body.put("total", 0);
         body.put("recentRewards", List.of());
         if (includeBalance || (nodeAddress != null && !nodeAddress.isBlank())) {
             body.put("balance", null);
@@ -1589,6 +1633,22 @@ public class TdsManagementApiController {
         return containsIgnoreCase(document.getDid(), normalized)
                 || containsIgnoreCase(document.getController(), normalized)
                 || containsIgnoreCase(document.getServiceEndpoint(), normalized);
+    }
+
+    private boolean matchesNodeKeyword(NodeDirectoryRecord record, String keyword, boolean includeInactive) {
+        if (record == null) {
+            return false;
+        }
+        if (!includeInactive && Boolean.FALSE.equals(record.getActive())) {
+            return false;
+        }
+        if (isBlank(keyword)) {
+            return true;
+        }
+        var normalized = keyword.trim().toLowerCase();
+        return containsIgnoreCase(record.getDid(), normalized)
+                || containsIgnoreCase(record.getController(), normalized)
+                || containsIgnoreCase(record.getServiceEndpoint(), normalized);
     }
 
     private boolean containsIgnoreCase(String value, String keyword) {

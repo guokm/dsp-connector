@@ -96,4 +96,54 @@ public interface WalletConnectorBindingMapper {
             """)
     WalletConnectorBinding findByWalletAccountAndConnectorId(@Param("walletAccountId") Long walletAccountId,
             @Param("connectorId") String connectorId);
+
+    @Select("""
+            <script>
+            SELECT COUNT(DISTINCT wallet_account_id)
+            FROM wallet_connector_binding
+            <where>
+                <if test="walletUserId != null and walletUserId != ''">
+                    wallet_user_id = #{walletUserId}
+                </if>
+                <if test="connectorDid != null and connectorDid != ''">
+                    <if test="walletUserId != null and walletUserId != ''">AND</if>
+                    connector_did = #{connectorDid}
+                </if>
+                <if test="connectorId != null and connectorId != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (connectorDid != null and connectorDid != '')">AND</if>
+                    connector_id = #{connectorId}
+                </if>
+            </where>
+            </script>
+            """)
+    int countDistinctWalletAccounts(@Param("walletUserId") String walletUserId,
+            @Param("connectorId") String connectorId,
+            @Param("connectorDid") String connectorDid);
+
+    @Select("""
+            <script>
+            SELECT DISTINCT wallet_account_id
+            FROM wallet_connector_binding
+            <where>
+                <if test="walletUserId != null and walletUserId != ''">
+                    wallet_user_id = #{walletUserId}
+                </if>
+                <if test="connectorDid != null and connectorDid != ''">
+                    <if test="walletUserId != null and walletUserId != ''">AND</if>
+                    connector_did = #{connectorDid}
+                </if>
+                <if test="connectorId != null and connectorId != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (connectorDid != null and connectorDid != '')">AND</if>
+                    connector_id = #{connectorId}
+                </if>
+            </where>
+            ORDER BY wallet_account_id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<Long> findWalletAccountIds(@Param("walletUserId") String walletUserId,
+            @Param("connectorId") String connectorId,
+            @Param("connectorDid") String connectorDid,
+            @Param("offset") int offset,
+            @Param("limit") int limit);
 }

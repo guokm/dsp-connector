@@ -13,9 +13,9 @@ import {
   getNegotiation,
   getPolicyTemplate,
   initiateNegotiation,
-  listContractDefs,
-  listNegotiations,
-  listPolicies,
+  listContractDefsPage,
+  listNegotiationsPage,
+  listPoliciesPage,
 } from '../api/edc'
 
 const activeTab = ref('policy')
@@ -29,6 +29,14 @@ const detailData = ref(null)
 const catalogLoading = ref(false)
 const catalogItems = ref([])
 const selectedCatalogId = ref('')
+const pageSize = 10
+const policyPage = ref(1)
+const policyHasNext = ref(false)
+const contractPage = ref(1)
+const contractHasNext = ref(false)
+const negotiationPage = ref(1)
+const negotiationHasNext = ref(false)
+const catalogPage = ref(1)
 
 const policyForm = ref({
   id: 'policy-purpose-region',
@@ -57,6 +65,14 @@ const policyPreview = computed(() => buildPolicyDefinitionPayload(policyForm.val
 const contractPreview = computed(() => buildContractDefinitionPayload(contractForm.value))
 const selectedCatalogItem = computed(() => catalogItems.value.find((item) => item['@id'] === selectedCatalogId.value) || null)
 const contractAssetIds = computed(() => parseDelimitedValues(contractForm.value.assetId))
+const policyPageCount = computed(() => (policyHasNext.value ? policyPage.value + 1 : Math.max(1, policyPage.value)))
+const contractPageCount = computed(() => (contractHasNext.value ? contractPage.value + 1 : Math.max(1, contractPage.value)))
+const negotiationPageCount = computed(() => (negotiationHasNext.value ? negotiationPage.value + 1 : Math.max(1, negotiationPage.value)))
+const pagedCatalogItems = computed(() => {
+  const start = (catalogPage.value - 1) * pageSize
+  return catalogItems.value.slice(start, start + pageSize)
+})
+const catalogPageCount = computed(() => Math.max(1, Math.ceil(catalogItems.value.length / pageSize) || 1))
 
 function parseDelimitedValues(value) {
   if (!value) return []
@@ -84,14 +100,17 @@ function offerName(offer) {
 async function load() {
   loading.value = true
   const [policyResult, contractResult, negotiationResult] = await Promise.allSettled([
-    listPolicies(0, 100),
-    listContractDefs(0, 100),
-    listNegotiations(0, 100),
+    listPoliciesPage((policyPage.value - 1) * pageSize, pageSize),
+    listContractDefsPage((contractPage.value - 1) * pageSize, pageSize),
+    listNegotiationsPage((negotiationPage.value - 1) * pageSize, pageSize),
   ])
 
-  policies.value = policyResult.status === 'fulfilled' ? policyResult.value : []
-  contractDefinitions.value = contractResult.status === 'fulfilled' ? contractResult.value : []
-  negotiations.value = negotiationResult.status === 'fulfilled' ? negotiationResult.value : []
+  policies.value = policyResult.status === 'fulfilled' ? policyResult.value.items || [] : []
+  contractDefinitions.value = contractResult.status === 'fulfilled' ? contractResult.value.items || [] : []
+  negotiations.value = negotiationResult.status === 'fulfilled' ? negotiationResult.value.items || [] : []
+  policyHasNext.value = policyResult.status === 'fulfilled' ? !!policyResult.value.hasNext : false
+  contractHasNext.value = contractResult.status === 'fulfilled' ? !!contractResult.value.hasNext : false
+  negotiationHasNext.value = negotiationResult.status === 'fulfilled' ? !!negotiationResult.value.hasNext : false
   loading.value = false
 }
 
@@ -166,6 +185,7 @@ async function loadCatalog() {
     const catalog = await fetchCatalog(negotiationForm.value.counterPartyAddress)
     const datasets = catalog['dcat:dataset'] || catalog.dataset || []
     catalogItems.value = Array.isArray(datasets) ? datasets : [datasets]
+    catalogPage.value = 1
   } catch (error) {
     catalogItems.value = []
     ElMessage.error(`拉取目录失败: ${extractError(error)}`)
@@ -217,6 +237,21 @@ function negotiationStateType(state) {
     ERROR: 'danger',
   }
   return mapping[state] || 'info'
+}
+
+async function changePolicyPage(page) {
+  policyPage.value = page
+  await load()
+}
+
+async function changeContractPage(page) {
+  contractPage.value = page
+  await load()
+}
+
+async function changeNegotiationPage(page) {
+  negotiationPage.value = page
+  await load()
 }
 
 onMounted(async () => {
@@ -332,6 +367,15 @@ onMounted(async () => {
                     </el-table-column>
                   </el-table>
                   <el-empty v-if="!policies.length" description="暂无策略定义" />
+                  <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+                    <el-pagination
+                      :current-page="policyPage"
+                      :page-size="pageSize"
+                      layout="prev, pager, next"
+                      :page-count="policyPageCount"
+                      @current-change="changePolicyPage"
+                    />
+                  </div>
                   <div class="table-note">当前表单会把多个 `consumerDid` 拆成多条 `odrl:permission`，适合“一个策略覆盖多个指定消费方”的场景。</div>
                 </div>
               </article>
@@ -465,6 +509,15 @@ onMounted(async () => {
                     </el-table-column>
                   </el-table>
                   <el-empty v-if="!contractDefinitions.length" description="暂无合同定义" />
+                  <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+                    <el-pagination
+                      :current-page="contractPage"
+                      :page-size="pageSize"
+                      layout="prev, pager, next"
+                      :page-count="contractPageCount"
+                      @current-change="changeContractPage"
+                    />
+                  </div>
                   <div class="table-note">EDC 的 `assetsSelector` 是筛选条件列表，不适合直接把多个不同资产 ID 塞进同一条规则。当前页面采用“批量创建多个合同定义”的方式，语义更稳。</div>
                 </div>
               </article>
@@ -531,7 +584,7 @@ onMounted(async () => {
                       <p class="panel-subtitle">选择的资产会显示 Offer Policy 数量和资产名称。</p>
                     </div>
                   </div>
-                  <el-table :data="catalogItems" stripe>
+                  <el-table :data="pagedCatalogItems" stripe>
                     <el-table-column label="选择" width="80">
                       <template #default="{ row }">
                         <el-radio :model-value="selectedCatalogId" :label="row['@id']" @change="selectedCatalogId = row['@id']">
@@ -548,6 +601,14 @@ onMounted(async () => {
                     </el-table-column>
                   </el-table>
                   <el-empty v-if="!catalogLoading && !catalogItems.length" description="请先拉取对端目录" />
+                  <div v-if="catalogItems.length" style="display:flex; justify-content:flex-end; margin-top:16px;">
+                    <el-pagination
+                      v-model:current-page="catalogPage"
+                      :page-size="pageSize"
+                      layout="prev, pager, next"
+                      :page-count="catalogPageCount"
+                    />
+                  </div>
                 </div>
               </article>
 
@@ -574,6 +635,15 @@ onMounted(async () => {
                       </template>
                     </el-table-column>
                   </el-table>
+                  <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+                    <el-pagination
+                      :current-page="negotiationPage"
+                      :page-size="pageSize"
+                      layout="prev, pager, next"
+                      :page-count="negotiationPageCount"
+                      @current-change="changeNegotiationPage"
+                    />
+                  </div>
                 </div>
               </article>
             </div>

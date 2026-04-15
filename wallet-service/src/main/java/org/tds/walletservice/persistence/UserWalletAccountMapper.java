@@ -91,6 +91,19 @@ public interface UserWalletAccountMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(1)
+            FROM user_wallet_account
+            <where>
+                <if test="walletUserId != null and walletUserId != ''">
+                    wallet_user_id = #{walletUserId}
+                </if>
+            </where>
+            </script>
+            """)
+    int countRecent(@Param("walletUserId") String walletUserId);
+
+    @Select("""
+            <script>
             SELECT id,
                    wallet_user_id AS walletUserId,
                    wallet_name AS walletName,
@@ -110,8 +123,34 @@ public interface UserWalletAccountMapper {
                 </if>
             </where>
             ORDER BY update_time DESC, id DESC
-            LIMIT ${limit}
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
-    List<UserWalletAccount> findRecent(@Param("walletUserId") String walletUserId, @Param("limit") int limit);
+    List<UserWalletAccount> findRecent(@Param("walletUserId") String walletUserId,
+            @Param("offset") int offset,
+            @Param("limit") int limit);
+
+    @Select("""
+            <script>
+            SELECT id,
+                   wallet_user_id AS walletUserId,
+                   wallet_name AS walletName,
+                   publisher_user_id AS publisherUserId,
+                   publisher_org_id AS publisherOrgId,
+                   owner_dept_id AS ownerDeptId,
+                   wallet_address AS walletAddress,
+                   wallet_did AS walletDid,
+                   balance,
+                   status,
+                   create_time AS createTime,
+                   update_time AS updateTime
+            FROM user_wallet_account
+            WHERE id IN
+            <foreach item="id" collection="ids" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+            ORDER BY update_time DESC, id DESC
+            </script>
+            """)
+    List<UserWalletAccount> findByIds(@Param("ids") List<Long> ids);
 }

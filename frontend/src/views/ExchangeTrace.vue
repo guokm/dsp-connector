@@ -20,9 +20,11 @@ const consumerEvents = ref([])
 const providerEventQuery = ref({})
 const consumerEventQuery = ref({})
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = 10
 const detailVisible = ref(false)
 const selectedRow = ref(null)
+const providerTotal = ref(0)
+const consumerTotal = ref(0)
 
 const filters = ref(defaultFilters())
 
@@ -33,7 +35,6 @@ function defaultFilters() {
     contractId: `${route.query.contractId || ''}`.trim(),
     assetId: `${route.query.assetId || ''}`.trim(),
     side: `${route.query.side || 'ALL'}`.trim() || 'ALL',
-    fetchLimit: Number(route.query.limit || 300) || 300,
   }
 }
 
@@ -93,16 +94,17 @@ const filteredEvents = computed(() => {
   }
   return mergedEvents.value.filter((item) => item.side === side)
 })
-
-const pagedEvents = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  return filteredEvents.value.slice(start, start + pageSize.value)
+const totalCount = computed(() => {
+  const side = `${filters.value.side || 'ALL'}`.toUpperCase()
+  if (side === 'PROVIDER') return providerTotal.value
+  if (side === 'CONSUMER') return consumerTotal.value
+  return providerTotal.value + consumerTotal.value
 })
 
 const summaryText = computed(() => {
-  const total = filteredEvents.value.length
-  const providerCount = providerEvents.value.length
-  const consumerCount = consumerEvents.value.length
+  const total = totalCount.value
+  const providerCount = providerTotal.value
+  const consumerCount = consumerTotal.value
   return `共 ${total} 条事件，Provider ${providerCount} 条，Consumer ${consumerCount} 条`
 })
 
@@ -128,6 +130,8 @@ async function load() {
   consumerEventQuery.value = {}
   consumerNegotiation.value = null
   consumerTransfer.value = null
+  providerTotal.value = 0
+  consumerTotal.value = 0
 
   try {
     const [negotiationResult, transferResult] = await Promise.allSettled([
@@ -145,8 +149,8 @@ async function load() {
       ElMessage.warning(`读取传输详情失败: ${extractError(transferResult.reason)}`)
     }
 
-    const consumerQuery = buildConsumerEventQuery()
-    const initialProviderQuery = buildProviderEventQuery()
+    const consumerQuery = buildConsumerEventQuery(page)
+    const initialProviderQuery = buildProviderEventQuery(page)
     consumerEventQuery.value = consumerQuery
     providerEventQuery.value = initialProviderQuery
 
@@ -161,6 +165,8 @@ async function load() {
     let nextConsumerEvents = consumerEventsResult.status === 'fulfilled'
       ? (consumerEventsResult.value?.items || [])
       : []
+    providerTotal.value = providerEventsResult.status === 'fulfilled' ? Number(providerEventsResult.value?.total || 0) : 0
+    consumerTotal.value = consumerEventsResult.status === 'fulfilled' ? Number(consumerEventsResult.value?.total || 0) : 0
 
     if (providerEventsResult.status === 'rejected') {
       ElMessage.warning(`读取 Provider 交换日志失败: ${extractError(providerEventsResult.reason)}`)
@@ -176,26 +182,28 @@ async function load() {
     )
 
     if (bridgedAssetId && !initialProviderQuery.assetId) {
-      const providerBridgeQuery = { assetId: bridgedAssetId, limit: normalizeLimit(filters.value.fetchLimit) }
+      const providerBridgeQuery = { assetId: bridgedAssetId, offset: (page - 1) * pageSize, limit: pageSize }
       const providerBridgeResult = await listProviderExchangeEvents(providerBridgeQuery)
       if ((providerBridgeResult?.items || []).length >= nextProviderEvents.length) {
         nextProviderEvents = providerBridgeResult?.items || []
+        providerTotal.value = Number(providerBridgeResult?.total || providerTotal.value)
         providerEventQuery.value = providerBridgeQuery
       }
     }
 
     if (bridgedAssetId && !consumerQuery.assetId && !nextConsumerEvents.length) {
-      const consumerBridgeQuery = { assetId: bridgedAssetId, limit: normalizeLimit(filters.value.fetchLimit) }
+      const consumerBridgeQuery = { assetId: bridgedAssetId, offset: (page - 1) * pageSize, limit: pageSize }
       const consumerBridgeResult = await listConsumerExchangeEvents(consumerBridgeQuery)
       if ((consumerBridgeResult?.items || []).length > nextConsumerEvents.length) {
         nextConsumerEvents = consumerBridgeResult?.items || []
+        consumerTotal.value = Number(consumerBridgeResult?.total || consumerTotal.value)
         consumerEventQuery.value = consumerBridgeQuery
       }
     }
 
     providerEvents.value = nextProviderEvents
     consumerEvents.value = nextConsumerEvents
-    currentPage.value = 1
+    currentPage.value = page
   } catch (error) {
     ElMessage.error(`读取交换追踪失败: ${extractError(error)}`)
   } finally {
@@ -210,32 +218,32 @@ function resetFilters() {
     contractId: '',
     assetId: '',
     side: 'ALL',
-    fetchLimit: 300,
   }
   currentPage.value = 1
-  pageSize.value = 20
-  load()
+  load(1)
 }
 
-function buildConsumerEventQuery() {
-  const limit = normalizeLimit(filters.value.fetchLimit)
+function buildConsumerEventQuery(page = currentPage.value) {
+  const offset = (page - 1) * pageSize
+  const limit = pageSize
   if (resolvedIds.value.contractId) {
-    return { contractId: resolvedIds.value.contractId, limit }
+    return { contractId: resolvedIds.value.contractId, offset, limit }
   }
   if (resolvedIds.value.negotiationId) {
-    return { negotiationId: resolvedIds.value.negotiationId, limit }
+    return { negotiationId: resolvedIds.value.negotiationId, offset, limit }
   }
   if (resolvedIds.value.transferId) {
-    return { transferId: resolvedIds.value.transferId, limit }
+    return { transferId: resolvedIds.value.transferId, offset, limit }
   }
   if (resolvedIds.value.assetId) {
-    return { assetId: resolvedIds.value.assetId, limit }
+    return { assetId: resolvedIds.value.assetId, offset, limit }
   }
-  return { limit }
+  return { offset, limit }
 }
 
-function buildProviderEventQuery() {
-  const limit = normalizeLimit(filters.value.fetchLimit)
+function buildProviderEventQuery(page = currentPage.value) {
+  const offset = (page - 1) * pageSize
+  const limit = pageSize
   const bridgeAssetId = firstNonBlank(
     resolvedIds.value.assetId,
     consumerTransfer.value?.assetId,
@@ -243,21 +251,21 @@ function buildProviderEventQuery() {
     consumerNegotiation.value?.contractAgreement?.assetId,
   )
   if (bridgeAssetId) {
-    return { assetId: bridgeAssetId, limit }
+    return { assetId: bridgeAssetId, offset, limit }
   }
   if (filters.value.assetId) {
-    return { assetId: filters.value.assetId, limit }
+    return { assetId: filters.value.assetId, offset, limit }
   }
   if (filters.value.contractId) {
-    return { contractId: filters.value.contractId, limit }
+    return { contractId: filters.value.contractId, offset, limit }
   }
   if (filters.value.negotiationId) {
-    return { negotiationId: filters.value.negotiationId, limit }
+    return { negotiationId: filters.value.negotiationId, offset, limit }
   }
   if (filters.value.transferId) {
-    return { transferId: filters.value.transferId, limit }
+    return { transferId: filters.value.transferId, offset, limit }
   }
-  return { limit }
+  return { offset, limit }
 }
 
 function openDetail(row) {
@@ -266,16 +274,11 @@ function openDetail(row) {
 }
 
 function handlePageChange(page) {
-  currentPage.value = page
-}
-
-function handlePageSizeChange(size) {
-  pageSize.value = size
-  currentPage.value = 1
+  load(page)
 }
 
 function rowIndex(index) {
-  return (currentPage.value - 1) * pageSize.value + index + 1
+  return (currentPage.value - 1) * pageSize + index + 1
 }
 
 function stateTagType(state) {
@@ -313,10 +316,6 @@ function firstNonBlank(...values) {
   return values.find((value) => `${value || ''}`.trim()) || ''
 }
 
-function normalizeLimit(limit) {
-  return Math.max(20, Math.min(1000, Number(limit) || 300))
-}
-
 function extractEventField(items, key, preferredPhases = []) {
   const list = Array.isArray(items) ? items : []
   for (const phase of preferredPhases) {
@@ -349,9 +348,9 @@ function formatBriefMessage(item) {
 }
 
 function describeQuery(label, query) {
-  const entries = Object.entries(query || {}).filter(([key, value]) => key !== 'limit' && `${value || ''}`.trim())
+  const entries = Object.entries(query || {}).filter(([key, value]) => !['limit', 'offset'].includes(key) && `${value || ''}`.trim())
   if (!entries.length) {
-    return `${label} 最近 ${query?.limit || normalizeLimit(filters.value.fetchLimit)} 条`
+    return `${label} 当前页 ${query?.limit || pageSize} 条`
   }
   const [key, value] = entries[0]
   return `${label} 按 ${key} = ${value}`
@@ -379,7 +378,7 @@ onMounted(load)
               <p class="panel-subtitle">推荐优先填传输 ID 或资产 ID；如果不填，页面会展示最近事件。</p>
             </div>
             <div class="toolbar">
-              <el-button type="primary" @click="load">查询</el-button>
+              <el-button type="primary" @click="load(1)">查询</el-button>
               <el-button plain @click="resetFilters">重置</el-button>
             </div>
           </div>
@@ -394,7 +393,7 @@ onMounted(load)
               <el-option label="Provider" value="PROVIDER" />
               <el-option label="Consumer" value="CONSUMER" />
             </el-select>
-            <el-input-number v-model="filters.fetchLimit" :min="20" :max="1000" controls-position="right" />
+            <div class="trace-page-hint">每页固定展示 10 条</div>
           </div>
 
           <div class="trace-summary">
@@ -421,7 +420,7 @@ onMounted(load)
           />
 
           <template v-else>
-            <el-table :data="pagedEvents" border stripe size="small" class="trace-table">
+            <el-table :data="filteredEvents" border stripe size="small" class="trace-table">
               <el-table-column label="#" width="70">
                 <template #default="scope">
                   {{ rowIndex(scope.$index) }}
@@ -474,14 +473,12 @@ onMounted(load)
 
             <div class="table-footer">
               <el-pagination
-                v-model:current-page="currentPage"
-                v-model:page-size="pageSize"
                 background
-                layout="total, sizes, prev, pager, next"
-                :page-sizes="[20, 50, 100]"
-                :total="filteredEvents.length"
+                :current-page="currentPage"
+                :page-size="pageSize"
+                layout="total, prev, pager, next"
+                :total="totalCount"
                 @current-change="handlePageChange"
-                @size-change="handlePageSizeChange"
               />
             </div>
           </template>
@@ -532,6 +529,18 @@ onMounted(load)
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
+}
+
+.trace-page-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgba(15, 71, 55, 0.08);
+  color: #35584d;
+  font-size: 13px;
 }
 
 .trace-table {

@@ -152,26 +152,40 @@ public class WalletApplicationService {
     }
 
     public List<UserWalletAccount> findWallets(String walletUserId, String connectorId, String connectorDid, int limit) {
+        return findWallets(walletUserId, connectorId, connectorDid, 0, limit);
+    }
+
+    public int countWallets(String walletUserId, String connectorId, String connectorDid) {
         requireEnabled();
-        var fetchLimit = hasConnectorFilter(connectorDid, connectorId) ? Math.max(limit * 5, 200) : Math.max(1, limit);
-        var accounts = walletAccountMapper.findRecent(walletUserId, fetchLimit);
-        var deduplicated = new LinkedHashMap<String, UserWalletAccount>();
-        for (var account : accounts) {
-            deduplicated.putIfAbsent(firstNonBlank(account.getWalletUserId(), String.valueOf(account.getId())), account);
+        if (hasConnectorFilter(connectorDid, connectorId)) {
+            return walletConnectorBindingMapper.countDistinctWalletAccounts(walletUserId, connectorId, connectorDid);
+        }
+        return walletAccountMapper.countRecent(walletUserId);
+    }
+
+    public List<UserWalletAccount> findWallets(String walletUserId, String connectorId, String connectorDid, int offset, int limit) {
+        requireEnabled();
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
+
+        if (hasConnectorFilter(connectorDid, connectorId)) {
+            var accountIds = walletConnectorBindingMapper.findWalletAccountIds(walletUserId, connectorId, connectorDid,
+                    normalizedOffset, normalizedLimit);
+            if (accountIds == null || accountIds.isEmpty()) {
+                return List.of();
+            }
+
+            var accounts = walletAccountMapper.findByIds(accountIds);
+            return accountIds.stream()
+                    .map(id -> accounts.stream().filter(item -> id.equals(item.getId())).findFirst().orElse(null))
+                    .filter(java.util.Objects::nonNull)
+                    .map(account -> hydrateWallet(account, connectorDid, connectorId))
+                    .toList();
         }
 
-        var items = new ArrayList<UserWalletAccount>();
-        for (var account : deduplicated.values()) {
-            var hydrated = hydrateWallet(account, connectorDid, connectorId);
-            if (hasConnectorFilter(connectorDid, connectorId) && hydrated.getConnectorBindings().isEmpty()) {
-                continue;
-            }
-            items.add(hydrated);
-            if (items.size() >= Math.max(1, limit)) {
-                break;
-            }
-        }
-        return items;
+        return walletAccountMapper.findRecent(walletUserId, normalizedOffset, normalizedLimit).stream()
+                .map(account -> hydrateWallet(account, connectorDid, connectorId))
+                .toList();
     }
 
     public WalletSettlementRecord findSettlement(String settlementId) {
@@ -183,8 +197,17 @@ public class WalletApplicationService {
     }
 
     public List<WalletSettlementRecord> findSettlements(String walletUserId, String connectorId, String connectorDid, int limit) {
+        return findSettlements(walletUserId, connectorId, connectorDid, 0, limit);
+    }
+
+    public int countSettlements(String walletUserId, String connectorId, String connectorDid) {
         requireEnabled();
-        return walletSettlementMapper.findRecent(walletUserId, connectorId, connectorDid, Math.max(1, limit));
+        return walletSettlementMapper.countRecent(walletUserId, connectorId, connectorDid);
+    }
+
+    public List<WalletSettlementRecord> findSettlements(String walletUserId, String connectorId, String connectorDid, int offset, int limit) {
+        requireEnabled();
+        return walletSettlementMapper.findRecent(walletUserId, connectorId, connectorDid, Math.max(0, offset), Math.max(1, limit));
     }
 
     public WalletRechargeRecord findRecharge(String rechargeId) {
@@ -197,8 +220,20 @@ public class WalletApplicationService {
 
     public List<WalletRechargeRecord> findRecharges(String walletUserId, String walletDid,
             String connectorId, String connectorDid, String status, int limit) {
+        return findRecharges(walletUserId, walletDid, connectorId, connectorDid, status, 0, limit);
+    }
+
+    public int countRecharges(String walletUserId, String walletDid,
+            String connectorId, String connectorDid, String status) {
         requireEnabled();
-        return walletRechargeMapper.findRecent(walletUserId, walletDid, connectorId, connectorDid, status, Math.max(1, limit));
+        return walletRechargeMapper.countRecent(walletUserId, walletDid, connectorId, connectorDid, status);
+    }
+
+    public List<WalletRechargeRecord> findRecharges(String walletUserId, String walletDid,
+            String connectorId, String connectorDid, String status, int offset, int limit) {
+        requireEnabled();
+        return walletRechargeMapper.findRecent(walletUserId, walletDid, connectorId, connectorDid, status,
+                Math.max(0, offset), Math.max(1, limit));
     }
 
     @Transactional

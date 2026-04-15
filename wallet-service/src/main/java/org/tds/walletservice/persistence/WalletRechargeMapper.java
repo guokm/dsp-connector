@@ -72,6 +72,39 @@ public interface WalletRechargeMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(1)
+            FROM wallet_recharge_ledger
+            <where>
+                <if test="walletUserId != null and walletUserId != ''">
+                    wallet_user_id = #{walletUserId}
+                </if>
+                <if test="walletDid != null and walletDid != ''">
+                    <if test="walletUserId != null and walletUserId != ''">AND</if>
+                    wallet_did = #{walletDid}
+                </if>
+                <if test="connectorId != null and connectorId != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (walletDid != null and walletDid != '')">AND</if>
+                    connector_id = #{connectorId}
+                </if>
+                <if test="connectorDid != null and connectorDid != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (walletDid != null and walletDid != '') or (connectorId != null and connectorId != '')">AND</if>
+                    connector_did = #{connectorDid}
+                </if>
+                <if test="status != null and status != ''">
+                    <if test="(walletUserId != null and walletUserId != '') or (walletDid != null and walletDid != '') or (connectorId != null and connectorId != '') or (connectorDid != null and connectorDid != '')">AND</if>
+                    status = #{status}
+                </if>
+            </where>
+            </script>
+            """)
+    int countRecent(@Param("walletUserId") String walletUserId,
+            @Param("walletDid") String walletDid,
+            @Param("connectorId") String connectorId,
+            @Param("connectorDid") String connectorDid,
+            @Param("status") String status);
+
+    @Select("""
+            <script>
             SELECT id,
                    recharge_id AS rechargeId,
                    wallet_user_id AS walletUserId,
@@ -112,7 +145,7 @@ public interface WalletRechargeMapper {
                 </if>
             </where>
             ORDER BY update_time DESC, id DESC
-            LIMIT ${limit}
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<WalletRechargeRecord> findRecent(@Param("walletUserId") String walletUserId,
@@ -120,5 +153,6 @@ public interface WalletRechargeMapper {
             @Param("connectorId") String connectorId,
             @Param("connectorDid") String connectorDid,
             @Param("status") String status,
+            @Param("offset") int offset,
             @Param("limit") int limit);
 }

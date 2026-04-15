@@ -1,24 +1,27 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { extractError, getTdsToken, listTdsTokens } from '../api/edc'
+import { extractError, listTdsTokens } from '../api/edc'
 
 const loading = ref(false)
 const filter = ref({
   nodeAddress: '',
-  limit: 20,
 })
 const tokenData = ref({
   nodeAddress: '',
   balance: null,
   recentRewards: [],
+  total: 0,
 })
 const featureDisabled = ref(false)
 const disabledReason = ref('')
+const currentPage = ref(1)
+const pageSize = 10
 
 const totalReward = computed(() => tokenData.value.recentRewards.reduce((sum, item) => sum + Number(item.rewardAmount || 0), 0))
 const totalBytes = computed(() => tokenData.value.recentRewards.reduce((sum, item) => sum + Number(item.dataSizeBytes || 0), 0))
 const confirmedCount = computed(() => tokenData.value.recentRewards.filter((item) => ['CONFIRMED', 'LOCAL_RECORDED'].includes(item.status)).length)
+const totalCount = computed(() => Number(tokenData.value.total || 0))
 
 function formatBytes(bytes) {
   if (!bytes && bytes !== 0) return '-'
@@ -33,17 +36,22 @@ function statusType(status) {
   return 'warning'
 }
 
-async function load() {
+async function load(page = currentPage.value) {
   loading.value = true
   try {
-    tokenData.value = await listTdsTokens(filter.value.nodeAddress, filter.value.limit)
+    tokenData.value = await listTdsTokens({
+      nodeAddress: filter.value.nodeAddress,
+      offset: (page - 1) * pageSize,
+      limit: pageSize,
+    })
+    currentPage.value = page
     featureDisabled.value = tokenData.value?.enabled === false
     disabledReason.value = tokenData.value?.message || ''
   } catch (error) {
     if (error?.response?.status === 503) {
       featureDisabled.value = true
       disabledReason.value = extractError(error)
-      tokenData.value = { nodeAddress: '', balance: null, recentRewards: [] }
+      tokenData.value = { nodeAddress: '', balance: null, recentRewards: [], total: 0 }
     } else {
       ElMessage.error(`读取 Token 台账失败: ${extractError(error)}`)
     }
@@ -53,27 +61,11 @@ async function load() {
 }
 
 async function loadSingle() {
-  if (!filter.value.nodeAddress) {
-    await load()
-    return
-  }
+  await load(1)
+}
 
-  loading.value = true
-  try {
-    tokenData.value = await getTdsToken(filter.value.nodeAddress)
-    featureDisabled.value = tokenData.value?.enabled === false
-    disabledReason.value = tokenData.value?.message || ''
-  } catch (error) {
-    if (error?.response?.status === 503) {
-      featureDisabled.value = true
-      disabledReason.value = extractError(error)
-      tokenData.value = { nodeAddress: '', balance: null, recentRewards: [] }
-    } else {
-      ElMessage.error(`读取节点 Token 信息失败: ${extractError(error)}`)
-    }
-  } finally {
-    loading.value = false
-  }
+function handlePageChange(page) {
+  load(page)
 }
 
 onMounted(load)
@@ -89,7 +81,7 @@ onMounted(load)
       </p>
       <div class="page-actions">
         <el-button type="primary" @click="loadSingle">按节点查询</el-button>
-        <el-button plain @click="load">查看全量最近奖励</el-button>
+        <el-button plain @click="load(1)">查看全量最近奖励</el-button>
       </div>
     </section>
 
@@ -110,11 +102,10 @@ onMounted(load)
           <div class="toolbar">
             <div>
               <h3 class="panel-title">查询条件</h3>
-              <p class="panel-subtitle">填写节点地址时会走 `/api/management/tds/tokens/{nodeAddress}`，为空时展示最近奖励列表。</p>
+              <p class="panel-subtitle">填写节点地址后会按该节点分页展示奖励台账；为空时展示全量最近奖励列表。</p>
             </div>
             <div class="toolbar-actions">
               <el-input v-model="filter.nodeAddress" placeholder="0x..." style="width: 280px" clearable />
-              <el-input-number v-model="filter.limit" :min="1" :max="100" />
               <el-button type="primary" @click="loadSingle">查询</el-button>
             </div>
           </div>
@@ -124,7 +115,7 @@ onMounted(load)
       <article class="metric-card">
         <div class="metric-label">最近奖励总额</div>
         <div class="metric-value">{{ totalReward }}</div>
-        <div class="metric-caption">最近 {{ tokenData.recentRewards.length }} 条记录累计 TDST</div>
+        <div class="metric-caption">当前页 {{ tokenData.recentRewards.length }} 条记录累计 TDST</div>
       </article>
       <article class="metric-card">
         <div class="metric-label">已确认入账</div>
@@ -169,6 +160,15 @@ onMounted(load)
             <el-table-column prop="txHash" label="Tx Hash" min-width="220" show-overflow-tooltip />
           </el-table>
           <el-empty v-if="!loading && !tokenData.recentRewards.length" description="暂无 Token 奖励记录" />
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <el-pagination
+              :current-page="currentPage"
+              :page-size="pageSize"
+              layout="total, prev, pager, next"
+              :total="totalCount"
+              @current-change="handlePageChange"
+            />
+          </div>
         </div>
       </article>
 

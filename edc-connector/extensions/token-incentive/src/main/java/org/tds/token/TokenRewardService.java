@@ -275,11 +275,28 @@ public class TokenRewardService {
     }
 
     public List<TokenLedgerRecord> findRecentRewards(String nodeAddress, int limit) {
+        return findRecentRewards(nodeAddress, 0, limit);
+    }
+
+    public int countRecentRewards(String nodeAddress) {
+        if (sqlSessionFactory == null) {
+            return 0;
+        }
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            return session.getMapper(TokenLedgerMapper.class).countRecentRewards(nodeAddress);
+        } catch (Exception e) {
+            monitor.warning("[Token] countRecentRewards exception: " + e.getMessage());
+            return 0;
+        }
+    }
+
+    public List<TokenLedgerRecord> findRecentRewards(String nodeAddress, int offset, int limit) {
         if (sqlSessionFactory == null) {
             return List.of();
         }
         try (SqlSession session = sqlSessionFactory.openSession(true)) {
-            return new ArrayList<>(session.getMapper(TokenLedgerMapper.class).findRecentRewards(nodeAddress, Math.max(1, limit)));
+            return new ArrayList<>(session.getMapper(TokenLedgerMapper.class)
+                    .findRecentRewards(nodeAddress, Math.max(0, offset), Math.max(1, limit)));
         } catch (Exception e) {
             monitor.warning("[Token] findRecentRewards exception: " + e.getMessage());
             return List.of();

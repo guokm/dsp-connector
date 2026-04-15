@@ -44,6 +44,29 @@ public interface NodeDirectoryMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(1)
+            FROM did_cache
+            <where>
+                <if test="keyword != null and keyword != ''">
+                    (
+                        did LIKE CONCAT('%', #{keyword}, '%')
+                        OR controller LIKE CONCAT('%', #{keyword}, '%')
+                        OR service_endpoint LIKE CONCAT('%', #{keyword}, '%')
+                    )
+                </if>
+                <if test="includeInactive == false">
+                    <if test="keyword != null and keyword != ''">AND</if>
+                    active = 1
+                </if>
+            </where>
+            </script>
+            """)
+    int countNodes(
+            @Param("keyword") String keyword,
+            @Param("includeInactive") boolean includeInactive);
+
+    @Select("""
+            <script>
             SELECT did,
                    public_key_b64 AS publicKeyBase64,
                    service_endpoint AS serviceEndpoint,
@@ -67,11 +90,12 @@ public interface NodeDirectoryMapper {
                 </if>
             </where>
             ORDER BY cached_at DESC, did ASC
-            LIMIT #{limit}
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<NodeDirectoryRecord> findNodes(
             @Param("keyword") String keyword,
             @Param("includeInactive") boolean includeInactive,
+            @Param("offset") int offset,
             @Param("limit") int limit);
 }

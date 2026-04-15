@@ -11,7 +11,7 @@ import {
   getTransfer,
   initiateTransfer,
   listNegotiations,
-  listTransfers,
+  listTransfersPage,
   recordTransferBusinessContext,
 } from '../api/edc'
 
@@ -26,6 +26,10 @@ const contractAudit = ref(null)
 const businessData = ref(null)
 const detailTab = ref('runtime')
 const pollingId = ref(null)
+const currentPage = ref(1)
+const pageSize = 10
+const hasNextPage = ref(false)
+const pageCount = computed(() => (hasNextPage.value ? currentPage.value + 1 : Math.max(1, currentPage.value)))
 
 const form = ref(defaultForm())
 
@@ -72,15 +76,17 @@ watch(() => form.value.agreementId, (agreementId) => {
   }
 })
 
-async function load() {
+async function load(page = currentPage.value) {
   loading.value = true
   const [transferResult, negotiationResult] = await Promise.allSettled([
-    listTransfers(0, 200),
+    listTransfersPage((page - 1) * pageSize, pageSize),
     listNegotiations(0, 200),
   ])
 
-  transfers.value = transferResult.status === 'fulfilled' ? transferResult.value : []
+  transfers.value = transferResult.status === 'fulfilled' ? transferResult.value.items || [] : []
   negotiations.value = negotiationResult.status === 'fulfilled' ? negotiationResult.value : []
+  currentPage.value = page
+  hasNextPage.value = transferResult.status === 'fulfilled' ? !!transferResult.value.hasNext : false
   loading.value = false
 }
 
@@ -180,6 +186,10 @@ function stopPolling() {
   }
 }
 
+function handlePageChange(page) {
+  load(page)
+}
+
 function stateType(state) {
   const mapping = {
     COMPLETED: 'success',
@@ -246,6 +256,15 @@ onBeforeUnmount(stopPolling)
             </el-table-column>
           </el-table>
           <el-empty v-if="!loading && !transfers.length" description="暂无传输记录" />
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <el-pagination
+              :current-page="currentPage"
+              :page-size="pageSize"
+              layout="prev, pager, next"
+              :page-count="pageCount"
+              @current-change="handlePageChange"
+            />
+          </div>
           <div class="table-note">如果 Provider 与 Consumer 都在 Docker 中运行，`destinationUrl` 不能再用宿主机 `localhost`，要改成双方都能访问到的地址。</div>
         </div>
       </article>

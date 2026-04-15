@@ -9,19 +9,21 @@ const syncing = ref(false)
 const nodes = ref([])
 const localDid = ref('')
 const selectedDid = ref('')
+const currentPage = ref(1)
+const pageSize = 10
+const totalNodes = ref(0)
 
 const filters = ref({
   keyword: '',
   includeInactive: false,
   includeLocal: true,
-  limit: 50,
 })
 
 const discoverForm = ref({
   did: '',
 })
 
-const totalCount = computed(() => nodes.value.length)
+const totalCount = computed(() => totalNodes.value)
 const activeCount = computed(() => nodes.value.filter((item) => item.active !== false).length)
 const localCount = computed(() => nodes.value.filter((item) => item.local).length)
 const remoteCount = computed(() => nodes.value.filter((item) => !item.local).length)
@@ -53,17 +55,20 @@ function buildIntegrationPayload(row) {
   }
 }
 
-async function load() {
+async function load(page = currentPage.value) {
   loading.value = true
   try {
     const result = await listTdsNodes({
       keyword: filters.value.keyword,
       includeInactive: filters.value.includeInactive,
       includeLocal: filters.value.includeLocal,
-      limit: Number(filters.value.limit) || 50,
+      offset: (page - 1) * pageSize,
+      limit: pageSize,
     })
     nodes.value = result.items || []
     localDid.value = result.localDid || ''
+    totalNodes.value = Number(result.total || 0)
+    currentPage.value = page
     if (!nodes.value.some((item) => item.did === selectedDid.value)) {
       selectedDid.value = nodes.value[0]?.did || result.localDid || ''
     }
@@ -100,7 +105,7 @@ async function syncNodesFromChain() {
   try {
     const result = await syncTdsNodes({
       offset: 0,
-      limit: Number(filters.value.limit) || 50,
+      limit: 200,
       includeInactive: filters.value.includeInactive,
     })
     ElMessage.success(`链上同步完成，本次拉取 ${result.syncedCount || 0} 个节点。`)
@@ -139,6 +144,14 @@ function sourceTagType(source) {
 
 function activeTagType(active) {
   return active === false ? 'info' : 'success'
+}
+
+function handlePageChange(page) {
+  load(page)
+}
+
+function searchNodes() {
+  load(1)
 }
 
 onMounted(load)
@@ -200,11 +213,10 @@ onMounted(load)
 
           <div class="toolbar-actions node-toolbar">
             <el-input v-model="filters.keyword" placeholder="按 DID / 控制者 / 协议地址搜索" clearable />
-            <el-input-number v-model="filters.limit" :min="1" :max="200" controls-position="right" />
             <el-switch v-model="filters.includeInactive" inline-prompt active-text="含失活" inactive-text="仅活跃" />
             <el-switch v-model="filters.includeLocal" inline-prompt active-text="含本地" inactive-text="仅远端" />
             <el-button type="success" plain :loading="syncing" @click="syncNodesFromChain()">链上同步</el-button>
-            <el-button type="primary" @click="load">查询</el-button>
+            <el-button type="primary" @click="searchNodes">查询</el-button>
           </div>
 
           <el-table :data="nodes" stripe @row-click="selectNode">
@@ -233,6 +245,15 @@ onMounted(load)
               </template>
             </el-table-column>
           </el-table>
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <el-pagination
+              :current-page="currentPage"
+              :page-size="pageSize"
+              layout="total, prev, pager, next"
+              :total="totalCount"
+              @current-change="handlePageChange"
+            />
+          </div>
 
           <div class="table-note">
             当前目录默认仍然展示本地缓存，但已经支持手工“链上同步”。新节点加入后，可以先同步全链已注册 DID，再按单个 DID 做定点刷新。

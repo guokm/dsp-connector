@@ -41,13 +41,19 @@ public class WalletController {
     public Object wallets(@RequestParam(required = false) String walletUserId,
             @RequestParam(required = false) String connectorDid,
             @RequestParam(required = false) String connectorId,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "10") int limit) {
         requireEnabled();
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
         return Map.of(
                 "walletUserId", walletUserId == null ? "" : walletUserId,
                 "connectorDid", connectorDid == null ? "" : connectorDid,
                 "connectorId", connectorId == null ? "" : connectorId,
-                "items", walletApplicationService.findWallets(walletUserId, connectorId, connectorDid, limit)
+                "offset", normalizedOffset,
+                "limit", normalizedLimit,
+                "total", walletApplicationService.countWallets(walletUserId, connectorId, connectorDid),
+                "items", walletApplicationService.findWallets(walletUserId, connectorId, connectorDid, normalizedOffset, normalizedLimit)
         );
     }
 
@@ -70,13 +76,19 @@ public class WalletController {
     public Object walletSettlements(@RequestParam(required = false) String walletUserId,
             @RequestParam(required = false) String connectorDid,
             @RequestParam(required = false) String connectorId,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "10") int limit) {
         requireEnabled();
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
         return Map.of(
                 "walletUserId", walletUserId == null ? "" : walletUserId,
                 "connectorDid", connectorDid == null ? "" : connectorDid,
                 "connectorId", connectorId == null ? "" : connectorId,
-                "items", walletApplicationService.findSettlements(walletUserId, connectorId, connectorDid, limit)
+                "offset", normalizedOffset,
+                "limit", normalizedLimit,
+                "total", walletApplicationService.countSettlements(walletUserId, connectorId, connectorDid),
+                "items", walletApplicationService.findSettlements(walletUserId, connectorId, connectorDid, normalizedOffset, normalizedLimit)
         );
     }
 
@@ -109,15 +121,21 @@ public class WalletController {
             @RequestParam(required = false) String connectorDid,
             @RequestParam(required = false) String connectorId,
             @RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "10") int limit) {
         requireEnabled();
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
         return Map.of(
                 "walletUserId", walletUserId == null ? "" : walletUserId,
                 "walletDid", walletDid == null ? "" : walletDid,
                 "connectorDid", connectorDid == null ? "" : connectorDid,
                 "connectorId", connectorId == null ? "" : connectorId,
                 "status", status == null ? "" : status,
-                "items", walletApplicationService.findRecharges(walletUserId, walletDid, connectorId, connectorDid, status, limit)
+                "offset", normalizedOffset,
+                "limit", normalizedLimit,
+                "total", walletApplicationService.countRecharges(walletUserId, walletDid, connectorId, connectorDid, status),
+                "items", walletApplicationService.findRecharges(walletUserId, walletDid, connectorId, connectorDid, status, normalizedOffset, normalizedLimit)
         );
     }
 

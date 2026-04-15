@@ -74,6 +74,35 @@ public interface ExchangeEventLogMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(1)
+            FROM exchange_event_log
+            <where>
+                <if test="localParticipantId != null and localParticipantId != ''">
+                    AND local_participant_id = #{localParticipantId}
+                </if>
+                <if test="negotiationId != null and negotiationId != ''">
+                    AND negotiation_id = #{negotiationId}
+                </if>
+                <if test="transferId != null and transferId != ''">
+                    AND transfer_id = #{transferId}
+                </if>
+                <if test="contractId != null and contractId != ''">
+                    AND contract_id = #{contractId}
+                </if>
+                <if test="assetId != null and assetId != ''">
+                    AND asset_id = #{assetId}
+                </if>
+            </where>
+            </script>
+            """)
+    int countEvents(@Param("localParticipantId") String localParticipantId,
+            @Param("negotiationId") String negotiationId,
+            @Param("transferId") String transferId,
+            @Param("contractId") String contractId,
+            @Param("assetId") String assetId);
+
+    @Select("""
+            <script>
             SELECT id,
                    event_id AS eventId,
                    phase,
@@ -122,7 +151,7 @@ public interface ExchangeEventLogMapper {
                 </if>
             </where>
             ORDER BY create_time ASC, id ASC
-            LIMIT #{limit}
+            LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<ExchangeEventRecord> findEvents(@Param("localParticipantId") String localParticipantId,
@@ -130,5 +159,6 @@ public interface ExchangeEventLogMapper {
             @Param("transferId") String transferId,
             @Param("contractId") String contractId,
             @Param("assetId") String assetId,
+            @Param("offset") int offset,
             @Param("limit") int limit);
 }

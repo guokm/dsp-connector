@@ -39,7 +39,8 @@
 3. [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
 4. [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
 5. [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
-6. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/tds-business-sdk接口对象与测试示例.md)
+6. [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开链与关链流程实测对比.md)
+7. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/tds-business-sdk接口对象与测试示例.md)
 
 这组文档回答：
 
@@ -48,7 +49,8 @@
 3. 业务系统该怎么接 SDK 和 `/tds/*`
 4. 手工联调时每一步到底该怎么 `curl`
 5. 链关闭时哪些表替代链上可信事实
-6. 当前哪些是配置预留，哪些已经补成真实能力
+6. 开链和关链跑同一条流程时，真实差异是什么
+7. 当前哪些是配置预留，哪些已经补成真实能力
 
 ## 3. 部署与运维
 
@@ -119,8 +121,9 @@
 6. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
 7. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
 8. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
-9. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Linux部署指南.md)
-10. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)
+9. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开链与关链流程实测对比.md)
+10. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Linux部署指南.md)
+11. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 
