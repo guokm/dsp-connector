@@ -43,6 +43,8 @@ const policyForm = ref({
   purpose: '',
   region: '',
   consumerDid: '',
+  identityFieldName: 'industry',
+  identityFieldValue: '',
   validFrom: '',
   validUntil: '',
 })
@@ -296,6 +298,13 @@ onMounted(async () => {
                     </el-form-item>
                     <el-form-item label="区域约束">
                       <el-input v-model="policyForm.region" placeholder="cn-east / beijing" />
+                    </el-form-item>
+                    <el-form-item label="身份字段">
+                      <div class="inline-field-group">
+                        <el-input v-model="policyForm.identityFieldName" placeholder="industry / memberLevel / organizationId" />
+                        <el-input v-model="policyForm.identityFieldValue" placeholder="finance / gold / org-bank-a" />
+                      </div>
+                      <div class="form-tip">策略不再把行业写死在 DID 里。这里填的是由身份颁发模块签发的身份字段，例如 `industry=finance`、`memberLevel=gold`。</div>
                     </el-form-item>
                     <el-form-item>
                       <template #label>

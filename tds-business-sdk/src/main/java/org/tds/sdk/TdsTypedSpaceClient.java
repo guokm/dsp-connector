@@ -42,6 +42,11 @@ public final class TdsTypedSpaceClient {
         return read(rawClient.getStatus(), StatusResponse.class);
     }
 
+    /** 查询独立身份颁发服务状态。 */
+    public IdentityIssuerStatusResponse getIdentityIssuerStatus() {
+        return read(rawClient.getIdentityIssuerStatus(), IdentityIssuerStatusResponse.class);
+    }
+
     /** 查询当前部署的持久化落点说明。 */
     public PersistenceResponse getPersistence() {
         return read(rawClient.getPersistence(), PersistenceResponse.class);
@@ -74,6 +79,85 @@ public final class TdsTypedSpaceClient {
     /** 按 DID 主动发现一个外部节点。 */
     public NodeRecord discoverNode(NodeDiscoveryRequest request) {
         return read(rawClient.discoverNode(request), NodeRecord.class);
+    }
+
+    /** 创建或更新身份主档。 */
+    public IdentityProfileRecord upsertIdentityProfile(IdentityProfileRequest request) {
+        return read(rawClient.upsertIdentityProfile(request), IdentityProfileRecord.class);
+    }
+
+    /** 查询身份主档分页列表。 */
+    public IdentityProfileListResponse listIdentityProfiles(IdentityProfileListRequest request) {
+        var raw = rawClient.listIdentityProfiles(queryMap(
+                "participantId", request == null ? null : request.participantId(),
+                "did", request == null ? null : request.did(),
+                "identityType", request == null ? null : request.identityType(),
+                "status", request == null ? null : request.status(),
+                "offset", request == null ? null : request.offset(),
+                "limit", request == null ? null : request.limit()));
+        return new IdentityProfileListResponse(
+                intValue(raw, "offset"),
+                intValue(raw, "limit"),
+                intValue(raw, "total"),
+                readList(raw.path("items"), new TypeReference<List<IdentityProfileRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 查询单个身份主档。 */
+    public IdentityProfileRecord getIdentityProfile(String identityId) {
+        return read(rawClient.getIdentityProfile(identityId), IdentityProfileRecord.class);
+    }
+
+    /** 按 DID 查询身份主档。 */
+    public IdentityProfileRecord getIdentityProfileByDid(String did) {
+        return read(rawClient.getIdentityProfileByDid(did), IdentityProfileRecord.class);
+    }
+
+    /** 按 participantId 查询身份主档。 */
+    public IdentityProfileRecord getIdentityProfileByParticipantId(String participantId) {
+        return read(rawClient.getIdentityProfileByParticipantId(participantId), IdentityProfileRecord.class);
+    }
+
+    /** 为某个身份签发 VC。 */
+    public IdentityCredentialRecord issueIdentityCredential(IdentityCredentialIssueRequest request) {
+        return read(rawClient.issueIdentityCredential(request), IdentityCredentialRecord.class);
+    }
+
+    /** 查询身份凭证分页列表。 */
+    public IdentityCredentialListResponse listIdentityCredentials(IdentityCredentialListRequest request) {
+        var raw = rawClient.listIdentityCredentials(queryMap(
+                "identityId", request == null ? null : request.identityId(),
+                "participantId", request == null ? null : request.participantId(),
+                "did", request == null ? null : request.did(),
+                "credentialStatus", request == null ? null : request.credentialStatus(),
+                "offset", request == null ? null : request.offset(),
+                "limit", request == null ? null : request.limit()));
+        return new IdentityCredentialListResponse(
+                intValue(raw, "offset"),
+                intValue(raw, "limit"),
+                intValue(raw, "total"),
+                readList(raw.path("items"), new TypeReference<List<IdentityCredentialRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 查询单张身份凭证。 */
+    public IdentityCredentialRecord getIdentityCredential(String credentialId) {
+        return read(rawClient.getIdentityCredential(credentialId), IdentityCredentialRecord.class);
+    }
+
+    /** 查询最新有效的身份凭证。 */
+    public IdentityCredentialRecord getLatestActiveIdentityCredential(IdentityCredentialLookupRequest request) {
+        var raw = rawClient.getLatestActiveIdentityCredential(queryMap(
+                "participantId", request == null ? null : request.participantId(),
+                "did", request == null ? null : request.did()));
+        return read(raw, IdentityCredentialRecord.class);
+    }
+
+    /** 撤销一张身份凭证。 */
+    public IdentityCredentialRecord revokeIdentityCredential(String credentialId, IdentityCredentialRevokeRequest request) {
+        return read(rawClient.revokeIdentityCredential(credentialId, request), IdentityCredentialRecord.class);
     }
 
     /** 只传 DID 时的节点发现快捷方法。 */
@@ -256,6 +340,8 @@ public final class TdsTypedSpaceClient {
                 "purpose", request == null ? null : request.purpose(),
                 "region", request == null ? null : request.region(),
                 "consumerDid", request == null ? null : request.consumerDid(),
+                "identityFieldName", request == null ? null : request.identityFieldName(),
+                "identityFieldValue", request == null ? null : request.identityFieldValue(),
                 "validFrom", request == null ? null : request.validFrom(),
                 "validUntil", request == null ? null : request.validUntil()));
         return new PolicyTemplateResponse(
@@ -617,6 +703,7 @@ public final class TdsTypedSpaceClient {
             ServiceStatus businessLedger,
             ServiceStatus token,
             WalletRuntimeStatus wallet,
+            IdentityIssuerStatusResponse identityIssuer,
             IdentityRuntimeStatus identity) {
     }
 
@@ -644,13 +731,25 @@ public final class TdsTypedSpaceClient {
     public record IdentityRuntimeStatus(String managementAuthMode, Boolean managementAuthConfigured,
             String managementAuthContext, String managementAuthAudience, String managementAuthJwksUrl,
             String protocolIdentityMode, String protocolIdentityProvider,
+            List<String> protocolIdentityModes, Boolean identityIssuerIntegrated,
             Boolean businessAuthEnabled, String businessAuthMode, String businessAuthIssuer,
             String businessAuthJwksUrl, String recommendedNextStep) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    public record IdentityIssuerStatusResponse(String service, Boolean enabled, Boolean ready,
+            String issuerDid, String issuerName, String protocolMode,
+            Boolean chainEnabled, Boolean chainReady, Boolean anchorOnChain,
+            String chainSourceMode, String peer, String group,
+            String didRegistryAddress, String lastError,
+            List<String> supportedFormats, List<String> supportedCredentialTypes,
+            String message) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record PersistenceResponse(PersistenceDomain controlPlane, PersistenceDomain auditAndRewards,
-            PersistenceDomain walletService, PersistenceDomain blockchain) {
+            PersistenceDomain walletService, PersistenceDomain identityService,
+            PersistenceDomain blockchain) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -663,8 +762,11 @@ public final class TdsTypedSpaceClient {
     public record PersistenceStore(String name, String description) {
     }
 
-    public record DidRegistrationRequest(String did, String publicKeyBase64, String serviceEndpoint,
-            String controller, String created, String updated, Boolean active) {
+    public record DidRegistrationRequest(String did, String participantId, String displayName,
+            String organizationId, String organizationName, String identityType,
+            String publicKeyBase64, String serviceEndpoint, String controller, String industry,
+            Map<String, Object> identityFields, Boolean issueCredential,
+            String created, String updated, Boolean active) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -673,7 +775,63 @@ public final class TdsTypedSpaceClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DidDocument(String did, String controller, String serviceEndpoint,
-            String publicKeyBase64, String created, String updated, Boolean active) {
+            String publicKeyBase64, String industry, String participantId, String displayName,
+            String organizationId, String organizationName, String identityType,
+            String issuerDid, String identityStatus, String credentialId,
+            String credentialType, String credentialStatus, String credentialHash,
+            String credentialIssuedAt, Map<String, Object> identityFields,
+            String created, String updated, Boolean active) {
+    }
+
+    public record IdentityProfileRequest(String identityId, String participantId, String did,
+            String displayName, String organizationId, String organizationName,
+            String identityType, String serviceEndpoint, String issuerDid, String status,
+            Map<String, Object> identityFields) {
+    }
+
+    public record IdentityProfileListRequest(String participantId, String did, String identityType,
+            String status, Integer offset, Integer limit) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record IdentityProfileRecord(Long id, String identityId, String participantId, String did,
+            String displayName, String organizationId, String organizationName,
+            String identityType, String serviceEndpoint, String issuerDid, String status,
+            Map<String, Object> identityFields, Map<String, Object> credentialSubject,
+            String createTime, String updateTime) {
+    }
+
+    public record IdentityProfileListResponse(Integer offset, Integer limit, Integer total,
+            List<IdentityProfileRecord> items, JsonNode raw) {
+    }
+
+    public record IdentityCredentialIssueRequest(String credentialId, String identityId,
+            String participantId, String did, String credentialType, String vcFormat,
+            String issuerDid, String expirationDate, Map<String, Object> additionalClaims) {
+    }
+
+    public record IdentityCredentialListRequest(String identityId, String participantId, String did,
+            String credentialStatus, Integer offset, Integer limit) {
+    }
+
+    public record IdentityCredentialLookupRequest(String participantId, String did) {
+    }
+
+    public record IdentityCredentialRevokeRequest(String reason) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record IdentityCredentialRecord(Long id, String credentialId, String identityId,
+            String participantId, String did, String issuerDid, String issuerName,
+            String credentialType, String vcFormat, String credentialStatus,
+            String credentialHash, String issuedAt, String expirationDate,
+            String revokedAt, String revocationReason, Map<String, Object> identityFields,
+            Map<String, Object> subject, Map<String, Object> credential,
+            String createTime, String updateTime) {
+    }
+
+    public record IdentityCredentialListResponse(Integer offset, Integer limit, Integer total,
+            List<IdentityCredentialRecord> items, JsonNode raw) {
     }
 
     public record NodeListRequest(String keyword, Boolean includeInactive, Integer limit, Boolean includeLocal) {
@@ -938,7 +1096,8 @@ public final class TdsTypedSpaceClient {
     }
 
     public record PolicyTemplateQuery(String policyId, String purpose, String region,
-            String consumerDid, String validFrom, String validUntil) {
+            String consumerDid, String identityFieldName, String identityFieldValue,
+            String validFrom, String validUntil) {
     }
 
     /**

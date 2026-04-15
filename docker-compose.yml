@@ -112,6 +112,53 @@ services:
       - dsp-network
     restart: unless-stopped
 
+  # 独立身份颁发服务
+  tds-identity-service:
+    image: ${TDS_IDENTITY_SERVICE_IMAGE:-tds-identity-service:local}
+    build:
+      context: ./identity-service
+      dockerfile: Dockerfile
+    container_name: tds-identity-service
+    ports:
+      - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_IDENTITY_SERVICE_PORT:-8092}:8092"
+    environment:
+      - SERVER_PORT=8092
+      - TZ=Asia/Shanghai
+      - IDENTITY_DB_URL=jdbc:mysql://tds-mysql:3306/tds_identity?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
+      - IDENTITY_DB_USER=root
+      - IDENTITY_DB_PASS=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
+      - TDS_IDENTITY_SERVICE_ENABLED=true
+      - TDS_IDENTITY_SERVICE_API_KEY=${TDS_IDENTITY_SERVICE_API_KEY:-password}
+      - TDS_IDENTITY_ISSUER_DID=${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}
+      - TDS_IDENTITY_ISSUER_NAME=${TDS_IDENTITY_ISSUER_NAME:-TDS Identity Issuer}
+      - TDS_IDENTITY_PROTOCOL_MODE=${TDS_IDENTITY_PROTOCOL_MODE:-dcp-prepared}
+      - TDS_CHAIN_MASTER_ENABLED=${TDS_CHAIN_MASTER_ENABLED:-false}
+      - TDS_IDENTITY_CHAIN_ENABLED=${TDS_IDENTITY_CHAIN_ENABLED:-true}
+      - TDS_IDENTITY_ANCHOR_ON_CHAIN=${TDS_IDENTITY_ANCHOR_ON_CHAIN:-false}
+      - TDS_IDENTITY_CHAIN_PEER_IP_PORT=${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}
+      - TDS_IDENTITY_CHAIN_GROUP=${TDS_BLOCKCHAIN_GROUP:-group0}
+      - TDS_IDENTITY_CHAIN_CERT_PATH=/app/conf/certs
+      - TDS_IDENTITY_CHAIN_KEYSTORE_DIR=/app/conf/certs
+      - TDS_IDENTITY_CHAIN_ACCOUNT_FILE=/app/conf/certs/chain-account.pem
+      - TDS_IDENTITY_CHAIN_SM_CRYPTO=${TDS_BLOCKCHAIN_SM_CRYPTO:-false}
+      - TDS_DID_CONTRACT_REGISTRY_ADDRESS=${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}
+    volumes:
+      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8092/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
   # 后台核心引擎: EDC 可信空间连接器
   tds-edc-connector:
     image: ${TDS_EDC_CONNECTOR_IMAGE:-tds-edc-connector:local}
@@ -161,7 +208,21 @@ services:
       - TDS_DID_LOCAL_DID=${TDS_PROVIDER_DID:-did:tds:provider-node}
       - TDS_DID_LOCAL_PUBLIC_KEY_BASE64=${TDS_PROVIDER_DID_PUBLIC_KEY_BASE64:-}
       - TDS_DID_LOCAL_SERVICE_ENDPOINT=${TDS_PROVIDER_DID_SERVICE_ENDPOINT:-http://tds-edc-connector:8183/api/protocol/2025-1}
+      - TDS_DID_LOCAL_INDUSTRY=${TDS_PROVIDER_DID_INDUSTRY:-}
       - TDS_IDENTITY_PROTOCOL_MODE=${TDS_IDENTITY_PROTOCOL_MODE:-iam-mock}
+      - TDS_IDENTITY_SERVICE_BASE_URL=http://tds-identity-service:8092/api/identity
+      - TDS_IDENTITY_SERVICE_API_KEY=${TDS_IDENTITY_SERVICE_API_KEY:-password}
+      - TDS_IDENTITY_SERVICE_TIMEOUT_MS=15000
+      - TDS_IDENTITY_ISSUER_ANCHOR_ON_CHAIN=${TDS_IDENTITY_ANCHOR_ON_CHAIN:-false}
+      - TDS_IDENTITY_PARTICIPANT_ALIASES=${TDS_IDENTITY_PARTICIPANT_ALIASES:-tds-provider-participant=${TDS_PROVIDER_DID:-did:tds:provider-node},tds-consumer-participant=${TDS_CONSUMER_DID:-did:tds:consumer-node}}
+      - TDS_IDENTITY_NEGOTIATION_STRICT_DID=${TDS_IDENTITY_NEGOTIATION_STRICT_DID:-false}
+      - TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY=${TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY:-false}
+      - TDS_IDENTITY_LOCAL_DISPLAY_NAME=${TDS_PROVIDER_IDENTITY_DISPLAY_NAME:-Shanghai Provider Connector}
+      - TDS_IDENTITY_LOCAL_ORGANIZATION_ID=${TDS_PROVIDER_IDENTITY_ORGANIZATION_ID:-org-provider}
+      - TDS_IDENTITY_LOCAL_ORGANIZATION_NAME=${TDS_PROVIDER_IDENTITY_ORGANIZATION_NAME:-Provider Org}
+      - TDS_IDENTITY_LOCAL_IDENTITY_TYPE=${TDS_PROVIDER_IDENTITY_TYPE:-CONNECTOR}
+      - TDS_IDENTITY_LOCAL_FIELDS=${TDS_PROVIDER_IDENTITY_FIELDS:-industry=${TDS_PROVIDER_DID_INDUSTRY:-finance},role=provider}
+      - TDS_IDENTITY_LOCAL_BOOTSTRAP_CREDENTIAL=${TDS_IDENTITY_LOCAL_BOOTSTRAP_CREDENTIAL:-true}
       - TDS_IDENTITY_BUSINESS_AUTH_ENABLED=${TDS_IDENTITY_BUSINESS_AUTH_ENABLED:-false}
       - TDS_IDENTITY_BUSINESS_AUTH_MODE=${TDS_IDENTITY_BUSINESS_AUTH_MODE:-none}
       - TDS_IDENTITY_BUSINESS_AUTH_ISSUER=${TDS_IDENTITY_BUSINESS_AUTH_ISSUER:-}
@@ -184,6 +245,10 @@ services:
       - EDC_DATASOURCE_STATE_URL=jdbc:postgresql://tds-edc-postgres:5432/${TDS_EDC_STATE_DB_NAME:-tds_edc}
       - EDC_DATASOURCE_STATE_USER=${TDS_EDC_STATE_DB_USER:-postgres}
       - EDC_DATASOURCE_STATE_PASSWORD=${TDS_EDC_STATE_DB_PASSWORD:-TDS_Edc_State_Change_Me_2024}
+      - EDC_IAM_ISSUER_ID=${TDS_PROVIDER_DID:-did:tds:provider-node}
+      - EDC_OAUTH_TOKEN_URL=${TDS_IDENTITY_DCP_STS_URL:-}
+      - EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_ID=${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}
+      - EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_CREDENTIAL_TYPE=${TDS_IDENTITY_TRUSTED_CREDENTIAL_TYPE:-TdsConnectorIdentityCredential}
     volumes:
       - ./edc-connector/launchers/connector/config.properties:/app/config.properties
       - ./edc-connector/launchers/connector/conf:/app/conf:ro
@@ -197,6 +262,8 @@ services:
       mock-warehouse:
         condition: service_healthy
       tds-wallet-service:
+        condition: service_healthy
+      tds-identity-service:
         condition: service_healthy
     healthcheck:
       test:
@@ -224,6 +291,8 @@ services:
       tds-edc-connector:
         condition: service_healthy
       tds-wallet-service:
+        condition: service_healthy
+      tds-identity-service:
         condition: service_healthy
     networks:
       - dsp-network

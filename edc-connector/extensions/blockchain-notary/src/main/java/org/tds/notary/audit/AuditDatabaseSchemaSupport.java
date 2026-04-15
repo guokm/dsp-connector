@@ -201,9 +201,11 @@ public final class AuditDatabaseSchemaSupport {
                         public_key_b64 TEXT COMMENT 'Base64 公钥',
                         service_endpoint VARCHAR(512) NOT NULL DEFAULT '' COMMENT '节点 DSP 入口',
                         controller VARCHAR(256) NOT NULL DEFAULT '' COMMENT '控制者 DID',
+                        industry VARCHAR(128) NOT NULL DEFAULT '' COMMENT '所属行业',
                         created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间',
                         updated VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后更新时间',
                         active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活',
+                        document_json LONGTEXT COMMENT '完整 DID 文档 JSON（含身份字段与凭证快照）',
                         cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                             ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间'
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='链上 DID 本地镜像缓存（可选加速）'
@@ -267,10 +269,12 @@ public final class AuditDatabaseSchemaSupport {
                     "ALTER TABLE did_cache ADD COLUMN public_key_b64 TEXT COMMENT 'Base64 公钥' AFTER did",
                     "ALTER TABLE did_cache ADD COLUMN service_endpoint VARCHAR(512) NOT NULL DEFAULT '' COMMENT '节点 DSP 入口' AFTER public_key_b64",
                     "ALTER TABLE did_cache ADD COLUMN controller VARCHAR(256) NOT NULL DEFAULT '' COMMENT '控制者 DID' AFTER service_endpoint",
-                    "ALTER TABLE did_cache ADD COLUMN created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间' AFTER controller",
+                    "ALTER TABLE did_cache ADD COLUMN industry VARCHAR(128) NOT NULL DEFAULT '' COMMENT '所属行业' AFTER controller",
+                    "ALTER TABLE did_cache ADD COLUMN created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间' AFTER industry",
                     "ALTER TABLE did_cache ADD COLUMN updated VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后更新时间' AFTER created",
                     "ALTER TABLE did_cache ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活' AFTER updated",
-                    "ALTER TABLE did_cache ADD COLUMN cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间' AFTER active");
+                    "ALTER TABLE did_cache ADD COLUMN document_json LONGTEXT COMMENT '完整 DID 文档 JSON（含身份字段与凭证快照）' AFTER active",
+                    "ALTER TABLE did_cache ADD COLUMN cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间' AFTER document_json");
 
             for (var sql : auditAlterStatements) {
                 executeIgnoreDuplicate(statement, sql);

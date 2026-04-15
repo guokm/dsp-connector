@@ -13,6 +13,7 @@ import org.tds.core.bcos.BcosClientService;
 import org.tds.directory.NodeDirectoryService;
 import org.tds.exchange.ExchangeEventService;
 import org.tds.identity.DidService;
+import org.tds.identity.client.IdentityServiceClient;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.business.BusinessUsageService;
 import org.tds.token.TokenRewardService;
@@ -32,6 +33,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
     private static final String MANAGEMENT_AUTH_JWKS_URL = "web.http.management.auth.dac.key.url";
     private static final String MANAGEMENT_AUTH_AUDIENCE = "web.http.management.auth.dac.audience";
     private static final String PROTOCOL_IDENTITY_MODE = "tds.identity.protocol.mode";
+    private static final String IDENTITY_BOOTSTRAP_STRICT = "tds.identity.bootstrap.strict";
     private static final String BUSINESS_AUTH_ENABLED = "tds.identity.business-auth.enabled";
     private static final String BUSINESS_AUTH_MODE = "tds.identity.business-auth.mode";
     private static final String BUSINESS_AUTH_ISSUER = "tds.identity.business-auth.issuer";
@@ -90,6 +92,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
                 () -> context.hasService(NodeDirectoryService.class) ? context.getService(NodeDirectoryService.class) : null,
                 () -> context.hasService(WarehouseTemplateService.class) ? context.getService(WarehouseTemplateService.class) : null,
                 () -> context.hasService(WalletServiceClient.class) ? context.getService(WalletServiceClient.class) : null,
+                () -> context.hasService(IdentityServiceClient.class) ? context.getService(IdentityServiceClient.class) : null,
                 () -> context.hasService(ExchangeEventService.class) ? context.getService(ExchangeEventService.class) : null,
                 context.getSetting(TOKEN_ENABLED, false),
                 context.getSetting(PARTICIPANT_ID, "tds-local-participant"),
@@ -101,6 +104,7 @@ public class TdsManagementApiExtension implements ServiceExtension {
                 context.getSetting(MANAGEMENT_AUTH_JWKS_URL, ""),
                 context.getSetting(MANAGEMENT_AUTH_AUDIENCE, ""),
                 context.getSetting(PROTOCOL_IDENTITY_MODE, "iam-mock"),
+                context.getSetting(IDENTITY_BOOTSTRAP_STRICT, false),
                 businessAuthConfiguration.enabled(),
                 businessAuthConfiguration.mode(),
                 businessAuthConfiguration.issuer(),

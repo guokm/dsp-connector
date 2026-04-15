@@ -22,6 +22,7 @@ class GovernanceTypedClientExamplesTest extends AbstractTypedClientHttpTest {
                  "businessLedger":{"service":"BusinessUsageService","ready":true},
                  "token":{"service":"IncentiveToken","ready":true},
                  "wallet":{"service":"AllianceChainPersonalWallet","enabled":true,"ready":true},
+                 "identityIssuer":{"service":"TDS Identity Issuer","enabled":true,"ready":true,"issuerDid":"did:tds:issuer"},
                  "identity":{"managementAuthMode":"legacy-api-key","managementAuthConfigured":true,"protocolIdentityMode":"iam-mock","businessAuthEnabled":false}}
                 """);
 
@@ -31,6 +32,7 @@ class GovernanceTypedClientExamplesTest extends AbstractTypedClientHttpTest {
         // Assert
         assertTrue(result.blockchain().ready());
         assertEquals("did:tds:local-node", result.did().localDid());
+        assertEquals("did:tds:issuer", result.identityIssuer().issuerDid());
         assertEquals("legacy-api-key", result.identity().managementAuthMode());
         assertFalse(result.identity().businessAuthEnabled());
     }
@@ -43,6 +45,7 @@ class GovernanceTypedClientExamplesTest extends AbstractTypedClientHttpTest {
                 {"controlPlane":{"database":"tds-edc-postgres","engine":"PostgreSQL","stores":[{"name":"assets","description":"EDC AssetIndex SQL store"}]},
                  "auditAndRewards":{"database":"tds-mysql","tables":[{"name":"audit_log","description":"Local transfer audit cache"}]},
                  "walletService":{"service":"tds-wallet-service","tables":[{"name":"user_wallet_account","description":"Digital wallet account registry"}]},
+                 "identityService":{"service":"tds-identity-service","tables":[{"name":"identity_profile","description":"Identity registry"}]},
                  "blockchain":{"network":"FISCO BCOS","contracts":[{"name":"DIDRegistry","description":"DID identities"}]}}
                 """);
 
@@ -52,6 +55,7 @@ class GovernanceTypedClientExamplesTest extends AbstractTypedClientHttpTest {
         // Assert
         assertEquals("tds-edc-postgres", result.controlPlane().database());
         assertEquals("assets", result.controlPlane().stores().getFirst().name());
+        assertEquals("tds-identity-service", result.identityService().service());
         assertEquals("FISCO BCOS", result.blockchain().network());
     }
 
@@ -65,8 +69,11 @@ class GovernanceTypedClientExamplesTest extends AbstractTypedClientHttpTest {
 
         // Act
         var result = client.registerDid(new TdsTypedSpaceClient.DidRegistrationRequest(
-                "did:tds:provider-001", "cHViLWtleQ==", "http://provider/api/protocol/2025-1",
-                "org-provider", null, null, true));
+                "did:tds:provider-001", "tds-provider-participant", "Provider Connector",
+                "org-provider", "Provider Org", "CONNECTOR",
+                "cHViLWtleQ==", "http://provider/api/protocol/2025-1",
+                "org-provider", null, java.util.Map.of("industry", "finance"), true,
+                null, null, true));
 
         // Assert
         assertTrue(server.lastRequest().body().contains("\"did\":\"did:tds:provider-001\""));

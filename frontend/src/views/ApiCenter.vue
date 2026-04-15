@@ -30,6 +30,11 @@ const runtimeEndpoints = computed(() => [
     purpose: '业务、运维、数仓团队统一操作与查看界面；生产建议由 APISIX 统一承载。',
   },
   {
+    name: 'Identity Issuer Service',
+    baseUrl: 'http://127.0.0.1:8092/api/identity',
+    purpose: '独立身份颁发服务，负责身份主档、VC 签发、撤销和 DCP/VC 可信身份底账。',
+  },
+  {
     name: 'Mock Warehouse',
     baseUrl: 'http://127.0.0.1:8090',
     purpose: '本地联调的样例数仓接口，帮助先打通查询模板与数据流。',
@@ -57,6 +62,12 @@ const governanceApis = [
   { method: 'GET', path: '/tds/status', purpose: '查看区块链、DID、合同存证、审计和 Token 模块状态' },
   { method: 'GET', path: '/tds/persistence', purpose: '查看策略、合同、传输、审计、链上数据分别存到哪里' },
   { method: 'GET', path: '/tds/dids/{did}', purpose: '查询 DID 文档和激活状态' },
+  { method: 'GET', path: '/tds/identity/status', purpose: '查询身份颁发服务状态，并确认当前是走 identity-service 还是走链上 DID 文档校验' },
+  { method: 'POST', path: '/tds/identity/profiles', purpose: '创建或更新身份主档，统一维护 participantId、DID 和 identityFields' },
+  { method: 'GET', path: '/tds/identity/profiles', purpose: '分页查询身份主档' },
+  { method: 'POST', path: '/tds/identity/credentials/issue', purpose: '签发身份凭证，生成可撤销 VC 载荷快照' },
+  { method: 'GET', path: '/tds/identity/credentials', purpose: '分页查询身份凭证' },
+  { method: 'POST', path: '/tds/identity/credentials/{credentialId}/revoke', purpose: '撤销一张身份凭证' },
   { method: 'GET', path: '/tds/nodes', purpose: '查看本地节点目录缓存，并可附带当前节点信息' },
   { method: 'POST', path: '/tds/nodes/discover', purpose: '按 DID 主动发现其他 Connector 节点，并写入本地目录缓存' },
   { method: 'POST', path: '/tds/nodes/sync', purpose: '从链上分页同步已注册节点到本地目录缓存' },
@@ -96,9 +107,14 @@ const fieldGuides = [
     detail: 'EDC 看到这个类型后，不会直接读文件，而是交给自定义数据源工厂解析模板，选择 JDBC/HTTP 执行器，把查询结果转成数据流后再传输出去。',
   },
   {
-    title: '多个 consumerDid',
-    summary: '一个策略可覆盖多个指定消费方。',
-    detail: '前端和模板接口都支持换行或逗号分隔多个 DID。系统会生成多条 `odrl:permission`，每条 permission 对应一个消费方身份，而不是把多个 DID 拼成一个字符串。',
+    title: 'identityField',
+    summary: '身份字段约束，不再把准入属性写死在 DID 里。',
+    detail: '像 `industry`、`memberLevel`、`organizationId` 这类条件，应由身份颁发模块签入 `identityFields/credentialSubject`，策略模板使用 `identityField=field=value` 做约束，谈判和目录评估时再去校验。',
+  },
+  {
+    title: 'anchorOnChain / chainSourceMode',
+    summary: '身份校验来源开关。',
+    detail: '`anchorOnChain=false` 表示 Connector 从 identity-service 读取身份主档和凭证；`anchorOnChain=true` 表示 Connector 优先从链上 DID 文档读取身份字段与凭证快照。',
   },
   {
     title: '多个 Asset ID',
@@ -135,6 +151,11 @@ const storageHighlights = computed(() => {
       title: '审计与奖励台账',
       description: '本地审计、奖励结算、数字钱包和用户分账流水保留在 MySQL，方便联调、补偿和运营核账。',
       payload: persistence.value.auditAndRewards,
+    },
+    {
+      title: '身份颁发服务',
+      description: '身份主档和 VC 凭证单独落在 identity-service，给策略评估、谈判强校验和后续 DCP 切换提供底账。',
+      payload: persistence.value.identityService,
     },
     {
       title: '链上事实',

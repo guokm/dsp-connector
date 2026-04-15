@@ -112,10 +112,11 @@ class ResourceTypedClientExamplesTest extends AbstractTypedClientHttpTest {
 
         // Act
         var result = client.getPolicyTemplate(new TdsTypedSpaceClient.PolicyTemplateQuery(
-                "policy-001", "risk-audit", "CN", "did:tds:consumer", "2026-01-01", "2026-12-31"));
+                "policy-001", "risk-audit", "CN", "did:tds:consumer",
+                "industry", "finance", "2026-01-01", "2026-12-31"));
 
         // Assert
-        assertEquals("policyId=policy-001&purpose=risk-audit&region=CN&consumerDid=did%3Atds%3Aconsumer&validFrom=2026-01-01&validUntil=2026-12-31", server.lastRequest().query());
+        assertEquals("policyId=policy-001&purpose=risk-audit&region=CN&consumerDid=did%3Atds%3Aconsumer&identityFieldName=industry&identityFieldValue=finance&validFrom=2026-01-01&validUntil=2026-12-31", server.lastRequest().query());
         assertEquals("policy-001", result.id());
         assertEquals("odrl:Set", result.policy().type());
     }

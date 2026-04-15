@@ -139,12 +139,18 @@ export function buildPolicyDefinitionPayload({
   purpose,
   region,
   consumerDid,
+  identityFieldName,
+  identityFieldValue,
   validFrom,
   validUntil,
 }) {
   const baseConstraints = [
     buildConstraint('purpose', purpose),
     buildConstraint('region', region),
+    buildConstraint(
+      'identityField',
+      identityFieldName && identityFieldValue ? `${identityFieldName.trim()}=${identityFieldValue.trim()}` : '',
+    ),
     buildConstraint('validFrom', validFrom, 'odrl:gteq'),
     buildConstraint('validUntil', validUntil, 'odrl:lteq'),
   ].filter(Boolean)
@@ -532,6 +538,61 @@ export async function getTdsToken(nodeAddress) {
 
 export async function getPolicyTemplate(params = {}) {
   const response = await providerHttp.get('/tds/templates/policy', { params })
+  return response.data
+}
+
+export async function getIdentityIssuerStatus() {
+  const response = await providerHttp.get('/tds/identity/status')
+  return response.data
+}
+
+export async function upsertIdentityProfile(payload) {
+  const response = await providerHttp.post('/tds/identity/profiles', payload)
+  return response.data
+}
+
+export async function listIdentityProfiles(params = {}) {
+  const response = await providerHttp.get('/tds/identity/profiles', { params })
+  return response.data
+}
+
+export async function getIdentityProfile(identityId) {
+  const response = await providerHttp.get(`/tds/identity/profiles/${encodeURIComponent(identityId)}`)
+  return response.data
+}
+
+export async function getIdentityProfileByDid(did) {
+  const response = await providerHttp.get(`/tds/identity/profiles/by-did/${encodeURIComponent(did)}`)
+  return response.data
+}
+
+export async function getIdentityProfileByParticipant(participantId) {
+  const response = await providerHttp.get(`/tds/identity/profiles/by-participant/${encodeURIComponent(participantId)}`)
+  return response.data
+}
+
+export async function issueIdentityCredential(payload) {
+  const response = await providerHttp.post('/tds/identity/credentials/issue', payload)
+  return response.data
+}
+
+export async function listIdentityCredentials(params = {}) {
+  const response = await providerHttp.get('/tds/identity/credentials', { params })
+  return response.data
+}
+
+export async function getIdentityCredential(credentialId) {
+  const response = await providerHttp.get(`/tds/identity/credentials/${encodeURIComponent(credentialId)}`)
+  return response.data
+}
+
+export async function getLatestIdentityCredential(params = {}) {
+  const response = await providerHttp.get('/tds/identity/credentials/latest-active', { params })
+  return response.data
+}
+
+export async function revokeIdentityCredential(credentialId, payload = {}) {
+  const response = await providerHttp.post(`/tds/identity/credentials/${encodeURIComponent(credentialId)}/revoke`, payload)
   return response.data
 }
 

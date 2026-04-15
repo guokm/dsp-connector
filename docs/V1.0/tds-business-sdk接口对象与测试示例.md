@@ -24,6 +24,7 @@
 | SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |
 | --- | --- | --- | --- | --- |
 | `getStatus()` | `GET /tds/status` | 无 | `StatusResponse` | `GovernanceTypedClientExamplesTest#getStatus_example` |
+| `getIdentityIssuerStatus()` | `GET /tds/identity/status` | 无 | `IdentityIssuerStatusResponse` | `IdentityTypedClientExamplesTest#getIdentityIssuerStatus_example` |
 | `getPersistence()` | `GET /tds/persistence` | 无 | `PersistenceResponse` | `GovernanceTypedClientExamplesTest#getPersistence_example` |
 | `registerDid(...)` | `POST /tds/dids` | `DidRegistrationRequest` | `DidRegistrationResponse` | `GovernanceTypedClientExamplesTest#registerDid_example` |
 | `resolveDid(...)` | `GET /tds/dids/{did}` | `String did` | `DidRegistrationResponse` | `GovernanceTypedClientExamplesTest#resolveDid_example` |
@@ -32,7 +33,34 @@
 | `syncNodes(...)` | `POST /tds/nodes/sync` | `NodeSyncRequest` | `NodeSyncResponse` | `GovernanceTypedClientExamplesTest#syncNodes_example` |
 | `resolveNodeAddressByDid(...)` | 组合调用 `POST /tds/nodes/discover` | `String did` | `NodeAddressResolutionResponse` | `GovernanceTypedClientExamplesTest#resolveNodeAddressByDid_example` |
 
-## 3. 钱包、分账与业务台账接口
+补充说明：
+
+1. `DidRegistrationRequest` 现在除了 DID 字段，还支持 `participantId / displayName / organizationId / organizationName / identityType / identityFields / issueCredential`
+2. 这让“注册 DID”和“初始化身份主档 + 是否自动签发首张凭证”能一次完成
+3. `IdentityIssuerStatusResponse` 现在包含 `anchorOnChain / chainEnabled / chainReady / chainSourceMode / didRegistryAddress / lastError`
+4. `DidRegistrationResponse.document` 现在除了基础 DID 字段，还能拿到 `identityFields / credentialStatus / credentialHash` 等链上身份快照字段
+
+## 3. 身份颁发接口
+
+| SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |
+| --- | --- | --- | --- | --- |
+| `upsertIdentityProfile(...)` | `POST /tds/identity/profiles` | `IdentityProfileRequest` | `IdentityProfileRecord` | `IdentityTypedClientExamplesTest#upsertIdentityProfile_example` |
+| `listIdentityProfiles(...)` | `GET /tds/identity/profiles` | `IdentityProfileListRequest` | `IdentityProfileListResponse` | `IdentityTypedClientExamplesTest#listIdentityProfiles_example` |
+| `getIdentityProfile(...)` | `GET /tds/identity/profiles/{identityId}` | `String identityId` | `IdentityProfileRecord` | 可参考 `upsertIdentityProfile` 的对象结构 |
+| `getIdentityProfileByDid(...)` | `GET /tds/identity/profiles/by-did/{did}` | `String did` | `IdentityProfileRecord` | 可按 DID 场景直接调用 |
+| `getIdentityProfileByParticipantId(...)` | `GET /tds/identity/profiles/by-participant/{participantId}` | `String participantId` | `IdentityProfileRecord` | 可按 participantId 场景直接调用 |
+| `issueIdentityCredential(...)` | `POST /tds/identity/credentials/issue` | `IdentityCredentialIssueRequest` | `IdentityCredentialRecord` | `IdentityTypedClientExamplesTest#issueIdentityCredential_example` |
+| `listIdentityCredentials(...)` | `GET /tds/identity/credentials` | `IdentityCredentialListRequest` | `IdentityCredentialListResponse` | 可按分页列表方式接入 |
+| `getIdentityCredential(...)` | `GET /tds/identity/credentials/{credentialId}` | `String credentialId` | `IdentityCredentialRecord` | 可按凭证明细方式接入 |
+| `getLatestActiveIdentityCredential(...)` | `GET /tds/identity/credentials/latest-active` | `IdentityCredentialLookupRequest` | `IdentityCredentialRecord` | 适合谈判前查询最新有效凭证 |
+| `revokeIdentityCredential(...)` | `POST /tds/identity/credentials/{credentialId}/revoke` | `IdentityCredentialRevokeRequest` | `IdentityCredentialRecord` | `IdentityTypedClientExamplesTest#revokeIdentityCredential_example` |
+
+身份校验来源约定：
+
+1. `anchorOnChain=false` 时，业务系统和 Connector 都以 `identity-service` 返回的主档/凭证为准
+2. `anchorOnChain=true` 时，业务系统仍可查 `identity-service` 台账，但 Connector 严格身份校验会优先使用链上 DID 文档里的身份快照
+
+## 4. 钱包、分账与业务台账接口
 
 | SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |
 | --- | --- | --- | --- | --- |
@@ -51,7 +79,7 @@
 | `getTokens(...)` | `GET /tds/tokens` | `TokenListRequest` | `TokenOverview` | `WalletTypedClientExamplesTest#getTokens_example` |
 | `getToken(...)` | `GET /tds/tokens/{nodeAddress}` | `String nodeAddress` | `TokenOverview` | `WalletTypedClientExamplesTest#getToken_example` |
 
-## 4. 资产、策略、合同定义接口
+## 5. 资产、策略、合同定义接口
 
 | SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |
 | --- | --- | --- | --- | --- |
@@ -70,8 +98,10 @@
 
 - `ContractDefinitionTemplateResponse.items` 做了标准化处理
 - 即使后端返回单个对象，SDK 也会统一包装成列表，便于业务系统批量处理
+- `PolicyTemplateQuery` 现在支持 `identityFieldName / identityFieldValue`
+- 推荐把 `industry=finance`、`memberLevel=gold` 这类准入条件写进身份字段，而不是写死在 DID 字符串里
 
-## 5. 目录、谈判、传输与聚合交换接口
+## 6. 目录、谈判、传输与聚合交换接口
 
 | SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |
 | --- | --- | --- | --- | --- |
@@ -87,7 +117,7 @@
 | `startDataExchange(...)` | 组合调用谈判、传输、业务补录 | `DataExchangeStartRequest` | `DataExchangeStartResponse` | `ExchangeTypedClientExamplesTest#startDataExchange_example` |
 | `getExchangeStatus(...)` | 聚合查询谈判/传输/审计/业务台账/合同 | `ExchangeStatusRequest` | `DataExchangeStatusResponse` | `ExchangeTypedClientExamplesTest#getExchangeStatus_example` |
 
-## 6. 数仓模板治理接口
+## 7. 数仓模板治理接口
 
 | SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |
 | --- | --- | --- | --- | --- |
@@ -97,7 +127,7 @@
 | `bootstrapWarehouseTemplates()` | `POST /tds/warehouse-templates/bootstrap` | 无 | `WarehouseBootstrapResponse` | `WarehouseTypedClientExamplesTest#bootstrapWarehouseTemplates_example` |
 | `deleteWarehouseTemplate(...)` | `DELETE /tds/warehouse-templates/{templateId}` | `String templateId` | `DeleteResult` | `WarehouseTypedClientExamplesTest#deleteWarehouseTemplate_example` |
 
-## 7. 测试怎么跑
+## 8. 测试怎么跑
 
 运行全部 SDK 示例测试：
 

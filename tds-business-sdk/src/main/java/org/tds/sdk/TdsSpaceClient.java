@@ -154,6 +154,15 @@ public class TdsSpaceClient {
     }
 
     /**
+     * 查询独立身份颁发服务状态。
+     *
+     * @return 响应包含签发者 DID、支持的 VC 类型、支持格式和当前协议模式
+     */
+    public JsonNode getIdentityIssuerStatus() {
+        return getJson("/tds/identity/status");
+    }
+
+    /**
      * 查询当前部署的持久化落点。
      *
      * @return 响应包含控制面 Postgres、审计 MySQL、钱包服务和链上合约的落点说明
@@ -167,15 +176,129 @@ public class TdsSpaceClient {
      * <p>
      * 入参 JSON 字段：
      * {@code did} 必填；
+     * {@code participantId}、{@code displayName}、{@code organizationId}、{@code organizationName}、
+     * {@code identityType}、{@code identityFields}、{@code issueCredential} 用于把 DID 注册和身份主档初始化打通；
      * {@code publicKeyBase64}、{@code serviceEndpoint} 常用；
      * {@code controller}、{@code created}、{@code updated}、{@code active} 可选。
      * <p>
      * 返回 JSON 字段：
      * {@code ready} 表示 DID 服务是否可用；
-     * {@code document} 为链上确认后的 DID 文档。
+     * {@code document} 为链上确认后的 DID 文档。若同时配置了 identity-service，请求成功后还会自动同步身份主档，
+     * 并可按 {@code issueCredential=true} 自动签发首张身份凭证。
      */
     public JsonNode registerDid(Object payload) {
         return postJson("/tds/dids", payload);
+    }
+
+    /**
+     * 创建或更新身份主档。
+     * <p>
+     * 常用入参字段：
+     * {@code identityId}、{@code participantId}、{@code did}、{@code displayName}、{@code organizationId}、
+     * {@code organizationName}、{@code identityType}、{@code serviceEndpoint}、{@code identityFields}。
+     *
+     * @param payload 身份主档 JSON
+     * @return 身份主档 JSON
+     */
+    public JsonNode upsertIdentityProfile(Object payload) {
+        return postJson("/tds/identity/profiles", payload);
+    }
+
+    /**
+     * 查询身份主档列表。
+     *
+     * @param queryParams 支持 {@code participantId}、{@code did}、{@code identityType}、{@code status}、
+     *                    {@code offset}、{@code limit}
+     * @return 身份主档分页 JSON
+     */
+    public JsonNode listIdentityProfiles(Map<String, ?> queryParams) {
+        return getJson("/tds/identity/profiles", queryParams);
+    }
+
+    /**
+     * 查询单个身份主档。
+     *
+     * @param identityId 身份主档 ID
+     * @return 身份主档 JSON
+     */
+    public JsonNode getIdentityProfile(String identityId) {
+        return getJson("/tds/identity/profiles/" + encodePathSegment(requireNonBlank(identityId, "identityId is required")));
+    }
+
+    /**
+     * 按 DID 查询身份主档。
+     *
+     * @param did 身份 DID
+     * @return 身份主档 JSON
+     */
+    public JsonNode getIdentityProfileByDid(String did) {
+        return getJson("/tds/identity/profiles/by-did/" + encodePathSegment(requireNonBlank(did, "did is required")));
+    }
+
+    /**
+     * 按 participantId 查询身份主档。
+     *
+     * @param participantId EDC / DCP participantId
+     * @return 身份主档 JSON
+     */
+    public JsonNode getIdentityProfileByParticipantId(String participantId) {
+        return getJson("/tds/identity/profiles/by-participant/" + encodePathSegment(requireNonBlank(participantId, "participantId is required")));
+    }
+
+    /**
+     * 为某个身份签发 VC。
+     * <p>
+     * 常用入参字段：
+     * {@code identityId} 或 {@code did} 或 {@code participantId} 至少一项；
+     * {@code credentialType}、{@code vcFormat}、{@code expirationDate}、{@code additionalClaims} 可选。
+     *
+     * @param payload 身份凭证签发请求 JSON
+     * @return 身份凭证 JSON
+     */
+    public JsonNode issueIdentityCredential(Object payload) {
+        return postJson("/tds/identity/credentials/issue", payload);
+    }
+
+    /**
+     * 查询身份凭证列表。
+     *
+     * @param queryParams 支持 {@code identityId}、{@code participantId}、{@code did}、
+     *                    {@code credentialStatus}、{@code offset}、{@code limit}
+     * @return 身份凭证分页 JSON
+     */
+    public JsonNode listIdentityCredentials(Map<String, ?> queryParams) {
+        return getJson("/tds/identity/credentials", queryParams);
+    }
+
+    /**
+     * 查询单张身份凭证。
+     *
+     * @param credentialId 凭证 ID
+     * @return 身份凭证 JSON
+     */
+    public JsonNode getIdentityCredential(String credentialId) {
+        return getJson("/tds/identity/credentials/" + encodePathSegment(requireNonBlank(credentialId, "credentialId is required")));
+    }
+
+    /**
+     * 查询某个 DID 或 participantId 最新有效的身份凭证。
+     *
+     * @param queryParams 支持 {@code did}、{@code participantId}
+     * @return 身份凭证 JSON
+     */
+    public JsonNode getLatestActiveIdentityCredential(Map<String, ?> queryParams) {
+        return getJson("/tds/identity/credentials/latest-active", queryParams);
+    }
+
+    /**
+     * 撤销一张身份凭证。
+     *
+     * @param credentialId 凭证 ID
+     * @param payload 撤销请求 JSON，支持 {@code reason}
+     * @return 更新后的身份凭证 JSON
+     */
+    public JsonNode revokeIdentityCredential(String credentialId, Object payload) {
+        return postJson("/tds/identity/credentials/" + encodePathSegment(requireNonBlank(credentialId, "credentialId is required")) + "/revoke", payload);
     }
 
     /**
@@ -457,7 +580,8 @@ public class TdsSpaceClient {
     /**
      * 查询策略模板。
      *
-     * @param queryParams 支持 {@code policyId}、{@code purpose}、{@code region}、{@code consumerDid} 等参数
+     * @param queryParams 支持 {@code policyId}、{@code purpose}、{@code region}、{@code consumerDid}、
+     *                    {@code identityFieldName}、{@code identityFieldValue} 等参数
      * @return 预填好的策略定义 JSON 模板
      */
     public JsonNode getPolicyTemplate(Map<String, ?> queryParams) {

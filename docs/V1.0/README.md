@@ -16,7 +16,8 @@
 1. [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开发人员详细指南.md)
 2. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/可信数据空间底座框架总览.md)
 3. [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
-4. [生产级差距分析](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/生产级差距分析.md)
+4. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/身份颁发与DCP-VC流程说明.md)
+5. [生产级差距分析](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/生产级差距分析.md)
 
 这组文档回答：
 
@@ -36,17 +37,19 @@
 
 1. [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口总览与存储说明.md)
 2. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/端口、安全与身份认证说明.md)
-3. [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
-4. [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
-5. [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
-6. [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开链与关链流程实测对比.md)
-7. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/tds-business-sdk接口对象与测试示例.md)
+3. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/身份颁发与DCP-VC流程说明.md)
+4. [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
+5. [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
+6. [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
+7. [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开链与关链流程实测对比.md)
+8. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/tds-business-sdk接口对象与测试示例.md)
 
 这组文档回答：
 
 1. Connector 暴露哪些接口、走哪些端口
 2. 数据交换一条链路怎么跑
 3. 业务系统该怎么接 SDK 和 `/tds/*`
+4. DCP、VC 和身份颁发模块现在是怎么接进来的
 4. 手工联调时每一步到底该怎么 `curl`
 5. 链关闭时哪些表替代链上可信事实
 6. 开链和关链跑同一条流程时，真实差异是什么
@@ -116,14 +119,15 @@
 1. 先读 [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开发人员详细指南.md)
 2. 再读 [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/可信数据空间底座框架总览.md)
 3. 想理解官方底层，就读 [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
-4. 然后读 [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口总览与存储说明.md)
-5. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/端口、安全与身份认证说明.md)
-6. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
-7. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
-8. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
-9. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开链与关链流程实测对比.md)
-10. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Linux部署指南.md)
-11. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)
+4. 然后读 [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/身份颁发与DCP-VC流程说明.md)
+5. 再读 [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口总览与存储说明.md)
+6. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/端口、安全与身份认证说明.md)
+7. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/接口预留与缺失功能补录说明.md)
+8. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow脚本操作说明.md)
+9. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/demo-flow接口手工调用清单.md)
+10. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/开链与关链流程实测对比.md)
+11. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/Linux部署指南.md)
+12. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/V1.0/chain-deploy-package/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 

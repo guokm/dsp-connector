@@ -11,10 +11,12 @@
 
 - `TdsTypedSpaceClient` 现在对外公共请求/响应模型已经不再使用 `Object` 或 `JsonNode` 承载业务字段。
 - 仅少量 `raw` 字段保留原始 JSON，专门用于排障和兼容观察，不建议业务代码依赖。
+- 身份颁发状态对象现在已经补齐 `chainEnabled / chainReady / anchorOnChain / chainSourceMode / didRegistryAddress / lastError`，便于业务系统判断当前身份校验到底走链上还是走身份服务。
 
 `TdsTypedSpaceClient` 已覆盖以下接口域：
 
 - 运行状态与持久化：`status`、`persistence`
+- 身份颁发：`identity/status`、`identity/profiles`、`identity/credentials`
 - DID 与节点发现：`dids`、`nodes`、`nodes/discover`、`nodes/sync`
 - 钱包与分账：`wallets`、`wallet-recharges`、`wallet-settlements`
 - 业务台账：`business/transfers`、`business/settlements`
@@ -67,14 +69,37 @@ var client = TdsTypedSpaceClient.builder()
 
 ```java
 var status = client.getStatus();
+var issuerStatus = client.getIdentityIssuerStatus();
 var didResult = client.registerDid(new TdsTypedSpaceClient.DidRegistrationRequest(
         "did:tds:biz-system-001",
+        "tds-biz-participant",
+        "Business Connector",
+        "org-biz",
+        "Business Org",
+        "CONNECTOR",
         "BASE64_PUBLIC_KEY",
         "http://biz-system:18080/api/protocol/2025-1",
         "did:tds:biz-system-001",
         null,
+        java.util.Map.of("industry", "finance"),
+        true,
+        null,
         null,
         true
+));
+
+var identityProfile = client.upsertIdentityProfile(new TdsTypedSpaceClient.IdentityProfileRequest(
+        "identity-biz-001",
+        "tds-biz-participant",
+        "did:tds:biz-system-001",
+        "Business Connector",
+        "org-biz",
+        "Business Org",
+        "CONNECTOR",
+        "http://biz-system:18080/api/protocol/2025-1",
+        issuerStatus.issuerDid(),
+        "ACTIVE",
+        java.util.Map.of("industry", "finance", "memberLevel", "gold")
 ));
 
 var wallet = client.upsertWallet(new TdsTypedSpaceClient.WalletAccountRequest(
@@ -124,6 +149,7 @@ var assetResult = client.createAsset(new TdsTypedSpaceClient.AssetUpsertRequest(
 以下测试类已经把各接口做成可执行示例，既能给接入方参考，也能作为回归测试：
 
 - `src/test/java/org/tds/sdk/GovernanceTypedClientExamplesTest.java`
+- `src/test/java/org/tds/sdk/IdentityTypedClientExamplesTest.java`
 - `src/test/java/org/tds/sdk/WalletTypedClientExamplesTest.java`
 - `src/test/java/org/tds/sdk/ResourceTypedClientExamplesTest.java`
 - `src/test/java/org/tds/sdk/ExchangeTypedClientExamplesTest.java`
@@ -146,8 +172,18 @@ var assetResult = client.createAsset(new TdsTypedSpaceClient.AssetUpsertRequest(
 ```json
 {
   "did": "did:tds:biz-system-001",
+  "participantId": "tds-biz-participant",
+  "displayName": "Business Connector",
+  "organizationId": "org-biz",
+  "organizationName": "Business Org",
+  "identityType": "CONNECTOR",
   "publicKeyBase64": "BASE64_PUBLIC_KEY",
   "serviceEndpoint": "http://biz-system:18080/api/protocol/2025-1",
+  "identityFields": {
+    "industry": "finance",
+    "memberLevel": "gold"
+  },
+  "issueCredential": true,
   "controller": "did:tds:biz-system-001",
   "active": true
 }
@@ -158,6 +194,47 @@ var assetResult = client.createAsset(new TdsTypedSpaceClient.AssetUpsertRequest(
 - `document.did`
 - `document.serviceEndpoint`
 - `document.active`
+- 如果配置了 `identity-service`，还会同步补录身份主档，并可按 `issueCredential=true` 自动签发首张身份凭证
+- 如果同时开启 `TDS_IDENTITY_ANCHOR_ON_CHAIN=true`，签发结果还会同步锚定到链上 DID 文档，后续严格身份校验会优先走链上快照
+
+### 1.1 身份颁发
+
+适用场景：
+
+- 希望把 `industry`、`memberLevel`、`organizationId` 这类字段从 DID 字符串里拆出来
+- 希望业务系统显式维护身份主档和凭证
+- 希望后续把协议身份从 `iam-mock` 切到 `dcp`
+- 希望按环境开关切换“身份服务校验”或“链上 DID 文档校验”
+
+强类型调用示例：
+
+```java
+var profile = client.upsertIdentityProfile(new TdsTypedSpaceClient.IdentityProfileRequest(
+        "identity-biz-001",
+        "tds-biz-participant",
+        "did:tds:biz-system-001",
+        "Business Connector",
+        "org-biz",
+        "Business Org",
+        "CONNECTOR",
+        "http://biz-system:18080/api/protocol/2025-1",
+        "did:tds:identity-issuer",
+        "ACTIVE",
+        java.util.Map.of("industry", "finance", "memberLevel", "gold")
+));
+
+var credential = client.issueIdentityCredential(new TdsTypedSpaceClient.IdentityCredentialIssueRequest(
+        "vc-biz-001",
+        profile.identityId(),
+        profile.participantId(),
+        profile.did(),
+        "TdsConnectorIdentityCredential",
+        "JSON_LD_VC",
+        "did:tds:identity-issuer",
+        "2027-12-31T23:59:59Z",
+        java.util.Map.of("riskGrade", "A")
+));
+```
 
 示例：
 

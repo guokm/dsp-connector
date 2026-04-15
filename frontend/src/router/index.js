@@ -48,6 +48,12 @@ const routes = [
     meta: { title: '数字钱包', icon: 'WalletFilled' },
   },
   {
+    path: '/identities',
+    name: 'Identities',
+    component: () => import('../views/Identities.vue'),
+    meta: { title: '身份颁发', icon: 'Avatar' },
+  },
+  {
     path: '/nodes',
     name: 'Nodes',
     component: () => import('../views/Nodes.vue'),

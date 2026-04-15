@@ -31,6 +31,7 @@ public class NodeDirectoryService {
         record.setPublicKeyBase64(defaultBlank(document.getPublicKeyBase64()));
         record.setServiceEndpoint(defaultBlank(document.getServiceEndpoint()));
         record.setController(defaultBlank(document.getController()));
+        record.setIndustry(defaultBlank(document.getIndustry()));
         record.setCreated(defaultBlank(document.getCreated()));
         record.setUpdated(defaultBlank(document.getUpdated()));
         record.setActive(document.isActive());

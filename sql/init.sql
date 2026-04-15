@@ -216,9 +216,11 @@ CREATE TABLE IF NOT EXISTS did_cache (
     public_key_b64 TEXT COMMENT 'Base64 公钥',
     service_endpoint VARCHAR(512) NOT NULL DEFAULT '' COMMENT '节点 DSP 入口',
     controller VARCHAR(256) NOT NULL DEFAULT '' COMMENT '控制者 DID',
+    industry VARCHAR(128) NOT NULL DEFAULT '' COMMENT '所属行业',
     created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间',
     updated VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后更新时间',
     active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活',
+    document_json LONGTEXT COMMENT '完整 DID 文档 JSON（含身份字段与凭证快照）',
     cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间'
 ) ENGINE=InnoDB

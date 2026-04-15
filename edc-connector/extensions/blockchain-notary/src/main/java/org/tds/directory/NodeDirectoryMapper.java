@@ -12,14 +12,15 @@ public interface NodeDirectoryMapper {
 
     @Insert("""
             INSERT INTO did_cache (
-                did, public_key_b64, service_endpoint, controller, created, updated, active, cached_at
+                did, public_key_b64, service_endpoint, controller, industry, created, updated, active, cached_at
             ) VALUES (
-                #{did}, #{publicKeyBase64}, #{serviceEndpoint}, #{controller}, #{created}, #{updated}, #{active}, CURRENT_TIMESTAMP
+                #{did}, #{publicKeyBase64}, #{serviceEndpoint}, #{controller}, #{industry}, #{created}, #{updated}, #{active}, CURRENT_TIMESTAMP
             )
             ON DUPLICATE KEY UPDATE
                 public_key_b64 = VALUES(public_key_b64),
                 service_endpoint = VALUES(service_endpoint),
                 controller = VALUES(controller),
+                industry = VALUES(industry),
                 created = VALUES(created),
                 updated = VALUES(updated),
                 active = VALUES(active),
@@ -32,6 +33,7 @@ public interface NodeDirectoryMapper {
                    public_key_b64 AS publicKeyBase64,
                    service_endpoint AS serviceEndpoint,
                    controller,
+                   industry,
                    created,
                    updated,
                    active,
@@ -71,6 +73,7 @@ public interface NodeDirectoryMapper {
                    public_key_b64 AS publicKeyBase64,
                    service_endpoint AS serviceEndpoint,
                    controller,
+                   industry,
                    created,
                    updated,
                    active,

@@ -22,6 +22,11 @@ import org.tds.directory.NodeDirectoryService;
 import org.tds.exchange.ExchangeEventRecord;
 import org.tds.exchange.ExchangeEventService;
 import org.tds.identity.DidService;
+import org.tds.identity.client.IdentityCredentialRecord;
+import org.tds.identity.client.IdentityProfileRecord;
+import org.tds.identity.client.IdentityServiceClient;
+import org.tds.identity.client.IdentityServiceHttpResponse;
+import org.tds.identity.client.IdentityServiceStatus;
 import org.tds.identity.model.DidDocument;
 import org.tds.notary.TransferAuditService;
 import org.tds.notary.audit.AuditLog;
@@ -56,6 +61,7 @@ public class TdsManagementApiController {
     private final Supplier<NodeDirectoryService> nodeDirectoryServiceSupplier;
     private final Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier;
     private final Supplier<WalletServiceClient> walletServiceClientSupplier;
+    private final Supplier<IdentityServiceClient> identityServiceClientSupplier;
     private final Supplier<ExchangeEventService> exchangeEventServiceSupplier;
     private final boolean tokenEnabled;
     private final String localParticipantId;
@@ -67,6 +73,7 @@ public class TdsManagementApiController {
     private final String managementAuthJwksUrl;
     private final String managementAuthAudience;
     private final String protocolIdentityMode;
+    private final boolean strictIdentityBootstrap;
     private final boolean businessAuthEnabled;
     private final String businessAuthMode;
     private final String businessAuthIssuer;
@@ -88,6 +95,7 @@ public class TdsManagementApiController {
             Supplier<NodeDirectoryService> nodeDirectoryServiceSupplier,
             Supplier<WarehouseTemplateService> warehouseTemplateServiceSupplier,
             Supplier<WalletServiceClient> walletServiceClientSupplier,
+            Supplier<IdentityServiceClient> identityServiceClientSupplier,
             Supplier<ExchangeEventService> exchangeEventServiceSupplier,
             boolean tokenEnabled,
             String localParticipantId,
@@ -99,6 +107,7 @@ public class TdsManagementApiController {
             String managementAuthJwksUrl,
             String managementAuthAudience,
             String protocolIdentityMode,
+            boolean strictIdentityBootstrap,
             boolean businessAuthEnabled,
             String businessAuthMode,
             String businessAuthIssuer,
@@ -119,6 +128,7 @@ public class TdsManagementApiController {
         this.nodeDirectoryServiceSupplier = nodeDirectoryServiceSupplier;
         this.warehouseTemplateServiceSupplier = warehouseTemplateServiceSupplier;
         this.walletServiceClientSupplier = walletServiceClientSupplier;
+        this.identityServiceClientSupplier = identityServiceClientSupplier;
         this.exchangeEventServiceSupplier = exchangeEventServiceSupplier;
         this.tokenEnabled = tokenEnabled;
         this.localParticipantId = defaultBlank(localParticipantId);
@@ -130,6 +140,7 @@ public class TdsManagementApiController {
         this.managementAuthJwksUrl = defaultBlank(managementAuthJwksUrl);
         this.managementAuthAudience = defaultBlank(managementAuthAudience);
         this.protocolIdentityMode = defaultBlank(protocolIdentityMode);
+        this.strictIdentityBootstrap = strictIdentityBootstrap;
         this.businessAuthEnabled = businessAuthEnabled;
         this.businessAuthMode = defaultBlank(businessAuthMode);
         this.businessAuthIssuer = defaultBlank(businessAuthIssuer);
@@ -151,6 +162,7 @@ public class TdsManagementApiController {
         var businessUsageService = businessUsageService();
         var tokenRewardService = tokenRewardService();
         var walletServiceClient = walletServiceClient();
+        var identityServiceClient = identityServiceClient();
         var exchangeEventService = exchangeEventService();
         var body = new LinkedHashMap<String, Object>();
         body.put("participantId", localParticipantId);
@@ -162,6 +174,7 @@ public class TdsManagementApiController {
         body.put("businessLedger", serviceStatus(businessUsageService != null && businessUsageService.isEnabled(), "BusinessUsageService"));
         body.put("token", serviceStatus(tokenRewardService != null && tokenRewardService.isChainReady(), "IncentiveToken"));
         body.put("wallet", walletStatus(walletServiceClient));
+        body.put("identityIssuer", identityIssuerStatus(identityServiceClient));
         body.put("exchangeEvents", serviceStatus(exchangeEventService != null && exchangeEventService.isEnabled(), "ExchangeEventService"));
         body.put("identity", identityStatus());
         return json(body);
@@ -195,6 +208,109 @@ public class TdsManagementApiController {
         return json(body);
     }
 
+    @GET
+    @Path("/identity/status")
+    public Response identityIssuerStatus() {
+        var identityServiceClient = identityServiceClient();
+        if (identityServiceClient == null || !identityServiceClient.isEnabled()) {
+            return unavailable("IdentityServiceClient is not registered");
+        }
+        var result = identityServiceClient.getStatus();
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
+        }
+        return json(mapIdentityServiceStatus(result.getContent()));
+    }
+
+    @POST
+    @Path("/identity/profiles")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response upsertIdentityProfile(Object request) {
+        return proxyIdentityPost("/profiles", request);
+    }
+
+    @GET
+    @Path("/identity/profiles")
+    public Response identityProfiles(@QueryParam("participantId") String participantId,
+            @QueryParam("did") String did,
+            @QueryParam("identityType") String identityType,
+            @QueryParam("status") String status,
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
+        return proxyIdentityGet("/profiles", Map.of(
+                "participantId", firstNonBlank(participantId),
+                "did", firstNonBlank(did),
+                "identityType", firstNonBlank(identityType),
+                "status", firstNonBlank(status),
+                "offset", String.valueOf(Math.max(0, offset)),
+                "limit", String.valueOf(Math.max(1, limit))));
+    }
+
+    @GET
+    @Path("/identity/profiles/{identityId}")
+    public Response identityProfile(@PathParam("identityId") String identityId) {
+        return proxyIdentityGet("/profiles/" + encodePathSegment(identityId), Map.of());
+    }
+
+    @GET
+    @Path("/identity/profiles/by-did/{did}")
+    public Response identityProfileByDid(@PathParam("did") String did) {
+        return proxyIdentityGet("/profiles/by-did/" + encodePathSegment(did), Map.of());
+    }
+
+    @GET
+    @Path("/identity/profiles/by-participant/{participantId}")
+    public Response identityProfileByParticipantId(@PathParam("participantId") String participantId) {
+        return proxyIdentityGet("/profiles/by-participant/" + encodePathSegment(participantId), Map.of());
+    }
+
+    @POST
+    @Path("/identity/credentials/issue")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response issueIdentityCredential(Object request) {
+        return proxyIdentityPost("/credentials/issue", request);
+    }
+
+    @GET
+    @Path("/identity/credentials")
+    public Response identityCredentials(@QueryParam("identityId") String identityId,
+            @QueryParam("participantId") String participantId,
+            @QueryParam("did") String did,
+            @QueryParam("credentialStatus") String credentialStatus,
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
+        return proxyIdentityGet("/credentials", Map.of(
+                "identityId", firstNonBlank(identityId),
+                "participantId", firstNonBlank(participantId),
+                "did", firstNonBlank(did),
+                "credentialStatus", firstNonBlank(credentialStatus),
+                "offset", String.valueOf(Math.max(0, offset)),
+                "limit", String.valueOf(Math.max(1, limit))));
+    }
+
+    @GET
+    @Path("/identity/credentials/{credentialId}")
+    public Response identityCredential(@PathParam("credentialId") String credentialId) {
+        return proxyIdentityGet("/credentials/" + encodePathSegment(credentialId), Map.of());
+    }
+
+    @GET
+    @Path("/identity/credentials/latest-active")
+    public Response latestIdentityCredential(@QueryParam("participantId") String participantId,
+            @QueryParam("did") String did) {
+        return proxyIdentityGet("/credentials/latest-active", Map.of(
+                "participantId", firstNonBlank(participantId),
+                "did", firstNonBlank(did)
+        ));
+    }
+
+    @POST
+    @Path("/identity/credentials/{credentialId}/revoke")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response revokeIdentityCredential(@PathParam("credentialId") String credentialId, Object request) {
+        return proxyIdentityPost("/credentials/" + encodePathSegment(credentialId) + "/revoke", request);
+    }
+
     @POST
     @Path("/dids")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -215,16 +331,43 @@ public class TdsManagementApiController {
                 nullIfBlank(request.getPublicKeyBase64()),
                 nullIfBlank(request.getServiceEndpoint()),
                 nullIfBlank(request.getController()),
+                nullIfBlank(request.getIndustry()),
+                nullIfBlank(request.getParticipantId()),
+                nullIfBlank(request.getDisplayName()),
+                nullIfBlank(request.getOrganizationId()),
+                nullIfBlank(request.getOrganizationName()),
+                nullIfBlank(request.getIdentityType()),
+                nullIfBlank(localDid),
+                request.getActive() == null || request.getActive() ? "ACTIVE" : "DISABLED",
+                "",
+                "",
+                "",
+                "",
+                "",
+                request.getIdentityFields(),
                 nullIfBlank(request.getCreated()),
                 nullIfBlank(request.getUpdated()),
                 request.getActive() == null || request.getActive());
         var result = didService.register(document);
         if (result.succeeded()) {
             rememberDid(result.getContent());
-            return json(Map.of(
-                    "ready", didService.isReady(),
-                    "document", mapDid(result.getContent())
+            var bootstrap = bootstrapIdentityProfile(request, result.getContent());
+            var body = new LinkedHashMap<String, Object>();
+            body.put("ready", didService.isReady());
+            body.put("didRegistered", true);
+            body.put("document", mapDid(result.getContent()));
+            body.put("identityBootstrap", Map.of(
+                    "attempted", bootstrap.attempted(),
+                    "profileBootstrapped", bootstrap.profileBootstrapped(),
+                    "credentialIssued", bootstrap.credentialIssued(),
+                    "strict", strictIdentityBootstrap,
+                    "error", defaultBlank(bootstrap.error())
             ));
+            if (strictIdentityBootstrap && !bootstrap.success()) {
+                body.put("message", "DID registered, but identity bootstrap failed under strict mode.");
+                return json(Response.Status.BAD_GATEWAY, body);
+            }
+            return json(body);
         }
         return failure(result.getFailureDetail(), Response.Status.BAD_REQUEST);
     }
@@ -822,6 +965,15 @@ public class TdsManagementApiController {
                         store("user_wallet_account", "Digital wallet account registry for publishers"),
                         store("wallet_settlement_ledger", "Connector-to-user settlement ledger"),
                         store("wallet_recharge_ledger", "Manual DID top-up ledger for wallet balances"))));
+        body.put("identityService", Map.of(
+                "service", "tds-identity-service",
+                "engine", "Spring Boot 3.4.7",
+                "runtime", "JDK 21",
+                "database", "tds-mysql",
+                "databaseName", "tds_identity",
+                "tables", List.of(
+                        store("identity_profile", "Identity registry with participantId/DID/identityFields"),
+                        store("identity_credential_record", "Issued VC payloads and revocation ledger"))));
         body.put("blockchain", Map.of(
                 "network", "FISCO BCOS",
                 "contracts", List.of(
@@ -839,9 +991,11 @@ public class TdsManagementApiController {
             @QueryParam("purpose") String purpose,
             @QueryParam("region") String region,
             @QueryParam("consumerDid") String consumerDid,
+            @QueryParam("identityFieldName") String identityFieldName,
+            @QueryParam("identityFieldValue") String identityFieldValue,
             @QueryParam("validFrom") String validFrom,
             @QueryParam("validUntil") String validUntil) {
-        return json(buildPolicyDefinitionTemplate(policyId, purpose, region, consumerDid, validFrom, validUntil));
+        return json(buildPolicyDefinitionTemplate(policyId, purpose, region, consumerDid, identityFieldName, identityFieldValue, validFrom, validUntil));
     }
 
     @GET
@@ -1000,6 +1154,10 @@ public class TdsManagementApiController {
         return walletServiceClientSupplier == null ? null : walletServiceClientSupplier.get();
     }
 
+    private IdentityServiceClient identityServiceClient() {
+        return identityServiceClientSupplier == null ? null : identityServiceClientSupplier.get();
+    }
+
     private ExchangeEventService exchangeEventService() {
         return exchangeEventServiceSupplier == null ? null : exchangeEventServiceSupplier.get();
     }
@@ -1057,6 +1215,30 @@ public class TdsManagementApiController {
         return body;
     }
 
+    private Map<String, Object> identityIssuerStatus(IdentityServiceClient identityServiceClient) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("service", "TDS Identity Issuer");
+        body.put("enabled", identityServiceClient != null && identityServiceClient.isEnabled());
+        body.put("ready", false);
+        if (identityServiceClient == null || !identityServiceClient.isEnabled()) {
+            return body;
+        }
+
+        ServiceResult<IdentityServiceStatus> statusResult;
+        try {
+            statusResult = identityServiceClient.getStatus();
+        } catch (Exception exception) {
+            body.put("message", "Identity issuer status check failed: " + safeExceptionMessage(exception));
+            return body;
+        }
+
+        if (statusResult.failed()) {
+            body.put("message", firstNonBlank(statusResult.getFailureDetail(), "Identity issuer status check failed"));
+            return body;
+        }
+        return mapIdentityServiceStatus(statusResult.getContent());
+    }
+
     private Map<String, Object> identityStatus() {
         var body = new LinkedHashMap<String, Object>();
         body.put("participantId", localParticipantId);
@@ -1069,9 +1251,11 @@ public class TdsManagementApiController {
         body.put("managementAuthAudience", defaultBlank(managementAuthAudience));
         body.put("managementAuthJwksUrl", defaultBlank(managementAuthJwksUrl));
         body.put("protocolIdentityMode", firstNonBlank(protocolIdentityMode, "iam-mock"));
+        body.put("protocolIdentityModes", List.of("iam-mock", "dcp"));
         body.put("protocolIdentityProvider", "iam-mock".equalsIgnoreCase(protocolIdentityMode)
                 ? "org.eclipse.edc.iam.mock.MockIdentityService"
-                : "custom-or-official-identity-service");
+                : "org.eclipse.edc.iam.decentralizedclaims.service.DcpIdentityService");
+        body.put("identityIssuerIntegrated", identityServiceClient() != null && identityServiceClient().isEnabled());
         body.put("businessAuthEnabled", businessAuthEnabled);
         body.put("businessAuthMode", defaultBlank(businessAuthMode));
         body.put("businessAuthIssuer", defaultBlank(businessAuthIssuer));
@@ -1088,6 +1272,28 @@ public class TdsManagementApiController {
         body.put("recommendedNextStep", businessAuthEnabled
                 ? "Verify gateway headers through /tds/identity/me and then map them into enterprise business permissions."
                 : "Keep business auth disabled for local demos; enable header or api-key mode before connecting enterprise systems.");
+        return body;
+    }
+
+    private Map<String, Object> mapIdentityServiceStatus(IdentityServiceStatus status) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("service", firstNonBlank(status.getService(), "TDS Identity Issuer"));
+        body.put("enabled", status.isEnabled());
+        body.put("ready", status.isReady());
+        body.put("issuerDid", firstNonBlank(status.getIssuerDid()));
+        body.put("issuerName", firstNonBlank(status.getIssuerName()));
+        body.put("protocolMode", firstNonBlank(status.getProtocolMode()));
+        body.put("chainEnabled", status.isChainEnabled());
+        body.put("chainReady", status.isChainReady());
+        body.put("anchorOnChain", status.isAnchorOnChain());
+        body.put("chainSourceMode", firstNonBlank(status.getChainSourceMode()));
+        body.put("peer", firstNonBlank(status.getPeer()));
+        body.put("group", firstNonBlank(status.getGroup()));
+        body.put("didRegistryAddress", firstNonBlank(status.getDidRegistryAddress()));
+        body.put("lastError", firstNonBlank(status.getLastError()));
+        body.put("supportedFormats", status.getSupportedFormats());
+        body.put("supportedCredentialTypes", status.getSupportedCredentialTypes());
+        body.put("message", firstNonBlank(status.getMessage()));
         return body;
     }
 
@@ -1127,10 +1333,96 @@ public class TdsManagementApiController {
         body.put("controller", document.getController());
         body.put("serviceEndpoint", document.getServiceEndpoint());
         body.put("publicKeyBase64", document.getPublicKeyBase64());
+        body.put("industry", document.getIndustry());
+        body.put("participantId", document.getParticipantId());
+        body.put("displayName", document.getDisplayName());
+        body.put("organizationId", document.getOrganizationId());
+        body.put("organizationName", document.getOrganizationName());
+        body.put("identityType", document.getIdentityType());
+        body.put("issuerDid", document.getIssuerDid());
+        body.put("identityStatus", document.getIdentityStatus());
+        body.put("credentialId", document.getCredentialId());
+        body.put("credentialType", document.getCredentialType());
+        body.put("credentialStatus", document.getCredentialStatus());
+        body.put("credentialHash", document.getCredentialHash());
+        body.put("credentialIssuedAt", document.getCredentialIssuedAt());
+        body.put("identityFields", document.getIdentityFields());
         body.put("created", document.getCreated());
         body.put("updated", document.getUpdated());
         body.put("active", document.isActive());
         return body;
+    }
+
+    private IdentityBootstrapOutcome bootstrapIdentityProfile(DidRegistrationRequest request, DidDocument document) {
+        var identityServiceClient = identityServiceClient();
+        if (identityServiceClient == null || !identityServiceClient.isEnabled() || request == null || document == null) {
+            return strictIdentityBootstrap
+                    ? IdentityBootstrapOutcome.failed(true, false, false, "IdentityServiceClient is not registered or disabled")
+                    : IdentityBootstrapOutcome.skipped();
+        }
+
+        var identityFields = new LinkedHashMap<String, Object>();
+        if (request.getIdentityFields() != null) {
+            identityFields.putAll(request.getIdentityFields());
+        }
+        if (!isBlank(request.getIndustry())) {
+            identityFields.putIfAbsent("industry", request.getIndustry());
+        }
+
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("identityId", firstNonBlank(request.getDid(), document.getDid()));
+        payload.put("participantId", firstNonBlank(request.getParticipantId()));
+        payload.put("did", firstNonBlank(document.getDid()));
+        payload.put("displayName", firstNonBlank(request.getDisplayName(), document.getDid()));
+        payload.put("organizationId", firstNonBlank(request.getOrganizationId()));
+        payload.put("organizationName", firstNonBlank(request.getOrganizationName()));
+        payload.put("identityType", firstNonBlank(request.getIdentityType(), "CONNECTOR"));
+        payload.put("serviceEndpoint", firstNonBlank(request.getServiceEndpoint(), document.getServiceEndpoint()));
+        payload.put("issuerDid", firstNonBlank(localDid));
+        payload.put("status", document.isActive() ? "ACTIVE" : "DISABLED");
+        payload.put("identityFields", identityFields);
+        var upsertResult = identityServiceClient.upsertProfile(payload);
+        if (upsertResult.failed()) {
+            return IdentityBootstrapOutcome.failed(true, false, false,
+                    firstNonBlank(upsertResult.getFailureDetail(), "Failed to bootstrap identity profile"));
+        }
+
+        if (request.getIssueCredential() != null && request.getIssueCredential()) {
+            var credentialResult = identityServiceClient.issueCredential(Map.of(
+                    "identityId", payload.get("identityId"),
+                    "participantId", firstNonBlank(request.getParticipantId()),
+                    "did", firstNonBlank(document.getDid()),
+                    "credentialType", "TdsConnectorIdentityCredential",
+                    "vcFormat", "JSON_LD_VC"
+            ));
+            if (credentialResult.failed()) {
+                return IdentityBootstrapOutcome.failed(true, true, false,
+                        firstNonBlank(credentialResult.getFailureDetail(), "Failed to issue default identity credential"));
+            }
+            return IdentityBootstrapOutcome.succeeded(true, true, true);
+        }
+        return IdentityBootstrapOutcome.succeeded(true, true, false);
+    }
+
+    private record IdentityBootstrapOutcome(boolean attempted,
+                                            boolean profileBootstrapped,
+                                            boolean credentialIssued,
+                                            String error) {
+        private static IdentityBootstrapOutcome skipped() {
+            return new IdentityBootstrapOutcome(false, false, false, "");
+        }
+
+        private static IdentityBootstrapOutcome succeeded(boolean attempted, boolean profileBootstrapped, boolean credentialIssued) {
+            return new IdentityBootstrapOutcome(attempted, profileBootstrapped, credentialIssued, "");
+        }
+
+        private static IdentityBootstrapOutcome failed(boolean attempted, boolean profileBootstrapped, boolean credentialIssued, String error) {
+            return new IdentityBootstrapOutcome(attempted, profileBootstrapped, credentialIssued, error == null ? "" : error);
+        }
+
+        private boolean success() {
+            return error == null || error.isBlank();
+        }
     }
 
     private Map<String, Object> mapNode(DidDocument document, boolean local, String source) {
@@ -1149,6 +1441,7 @@ public class TdsManagementApiController {
         body.put("serviceEndpoint", record.getServiceEndpoint());
         body.put("protocolAddress", defaultBlank(record.getServiceEndpoint()));
         body.put("publicKeyBase64", record.getPublicKeyBase64());
+        body.put("industry", record.getIndustry());
         body.put("created", record.getCreated());
         body.put("updated", record.getUpdated());
         body.put("active", record.getActive() == null || record.getActive());
@@ -1368,6 +1661,51 @@ public class TdsManagementApiController {
         return body;
     }
 
+    private Map<String, Object> mapIdentityProfile(IdentityProfileRecord record) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("id", record.getId());
+        body.put("identityId", record.getIdentityId());
+        body.put("participantId", record.getParticipantId());
+        body.put("did", record.getDid());
+        body.put("displayName", record.getDisplayName());
+        body.put("organizationId", record.getOrganizationId());
+        body.put("organizationName", record.getOrganizationName());
+        body.put("identityType", record.getIdentityType());
+        body.put("serviceEndpoint", record.getServiceEndpoint());
+        body.put("issuerDid", record.getIssuerDid());
+        body.put("status", record.getStatus());
+        body.put("identityFields", record.getIdentityFields());
+        body.put("credentialSubject", record.getCredentialSubject());
+        body.put("createTime", record.getCreateTime());
+        body.put("updateTime", record.getUpdateTime());
+        return body;
+    }
+
+    private Map<String, Object> mapIdentityCredential(IdentityCredentialRecord record) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("id", record.getId());
+        body.put("credentialId", record.getCredentialId());
+        body.put("identityId", record.getIdentityId());
+        body.put("participantId", record.getParticipantId());
+        body.put("did", record.getDid());
+        body.put("issuerDid", record.getIssuerDid());
+        body.put("issuerName", record.getIssuerName());
+        body.put("credentialType", record.getCredentialType());
+        body.put("vcFormat", record.getVcFormat());
+        body.put("credentialStatus", record.getCredentialStatus());
+        body.put("credentialHash", record.getCredentialHash());
+        body.put("issuedAt", record.getIssuedAt());
+        body.put("expirationDate", record.getExpirationDate());
+        body.put("revokedAt", record.getRevokedAt());
+        body.put("revocationReason", record.getRevocationReason());
+        body.put("identityFields", record.getIdentityFields());
+        body.put("subject", record.getSubject());
+        body.put("credential", record.getCredential());
+        body.put("createTime", record.getCreateTime());
+        body.put("updateTime", record.getUpdateTime());
+        return body;
+    }
+
     private Map<String, Object> mapWarehouseTemplate(WarehouseTemplateRecord record) {
         var body = new LinkedHashMap<String, Object>();
         body.put("id", record.getId());
@@ -1424,7 +1762,35 @@ public class TdsManagementApiController {
         return proxyResponse(result.getContent());
     }
 
+    private Response proxyIdentityGet(String path, Map<String, String> queryParams) {
+        var identityServiceClient = identityServiceClient();
+        if (identityServiceClient == null || !identityServiceClient.isEnabled()) {
+            return unavailable("IdentityServiceClient is not registered");
+        }
+        var result = identityServiceClient.proxyGet(path, queryParams);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
+        }
+        return proxyResponse(result.getContent());
+    }
+
+    private Response proxyIdentityPost(String path, Object payload) {
+        var identityServiceClient = identityServiceClient();
+        if (identityServiceClient == null || !identityServiceClient.isEnabled()) {
+            return unavailable("IdentityServiceClient is not registered");
+        }
+        var result = identityServiceClient.proxyPost(path, payload);
+        if (result.failed()) {
+            return failure(result.getFailureDetail(), Response.Status.BAD_GATEWAY);
+        }
+        return proxyResponse(result.getContent());
+    }
+
     private Response proxyResponse(WalletServiceHttpResponse response) {
+        return Response.status(response.statusCode()).entity(response.body()).type(MediaType.APPLICATION_JSON).build();
+    }
+
+    private Response proxyResponse(IdentityServiceHttpResponse response) {
         return Response.status(response.statusCode()).entity(response.body()).type(MediaType.APPLICATION_JSON).build();
     }
 
@@ -1489,10 +1855,11 @@ public class TdsManagementApiController {
     }
 
     private Object buildPolicyDefinitionTemplate(String policyId, String purpose, String region,
-            String consumerDid, String validFrom, String validUntil) {
+            String consumerDid, String identityFieldName, String identityFieldValue, String validFrom, String validUntil) {
         var baseConstraints = new java.util.ArrayList<Map<String, Object>>();
         addConstraint(baseConstraints, "purpose", purpose, "odrl:eq");
         addConstraint(baseConstraints, "region", region, "odrl:eq");
+        addIdentityFieldConstraint(baseConstraints, identityFieldName, identityFieldValue);
         addConstraint(baseConstraints, "validFrom", validFrom, "odrl:gteq");
         addConstraint(baseConstraints, "validUntil", validUntil, "odrl:lteq");
 
@@ -1573,6 +1940,13 @@ public class TdsManagementApiController {
         constraint.put("odrl:operator", Map.of("@id", operator));
         constraint.put("odrl:rightOperand", rightOperand);
         constraints.add(constraint);
+    }
+
+    private void addIdentityFieldConstraint(List<Map<String, Object>> constraints, String fieldName, String fieldValue) {
+        if (fieldName == null || fieldName.isBlank() || fieldValue == null || fieldValue.isBlank()) {
+            return;
+        }
+        addConstraint(constraints, "identityField", fieldName.trim() + "=" + fieldValue.trim(), "odrl:eq");
     }
 
     private List<String> parseDelimitedValues(String raw) {

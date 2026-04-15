@@ -1,10 +1,17 @@
 package org.tds.identity.model;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * 极简 JSON 序列化/反序列化工具，避免引入额外依赖。
  * 格式固定为 TDS DID Document JSON Schema，与 DIDRegistry.sol 约定一致。
  */
 public final class DidDocumentCodec {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().findAndRegisterModules();
 
     private DidDocumentCodec() {}
 
@@ -12,15 +19,33 @@ public final class DidDocumentCodec {
      * 将 DidDocument 序列化为 JSON 字符串，供写入链上。
      */
     public static String toJson(DidDocument doc) {
-        return "{"
-                + "\"did\":\"" + escape(doc.getDid()) + "\","
-                + "\"publicKeyBase64\":\"" + escape(doc.getPublicKeyBase64()) + "\","
-                + "\"serviceEndpoint\":\"" + escape(doc.getServiceEndpoint()) + "\","
-                + "\"controller\":\"" + escape(doc.getController()) + "\","
-                + "\"created\":\"" + escape(doc.getCreated()) + "\","
-                + "\"updated\":\"" + escape(doc.getUpdated()) + "\","
-                + "\"active\":" + doc.isActive()
-                + "}";
+        try {
+            var body = new LinkedHashMap<String, Object>();
+            body.put("did", doc.getDid());
+            body.put("publicKeyBase64", doc.getPublicKeyBase64());
+            body.put("serviceEndpoint", doc.getServiceEndpoint());
+            body.put("controller", doc.getController());
+            body.put("industry", doc.getIndustry());
+            body.put("participantId", doc.getParticipantId());
+            body.put("displayName", doc.getDisplayName());
+            body.put("organizationId", doc.getOrganizationId());
+            body.put("organizationName", doc.getOrganizationName());
+            body.put("identityType", doc.getIdentityType());
+            body.put("issuerDid", doc.getIssuerDid());
+            body.put("identityStatus", doc.getIdentityStatus());
+            body.put("credentialId", doc.getCredentialId());
+            body.put("credentialType", doc.getCredentialType());
+            body.put("credentialStatus", doc.getCredentialStatus());
+            body.put("credentialHash", doc.getCredentialHash());
+            body.put("credentialIssuedAt", doc.getCredentialIssuedAt());
+            body.put("identityFields", doc.getIdentityFields());
+            body.put("created", doc.getCreated());
+            body.put("updated", doc.getUpdated());
+            body.put("active", doc.isActive());
+            return OBJECT_MAPPER.writeValueAsString(body);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Failed to serialize DID document", exception);
+        }
     }
 
     /**
@@ -32,45 +57,61 @@ public final class DidDocumentCodec {
         if (json == null || json.isBlank()) {
             throw new IllegalArgumentException("DID document JSON is empty");
         }
-        String did              = extractStringField(json, "did");
-        String publicKeyBase64  = extractStringField(json, "publicKeyBase64");
-        String serviceEndpoint  = extractStringField(json, "serviceEndpoint");
-        String controller       = extractStringField(json, "controller");
-        String created          = extractStringField(json, "created");
-        String updated          = extractStringField(json, "updated");
-        boolean active          = extractBooleanField(json, "active");
-        return new DidDocument(did, publicKeyBase64, serviceEndpoint, controller, created, updated, active);
+        try {
+            var body = OBJECT_MAPPER.readValue(json, new TypeReference<LinkedHashMap<String, Object>>() {
+            });
+            return new DidDocument(
+                    stringValue(body.get("did")),
+                    stringValue(body.get("publicKeyBase64")),
+                    stringValue(body.get("serviceEndpoint")),
+                    stringValue(body.get("controller")),
+                    stringValue(body.get("industry")),
+                    stringValue(body.get("participantId")),
+                    stringValue(body.get("displayName")),
+                    stringValue(body.get("organizationId")),
+                    stringValue(body.get("organizationName")),
+                    stringValue(body.get("identityType")),
+                    stringValue(body.get("issuerDid")),
+                    stringValue(body.get("identityStatus")),
+                    stringValue(body.get("credentialId")),
+                    stringValue(body.get("credentialType")),
+                    stringValue(body.get("credentialStatus")),
+                    stringValue(body.get("credentialHash")),
+                    stringValue(body.get("credentialIssuedAt")),
+                    objectMap(body.get("identityFields")),
+                    stringValue(body.get("created")),
+                    stringValue(body.get("updated")),
+                    booleanValue(body.get("active")));
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Failed to parse DID document JSON", exception);
+        }
     }
 
-    // ---------- private helpers ----------
-
-    private static String extractStringField(String json, String field) {
-        String key = "\"" + field + "\":\"";
-        int start = json.indexOf(key);
-        if (start < 0) return "";
-        start += key.length();
-        int end = json.indexOf('"', start);
-        if (end < 0) return "";
-        return unescape(json.substring(start, end));
+    private static String stringValue(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
-    private static boolean extractBooleanField(String json, String field) {
-        String key = "\"" + field + "\":";
-        int start = json.indexOf(key);
-        if (start < 0) return false;
-        start += key.length();
-        // skip whitespace
-        while (start < json.length() && json.charAt(start) == ' ') start++;
-        return json.startsWith("true", start);
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> objectMap(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            var result = new LinkedHashMap<String, Object>();
+            map.forEach((key, item) -> {
+                if (key != null) {
+                    result.put(String.valueOf(key), item);
+                }
+            });
+            return result;
+        }
+        return Map.of();
     }
 
-    private static String escape(String s) {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-
-    private static String unescape(String s) {
-        if (s == null) return "";
-        return s.replace("\\\"", "\"").replace("\\\\", "\\");
+    private static boolean booleanValue(Object value) {
+        if (value instanceof Boolean booleanValue) {
+            return booleanValue;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        return value != null && Boolean.parseBoolean(String.valueOf(value));
     }
 }

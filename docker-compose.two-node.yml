@@ -80,7 +80,21 @@ services:
       TDS_DID_LOCAL_DID: "${TDS_CONSUMER_DID:-did:tds:consumer-node}"
       TDS_DID_LOCAL_PUBLIC_KEY_BASE64: "${TDS_CONSUMER_DID_PUBLIC_KEY_BASE64:-}"
       TDS_DID_LOCAL_SERVICE_ENDPOINT: "${TDS_CONSUMER_DID_SERVICE_ENDPOINT:-http://tds-edc-consumer:8183/api/protocol/2025-1}"
+      TDS_DID_LOCAL_INDUSTRY: "${TDS_CONSUMER_DID_INDUSTRY:-}"
       TDS_IDENTITY_PROTOCOL_MODE: "${TDS_IDENTITY_PROTOCOL_MODE:-iam-mock}"
+      TDS_IDENTITY_SERVICE_BASE_URL: http://tds-identity-service:8092/api/identity
+      TDS_IDENTITY_SERVICE_API_KEY: "${TDS_IDENTITY_SERVICE_API_KEY:-password}"
+      TDS_IDENTITY_SERVICE_TIMEOUT_MS: "15000"
+      TDS_IDENTITY_ISSUER_ANCHOR_ON_CHAIN: "${TDS_IDENTITY_ANCHOR_ON_CHAIN:-false}"
+      TDS_IDENTITY_PARTICIPANT_ALIASES: "${TDS_IDENTITY_PARTICIPANT_ALIASES:-tds-provider-participant=${TDS_PROVIDER_DID:-did:tds:provider-node},tds-consumer-participant=${TDS_CONSUMER_DID:-did:tds:consumer-node}}"
+      TDS_IDENTITY_NEGOTIATION_STRICT_DID: "${TDS_IDENTITY_NEGOTIATION_STRICT_DID:-false}"
+      TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY: "${TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY:-false}"
+      TDS_IDENTITY_LOCAL_DISPLAY_NAME: "${TDS_CONSUMER_IDENTITY_DISPLAY_NAME:-Beijing Consumer Connector}"
+      TDS_IDENTITY_LOCAL_ORGANIZATION_ID: "${TDS_CONSUMER_IDENTITY_ORGANIZATION_ID:-org-consumer}"
+      TDS_IDENTITY_LOCAL_ORGANIZATION_NAME: "${TDS_CONSUMER_IDENTITY_ORGANIZATION_NAME:-Consumer Org}"
+      TDS_IDENTITY_LOCAL_IDENTITY_TYPE: "${TDS_CONSUMER_IDENTITY_TYPE:-CONNECTOR}"
+      TDS_IDENTITY_LOCAL_FIELDS: "${TDS_CONSUMER_IDENTITY_FIELDS:-industry=${TDS_CONSUMER_DID_INDUSTRY:-finance},role=consumer}"
+      TDS_IDENTITY_LOCAL_BOOTSTRAP_CREDENTIAL: "${TDS_IDENTITY_LOCAL_BOOTSTRAP_CREDENTIAL:-true}"
       TDS_IDENTITY_BUSINESS_AUTH_ENABLED: "${TDS_IDENTITY_BUSINESS_AUTH_ENABLED:-false}"
       TDS_IDENTITY_BUSINESS_AUTH_MODE: "${TDS_IDENTITY_BUSINESS_AUTH_MODE:-none}"
       TDS_IDENTITY_BUSINESS_AUTH_ISSUER: "${TDS_IDENTITY_BUSINESS_AUTH_ISSUER:-}"
@@ -103,6 +117,10 @@ services:
       EDC_DATASOURCE_STATE_URL: jdbc:postgresql://tds-consumer-postgres:5432/${TDS_CONSUMER_STATE_DB_NAME:-tds_consumer_edc}
       EDC_DATASOURCE_STATE_USER: "${TDS_CONSUMER_STATE_DB_USER:-postgres}"
       EDC_DATASOURCE_STATE_PASSWORD: "${TDS_CONSUMER_STATE_DB_PASSWORD:-TDS_Consumer_State_Change_Me_2024}"
+      EDC_IAM_ISSUER_ID: "${TDS_CONSUMER_DID:-did:tds:consumer-node}"
+      EDC_OAUTH_TOKEN_URL: "${TDS_IDENTITY_DCP_STS_URL:-}"
+      EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_ID: "${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}"
+      EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_CREDENTIAL_TYPE: "${TDS_IDENTITY_TRUSTED_CREDENTIAL_TYPE:-TdsConnectorIdentityCredential}"
     volumes:
       - ./edc-connector/launchers/connector/config.properties:/app/config.properties
       - ./edc-connector/launchers/connector/conf:/app/conf:ro
@@ -116,6 +134,8 @@ services:
       mock-warehouse:
         condition: service_healthy
       tds-wallet-service:
+        condition: service_healthy
+      tds-identity-service:
         condition: service_healthy
     healthcheck:
       test:

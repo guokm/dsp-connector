@@ -40,6 +40,14 @@ const moduleCards = computed(() => {
       footnote: status.value.did?.ready ? '可进行身份解析与链上校验。' : '需要部署 DIDRegistry 并授予 registrar。',
     },
     {
+      title: '身份颁发',
+      ready: Boolean(status.value.identityIssuer?.ready),
+      description: status.value.identityIssuer?.issuerDid || '身份颁发服务尚未对接。',
+      footnote: status.value.identityIssuer?.ready
+        ? `支持: ${(status.value.identityIssuer?.supportedCredentialTypes || []).join(', ') || '身份凭证'}`
+        : '需要 identity-service 提供主档、签发和撤销能力。',
+    },
+    {
       title: '合同存证',
       ready: Boolean(status.value.contractAnchoring?.ready),
       description: '传输完成后落 MySQL，并按 contractId 上链封存。',
@@ -64,8 +72,8 @@ const quickGuides = [
     text: '它表示“数仓查询型资产”。传输时不会直接读文件，而是先按模板执行查询，再把结果流式传给消费方。',
   },
   {
-    title: '多个 consumerDid',
-    text: '合约管理页支持多个消费方 DID，使用换行或逗号分隔。系统会自动生成多条 permission，每条 permission 对应一个消费方。',
+    title: 'identityField',
+    text: '像 industry、memberLevel、organizationId 这类准入条件，不要再写进 DID 字符串。它们应该由身份颁发模块签发，再通过策略里的 identityField 约束校验。',
   },
   {
     title: '多个 Asset ID',
@@ -127,6 +135,9 @@ onMounted(load)
         </el-button>
         <el-button plain @click="$router.push('/trust')">
           查看链上治理
+        </el-button>
+        <el-button plain @click="$router.push('/identities')">
+          进入身份颁发
         </el-button>
       </div>
     </section>

@@ -4,6 +4,7 @@ import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.observe.C
 import org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiation;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.tds.identity.DidService;
+import org.tds.identity.ParticipantIdentityResolver;
 
 /**
  * EDC 合约谈判状态监听器 —— 链上存证锚点
@@ -24,16 +25,25 @@ public class NegotiationAnchorListener implements ContractNegotiationListener {
     private final Monitor monitor;
     private final DataContractOnChainService onChainService;
     private final DidService didService;
+    private final ParticipantIdentityResolver identityResolver;
     private final String localNodeDid;
+    private final boolean strictDidValidation;
+    private final boolean strictIdentityValidation;
 
     public NegotiationAnchorListener(Monitor monitor,
                                       DataContractOnChainService onChainService,
                                       DidService didService,
-                                      String localNodeDid) {
+                                      ParticipantIdentityResolver identityResolver,
+                                      String localNodeDid,
+                                      boolean strictDidValidation,
+                                      boolean strictIdentityValidation) {
         this.monitor = monitor;
         this.onChainService = onChainService;
         this.didService = didService;
+        this.identityResolver = identityResolver;
         this.localNodeDid = localNodeDid;
+        this.strictDidValidation = strictDidValidation;
+        this.strictIdentityValidation = strictIdentityValidation;
     }
 
     /**
@@ -52,9 +62,9 @@ public class NegotiationAnchorListener implements ContractNegotiationListener {
         String contractId = negotiation.getContractAgreement() != null
                 ? negotiation.getContractAgreement().getId()
                 : negotiation.getId();
-        String consumerDid = negotiation.getCounterPartyId();
+        String consumerDid = resolveCounterPartyDid(negotiation.getCounterPartyId());
         if (consumerDid == null || consumerDid.isBlank()) {
-            consumerDid = "did:tds:unknown-consumer";
+            consumerDid = negotiation.getCounterPartyId();
         }
 
         monitor.info("[Contract] Negotiation FINALIZED. contractId=" + contractId
@@ -67,8 +77,11 @@ public class NegotiationAnchorListener implements ContractNegotiationListener {
 
         // 验证 consumer DID 合法性
         if (didService != null && !didService.verify(consumerDid)) {
-            monitor.warning("[Contract] Consumer DID not active on chain: " + consumerDid
-                    + " — proceeding with anchor but DID verification FAILED");
+            var message = "[Contract] Consumer DID not active on chain: " + consumerDid;
+            if (strictDidValidation) {
+                throw new IllegalStateException(message + " — strict DID validation enabled, negotiation rejected.");
+            }
+            monitor.warning(message + " — proceeding with anchor but DID verification FAILED");
         }
 
         var result = onChainService.initiateTransfer(contractId, localNodeDid, consumerDid);
@@ -95,14 +108,50 @@ public class NegotiationAnchorListener implements ContractNegotiationListener {
     @Override
     public void requested(ContractNegotiation negotiation) {
         String counterPartyId = negotiation.getCounterPartyId();
-        if (didService != null && counterPartyId != null && !counterPartyId.isBlank()) {
-            boolean valid = didService.verify(counterPartyId);
-            if (!valid) {
-                monitor.warning("[Contract] Negotiation requested from unverified DID: " + counterPartyId
-                        + " — consider rejecting if strict DID enforcement is enabled");
-            } else {
-                monitor.debug("[Contract] Negotiation request from verified DID: " + counterPartyId);
-            }
+        String resolvedDid = resolveCounterPartyDid(counterPartyId);
+        if (strictDidValidation && (didService == null || !didService.isReady())) {
+            throw new IllegalStateException("[Contract] DidService is not ready — strict DID validation enabled, request rejected.");
         }
+        if (didService != null && resolvedDid != null && !resolvedDid.isBlank()) {
+            boolean valid = didService.verify(resolvedDid);
+            if (!valid) {
+                var message = "[Contract] Negotiation requested from unverified DID: " + resolvedDid
+                        + " (counterPartyId=" + counterPartyId + ")";
+                if (strictDidValidation) {
+                    throw new IllegalStateException(message + " — strict DID validation enabled, request rejected.");
+                }
+                monitor.warning(message + " — consider rejecting if strict DID enforcement is enabled");
+            } else {
+                monitor.debug("[Contract] Negotiation request from verified DID: " + resolvedDid);
+            }
+        } else if (strictDidValidation) {
+            throw new IllegalStateException("[Contract] Failed to resolve counter-party DID for "
+                    + counterPartyId + " — strict DID validation enabled, request rejected.");
+        }
+
+        if (!strictIdentityValidation) {
+            return;
+        }
+
+        var claims = java.util.Map.<String, Object>of();
+        var profile = identityResolver == null ? null : identityResolver.resolveProfile(counterPartyId, claims);
+        if (profile == null || !profile.isActive()) {
+            throw new IllegalStateException("[Contract] Counter-party identity profile is missing or inactive for "
+                    + counterPartyId + " (resolvedDid=" + resolvedDid + ") — strict identity validation enabled, request rejected.");
+        }
+
+        var credential = identityResolver.resolveActiveCredential(counterPartyId, claims);
+        if (credential == null || !credential.isActive()) {
+            throw new IllegalStateException("[Contract] Counter-party has no active identity credential for "
+                    + counterPartyId + " (resolvedDid=" + resolvedDid + ") — strict identity validation enabled, request rejected.");
+        }
+    }
+
+    private String resolveCounterPartyDid(String counterPartyId) {
+        if (identityResolver == null) {
+            return counterPartyId;
+        }
+        var resolved = identityResolver.resolveDid(counterPartyId);
+        return resolved == null || resolved.isBlank() ? counterPartyId : resolved;
     }
 }

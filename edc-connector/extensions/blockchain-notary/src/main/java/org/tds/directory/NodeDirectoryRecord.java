@@ -7,6 +7,7 @@ public class NodeDirectoryRecord {
     private String publicKeyBase64;
     private String serviceEndpoint;
     private String controller;
+    private String industry;
     private String created;
     private String updated;
     private Boolean active;
@@ -42,6 +43,14 @@ public class NodeDirectoryRecord {
 
     public void setController(String controller) {
         this.controller = controller;
+    }
+
+    public String getIndustry() {
+        return industry;
+    }
+
+    public void setIndustry(String industry) {
+        this.industry = industry;
     }
 
     public String getCreated() {

@@ -3,6 +3,7 @@ package org.tds.identity;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.ServiceResult;
 import org.tds.identity.model.DidDocument;
+import org.tds.identity.model.DidDocumentCodec;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -49,6 +50,20 @@ public class LocalDidService implements DidService {
                 defaultBlank(doc.getPublicKeyBase64()),
                 defaultBlank(doc.getServiceEndpoint()),
                 firstNonBlank(doc.getController(), doc.getDid()),
+                defaultBlank(doc.getIndustry()),
+                firstNonBlank(doc.getParticipantId(), existing == null ? null : existing.getParticipantId()),
+                firstNonBlank(doc.getDisplayName(), existing == null ? null : existing.getDisplayName()),
+                firstNonBlank(doc.getOrganizationId(), existing == null ? null : existing.getOrganizationId()),
+                firstNonBlank(doc.getOrganizationName(), existing == null ? null : existing.getOrganizationName()),
+                firstNonBlank(doc.getIdentityType(), existing == null ? null : existing.getIdentityType()),
+                firstNonBlank(doc.getIssuerDid(), existing == null ? null : existing.getIssuerDid()),
+                firstNonBlank(doc.getIdentityStatus(), existing == null ? null : existing.getIdentityStatus()),
+                firstNonBlank(doc.getCredentialId(), existing == null ? null : existing.getCredentialId()),
+                firstNonBlank(doc.getCredentialType(), existing == null ? null : existing.getCredentialType()),
+                firstNonBlank(doc.getCredentialStatus(), existing == null ? null : existing.getCredentialStatus()),
+                firstNonBlank(doc.getCredentialHash(), existing == null ? null : existing.getCredentialHash()),
+                firstNonBlank(doc.getCredentialIssuedAt(), existing == null ? null : existing.getCredentialIssuedAt()),
+                mergedIdentityFields(existing, doc),
                 existing == null ? firstNonBlank(doc.getCreated(), now) : firstNonBlank(existing.getCreated(), doc.getCreated(), now),
                 now,
                 true);
@@ -56,26 +71,30 @@ public class LocalDidService implements DidService {
         try (var connection = openConnection();
              var statement = connection.prepareStatement("""
                      INSERT INTO did_cache (
-                         did, public_key_b64, service_endpoint, controller, created, updated, active, cached_at
+                         did, public_key_b64, service_endpoint, controller, industry, created, updated, active, document_json, cached_at
                      ) VALUES (
-                         ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
+                         ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
                      )
                      ON DUPLICATE KEY UPDATE
                          public_key_b64 = VALUES(public_key_b64),
                          service_endpoint = VALUES(service_endpoint),
                          controller = VALUES(controller),
+                         industry = VALUES(industry),
                          created = VALUES(created),
                          updated = VALUES(updated),
                          active = VALUES(active),
+                         document_json = VALUES(document_json),
                          cached_at = CURRENT_TIMESTAMP
                      """)) {
             statement.setString(1, persisted.getDid());
             statement.setString(2, persisted.getPublicKeyBase64());
             statement.setString(3, persisted.getServiceEndpoint());
             statement.setString(4, persisted.getController());
-            statement.setString(5, persisted.getCreated());
-            statement.setString(6, persisted.getUpdated());
-            statement.setBoolean(7, persisted.isActive());
+            statement.setString(5, persisted.getIndustry());
+            statement.setString(6, persisted.getCreated());
+            statement.setString(7, persisted.getUpdated());
+            statement.setBoolean(8, persisted.isActive());
+            statement.setString(9, DidDocumentCodec.toJson(persisted));
             statement.executeUpdate();
             monitor.info("[Identity][local-db] DID stored in did_cache: " + persisted.getDid());
             return ServiceResult.success(persisted);
@@ -111,13 +130,13 @@ public class LocalDidService implements DidService {
         var safeLimit = Math.max(1, limit);
         var sql = includeInactive
                 ? """
-                SELECT did, public_key_b64, service_endpoint, controller, created, updated, active
+                SELECT did, public_key_b64, service_endpoint, controller, industry, created, updated, active, document_json
                 FROM did_cache
                 ORDER BY updated DESC, did ASC
                 LIMIT ? OFFSET ?
                 """
                 : """
-                SELECT did, public_key_b64, service_endpoint, controller, created, updated, active
+                SELECT did, public_key_b64, service_endpoint, controller, industry, created, updated, active, document_json
                 FROM did_cache
                 WHERE active = 1
                 ORDER BY updated DESC, did ASC
@@ -192,13 +211,13 @@ public class LocalDidService implements DidService {
     private DidDocument findDocument(String did, boolean includeInactive) {
         var sql = includeInactive
                 ? """
-                SELECT did, public_key_b64, service_endpoint, controller, created, updated, active
+                SELECT did, public_key_b64, service_endpoint, controller, industry, created, updated, active, document_json
                 FROM did_cache
                 WHERE did = ?
                 LIMIT 1
                 """
                 : """
-                SELECT did, public_key_b64, service_endpoint, controller, created, updated, active
+                SELECT did, public_key_b64, service_endpoint, controller, industry, created, updated, active, document_json
                 FROM did_cache
                 WHERE did = ? AND active = 1
                 LIMIT 1
@@ -219,6 +238,10 @@ public class LocalDidService implements DidService {
     }
 
     private DidDocument mapDocument(ResultSet resultSet) throws SQLException {
+        var documentJson = resultSet.getString("document_json");
+        if (documentJson != null && !documentJson.isBlank()) {
+            return DidDocumentCodec.fromJson(documentJson);
+        }
         var did = resultSet.getString("did");
         var created = firstNonBlank(resultSet.getString("created"), Instant.now().toString());
         var updated = firstNonBlank(resultSet.getString("updated"), created);
@@ -227,9 +250,21 @@ public class LocalDidService implements DidService {
                 defaultBlank(resultSet.getString("public_key_b64")),
                 defaultBlank(resultSet.getString("service_endpoint")),
                 firstNonBlank(resultSet.getString("controller"), did),
+                defaultBlank(resultSet.getString("industry")),
                 created,
                 updated,
                 resultSet.getBoolean("active"));
+    }
+
+    private java.util.Map<String, Object> mergedIdentityFields(DidDocument existing, DidDocument current) {
+        var merged = new java.util.LinkedHashMap<String, Object>();
+        if (existing != null && existing.getIdentityFields() != null) {
+            merged.putAll(existing.getIdentityFields());
+        }
+        if (current != null && current.getIdentityFields() != null) {
+            merged.putAll(current.getIdentityFields());
+        }
+        return merged;
     }
 
     private boolean ensureSchema() {
@@ -246,9 +281,11 @@ public class LocalDidService implements DidService {
                         public_key_b64 TEXT COMMENT 'Base64 公钥',
                         service_endpoint VARCHAR(512) NOT NULL DEFAULT '' COMMENT '节点 DSP 入口',
                         controller VARCHAR(256) NOT NULL DEFAULT '' COMMENT '控制者 DID',
+                        industry VARCHAR(128) NOT NULL DEFAULT '' COMMENT '所属行业',
                         created VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建时间',
                         updated VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后更新时间',
                         active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活',
+                        document_json LONGTEXT COMMENT '完整 DID 文档 JSON',
                         cached_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '缓存时间',
                         PRIMARY KEY (did)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='DID 本地注册缓存'
