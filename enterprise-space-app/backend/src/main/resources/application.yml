@@ -1,0 +1,30 @@
+server:
+  port: 8095
+
+spring:
+  application:
+    name: enterprise-space-app-backend
+  datasource:
+    url: jdbc:h2:file:./data/enterprise-space-app;MODE=MySQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/schema.sql
+      data-locations: classpath:sql/data.sql
+
+enterprise:
+  tds:
+    enabled: true
+    base-url: http://localhost:8182/api/management
+    api-key: password
+    participant-id: tds-provider-participant
+    protocol-address: http://localhost:8183/api/protocol
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
