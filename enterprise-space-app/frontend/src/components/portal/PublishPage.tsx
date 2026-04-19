@@ -1,0 +1,454 @@
+"use client";
+
+import { DeleteOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from "@ant-design/icons";
+import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import type { TabsProps } from "antd";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getMeProfile } from "@/lib/api/auth";
+import {
+  deleteAssetDraft,
+  getAssetDraftList,
+  republishOrder,
+  saveAssetDraft,
+  submitAssetPublish,
+  syncCatalog,
+  updateAssetDraft,
+  withdrawPublishOrder
+} from "@/lib/api/asset";
+import { createPublishOrder, getPublishOrderList } from "@/lib/api/portal";
+import { ConsoleShell } from "@/components/layout/ConsoleShell";
+import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
+import { AssetDraft, AssetPublishSummary, CatalogSyncRecord, MeProfile } from "@/lib/types";
+
+type DraftFormValues = {
+  draftId?: string;
+  tenantId: string;
+  assetName: string;
+  themeDomain: string;
+  description: string;
+  deliveryMode: string;
+  ownerName: string;
+};
+
+/**
+ * 资产发布单页面。
+ */
+export function PublishPage() {
+  const { message } = App.useApp();
+  const [orderForm] = Form.useForm<{ assetName: string }>();
+  const [draftForm] = Form.useForm<DraftFormValues>();
+  const router = useRouter();
+  const [profile, setProfile] = useState<MeProfile | null>(getProfile());
+  const [publishOrders, setPublishOrders] = useState<AssetPublishSummary[]>([]);
+  const [drafts, setDrafts] = useState<AssetDraft[]>([]);
+  const [syncRecord, setSyncRecord] = useState<CatalogSyncRecord | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [orderSubmitting, setOrderSubmitting] = useState(false);
+  const [draftSubmitting, setDraftSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState("orders");
+
+  useEffect(() => {
+    if (!getAccessToken()) {
+      router.replace("/login");
+      return;
+    }
+    void loadPage();
+  }, []);
+
+  async function loadPage() {
+    setLoading(true);
+    try {
+      const [currentProfile, orderPage, draftPage] = await Promise.all([
+        getMeProfile(),
+        getPublishOrderList(),
+        getAssetDraftList()
+      ]);
+      setProfile(currentProfile);
+      saveProfile(currentProfile);
+      setPublishOrders(orderPage.records);
+      setDrafts(draftPage.records);
+    } catch (error) {
+      clearSession();
+      message.error(error instanceof Error ? error.message : "发布页面加载失败，请重新登录");
+      router.replace("/login");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCreatePublishOrder() {
+    try {
+      const values = await orderForm.validateFields();
+      setOrderSubmitting(true);
+      await createPublishOrder(values);
+      message.success("发布单已创建，并进入审批待办");
+      orderForm.resetFields();
+      setOrderOpen(false);
+      await loadPage();
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    } finally {
+      setOrderSubmitting(false);
+    }
+  }
+
+  async function handleSaveDraft() {
+    try {
+      const values = await draftForm.validateFields();
+      setDraftSubmitting(true);
+      const payload = {
+        ...values,
+        tenantId: profile?.tenantId || values.tenantId,
+        ownerName: values.ownerName || profile?.displayName || ""
+      };
+      if (payload.draftId) {
+        await updateAssetDraft({ ...payload, draftId: payload.draftId });
+        message.success("资产草稿已更新");
+      } else {
+        await saveAssetDraft(payload);
+        message.success("资产草稿已保存");
+      }
+      setDraftOpen(false);
+      draftForm.resetFields();
+      await loadPage();
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    } finally {
+      setDraftSubmitting(false);
+    }
+  }
+
+  async function handleSubmitDraft(draftId: string) {
+    try {
+      await submitAssetPublish(draftId);
+      message.success("草稿已提交发布审批");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "草稿提交失败");
+    }
+  }
+
+  async function handleDeleteDraft(draftId: string) {
+    try {
+      await deleteAssetDraft(draftId);
+      message.success("草稿已删除");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "草稿删除失败");
+    }
+  }
+
+  async function handleSyncCatalog() {
+    try {
+      const record = await syncCatalog();
+      setSyncRecord(record);
+      message.success("目录同步任务已发起");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "目录同步失败");
+    }
+  }
+
+  async function handleWithdraw(orderNo: string) {
+    try {
+      await withdrawPublishOrder(orderNo);
+      message.success("发布单已撤回");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "撤回失败");
+    }
+  }
+
+  async function handleRepublish(orderNo: string) {
+    try {
+      await republishOrder(orderNo);
+      message.success("发布单已重新发起");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "重新发起失败");
+    }
+  }
+
+  const tabItems: TabsProps["items"] = [
+    {
+      key: "orders",
+      label: "发布单",
+      children: (
+        <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div>
+              <div className="section-title">发布单列表</div>
+              <div className="section-caption">支持快速建单、撤回发布和重新发起发布。</div>
+            </div>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setOrderOpen(true)}>
+              快速建单
+            </Button>
+          </div>
+          <Table
+            rowKey="publishOrderNo"
+            loading={loading}
+            pagination={false}
+            dataSource={publishOrders}
+            columns={[
+              { title: "发布单号", dataIndex: "publishOrderNo", width: 180 },
+              { title: "资产名称", dataIndex: "assetName" },
+              { title: "提交人", dataIndex: "submitter", width: 120 },
+              { title: "审批状态", dataIndex: "status", width: 120 },
+              {
+                title: "发布状态",
+                dataIndex: "publishStatus",
+                width: 120,
+                render: (value: string) => {
+                  const color = value === "已发布" ? "green" : value === "未发布" ? "default" : "gold";
+                  return <Tag color={color}>{value}</Tag>;
+                }
+              },
+              { title: "更新时间", dataIndex: "updatedAt", width: 160 },
+              {
+                title: "操作",
+                key: "actions",
+                width: 180,
+                render: (_, record: AssetPublishSummary) => (
+                  <Space wrap>
+                    <Button size="small" onClick={() => void handleWithdraw(record.publishOrderNo)}>
+                      撤回
+                    </Button>
+                    <Button size="small" type="primary" ghost onClick={() => void handleRepublish(record.publishOrderNo)}>
+                      重新发起
+                    </Button>
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </Card>
+      )
+    },
+    {
+      key: "drafts",
+      label: "资产草稿",
+      children: (
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <div className="section-title">草稿工作台</div>
+                <div className="section-caption">按详细设计维护资产草稿、目录同步和提交流程。</div>
+              </div>
+              <Space>
+                <Button icon={<SyncOutlined />} onClick={() => void handleSyncCatalog()}>
+                  同步目录
+                </Button>
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => {
+                  draftForm.setFieldsValue({
+                    tenantId: profile?.tenantId || "",
+                    ownerName: profile?.displayName || ""
+                  });
+                  setDraftOpen(true);
+                }}>
+                  新建草稿
+                </Button>
+              </Space>
+            </div>
+            {syncRecord && (
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: 12,
+                  border: "1px solid #E5E6EB",
+                  borderRadius: 12,
+                  background: "#F8FAFD"
+                }}
+              >
+                <div style={{ fontWeight: 600, color: "#1D2129" }}>最近一次目录同步</div>
+                <div style={{ marginTop: 6, color: "#4E5969" }}>
+                  {syncRecord.syncType} / {syncRecord.syncStatus} / {syncRecord.message}
+                </div>
+                <div className="section-caption" style={{ marginTop: 6 }}>
+                  开始时间：{syncRecord.startedAt} {syncRecord.finishedAt ? `，完成时间：${syncRecord.finishedAt}` : ""}
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+            <Table
+              rowKey="draftId"
+              loading={loading}
+              pagination={false}
+              dataSource={drafts}
+              columns={[
+                { title: "草稿编号", dataIndex: "draftId", width: 160 },
+                { title: "资产名称", dataIndex: "assetName", width: 220 },
+                { title: "主题域", dataIndex: "themeDomain", width: 120 },
+                { title: "交付方式", dataIndex: "deliveryMode", width: 120 },
+                { title: "责任人", dataIndex: "ownerName", width: 120 },
+                {
+                  title: "状态",
+                  dataIndex: "status",
+                  width: 120,
+                  render: (value: string) => <Tag color={value === "已发布" ? "green" : "blue"}>{value}</Tag>
+                },
+                { title: "更新时间", dataIndex: "updatedAt", width: 160 },
+                {
+                  title: "操作",
+                  key: "actions",
+                  width: 260,
+                  render: (_, record: AssetDraft) => (
+                    <Space wrap>
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          draftForm.setFieldsValue({
+                            draftId: record.draftId,
+                            tenantId: record.tenantId,
+                            assetName: record.assetName,
+                            themeDomain: record.themeDomain,
+                            description: record.description,
+                            deliveryMode: record.deliveryMode,
+                            ownerName: record.ownerName
+                          });
+                          setDraftOpen(true);
+                        }}
+                      >
+                        编辑
+                      </Button>
+                      <Button size="small" type="primary" onClick={() => void handleSubmitDraft(record.draftId)}>
+                        提交发布
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={() => void handleDeleteDraft(record.draftId)}
+                      >
+                        删除
+                      </Button>
+                    </Space>
+                  )
+                }
+              ]}
+            />
+          </Card>
+        </Space>
+      )
+    }
+  ];
+
+  return (
+    <ConsoleShell
+      selectedKey="/publish"
+      title="资产发布"
+      subtitle="管理资产草稿、发布单状态和目录同步任务。"
+      profile={profile}
+    >
+      <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
+
+      <Modal
+        title="快速新建发布单"
+        open={orderOpen}
+        confirmLoading={orderSubmitting}
+        onOk={() => void handleCreatePublishOrder()}
+        onCancel={() => {
+          setOrderOpen(false);
+          orderForm.resetFields();
+        }}
+        okText="提交"
+        cancelText="取消"
+      >
+        <Form form={orderForm} layout="vertical">
+          <Form.Item
+            name="assetName"
+            label="资产名称"
+            rules={[{ required: true, message: "请输入需要发布的资产名称" }]}
+          >
+            <Input placeholder="例如：联合风控命中画像" maxLength={64} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={draftForm.getFieldValue("draftId") ? "编辑资产草稿" : "新建资产草稿"}
+        open={draftOpen}
+        confirmLoading={draftSubmitting}
+        onOk={() => void handleSaveDraft()}
+        onCancel={() => {
+          setDraftOpen(false);
+          draftForm.resetFields();
+        }}
+        okText="保存"
+        cancelText="取消"
+      >
+        <Form
+          form={draftForm}
+          layout="vertical"
+          initialValues={{
+            tenantId: profile?.tenantId || "",
+            deliveryMode: "API",
+            ownerName: profile?.displayName || ""
+          }}
+        >
+          <Form.Item name="draftId" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name="tenantId" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item
+            name="assetName"
+            label="资产名称"
+            rules={[{ required: true, message: "请输入资产名称" }]}
+          >
+            <Input placeholder="例如：伙伴联合反欺诈标签" />
+          </Form.Item>
+          <Form.Item
+            name="themeDomain"
+            label="主题域"
+            rules={[{ required: true, message: "请选择主题域" }]}
+          >
+            <Select
+              options={[
+                { label: "风险控制", value: "风险控制" },
+                { label: "经营分析", value: "经营分析" },
+                { label: "供应链协同", value: "供应链协同" }
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            name="deliveryMode"
+            label="交付方式"
+            rules={[{ required: true, message: "请选择交付方式" }]}
+          >
+            <Select
+              options={[
+                { label: "API", value: "API" },
+                { label: "文件", value: "FILE" },
+                { label: "订阅", value: "SUBSCRIPTION" }
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            name="ownerName"
+            label="责任人"
+            rules={[{ required: true, message: "请输入责任人" }]}
+          >
+            <Input placeholder="例如：张三" />
+          </Form.Item>
+          <Form.Item
+            name="description"
+            label="资产描述"
+            rules={[{ required: true, message: "请输入资产描述" }]}
+          >
+            <Input.TextArea rows={4} placeholder="补充资产用途、字段范围和共享说明" maxLength={300} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </ConsoleShell>
+  );
+}

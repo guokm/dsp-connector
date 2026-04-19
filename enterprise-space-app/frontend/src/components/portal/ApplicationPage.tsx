@@ -1,0 +1,487 @@
+"use client";
+
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { App, Button, Card, Descriptions, Drawer, Form, Input, Modal, Popconfirm, Space, Table, Tabs, Tag } from "antd";
+import type { TabsProps } from "antd";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getMeProfile } from "@/lib/api/auth";
+import {
+  deleteApplicationAttachment,
+  deleteApplicationItem,
+  getApplicationDetail,
+  saveApplicationAttachment,
+  saveApplicationItem,
+  updateApplicationAttachment,
+  updateApplicationItem
+} from "@/lib/api/application-form";
+import { createApplicationOrder, getApplicationOrderList } from "@/lib/api/portal";
+import { ConsoleShell } from "@/components/layout/ConsoleShell";
+import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
+import {
+  ApplicationAttachment,
+  ApplicationDetail,
+  ApplicationItem,
+  ApplicationOrderSummary,
+  MeProfile
+} from "@/lib/types";
+
+/**
+ * 数据申请单页面。
+ */
+export function ApplicationPage() {
+  const { message } = App.useApp();
+  const [orderForm] = Form.useForm<{ assetName: string }>();
+  const [itemForm] = Form.useForm();
+  const [attachmentForm] = Form.useForm();
+  const router = useRouter();
+  const [profile, setProfile] = useState<MeProfile | null>(getProfile());
+  const [records, setRecords] = useState<ApplicationOrderSummary[]>([]);
+  const [detail, setDetail] = useState<ApplicationDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [itemModalOpen, setItemModalOpen] = useState(false);
+  const [attachmentModalOpen, setAttachmentModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<ApplicationItem | null>(null);
+  const [editingAttachment, setEditingAttachment] = useState<ApplicationAttachment | null>(null);
+
+  useEffect(() => {
+    if (!getAccessToken()) {
+      router.replace("/login");
+      return;
+    }
+    void loadPage();
+  }, []);
+
+  async function loadPage() {
+    setLoading(true);
+    try {
+      const [currentProfile, page] = await Promise.all([getMeProfile(), getApplicationOrderList()]);
+      setProfile(currentProfile);
+      saveProfile(currentProfile);
+      setRecords(page.records);
+    } catch (error) {
+      clearSession();
+      message.error(error instanceof Error ? error.message : "申请页面加载失败，请重新登录");
+      router.replace("/login");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadDetail(applicationOrderNo: string) {
+    setDetailLoading(true);
+    try {
+      const detail = await getApplicationDetail(applicationOrderNo);
+      setDetail(detail);
+      setDetailOpen(true);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "申请详情加载失败");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function handleCreate() {
+    try {
+      const values = await orderForm.validateFields();
+      setCreating(true);
+      const order = await createApplicationOrder(values);
+      message.success("申请单已创建，并进入数据运营审批");
+      orderForm.resetFields();
+      setOpen(false);
+      await loadPage();
+      await loadDetail(order.applicationOrderNo);
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleSaveItem() {
+    if (!detail) {
+      return;
+    }
+    try {
+      const values = await itemForm.validateFields();
+      if (editingItem?.itemId) {
+        await updateApplicationItem({ ...values, itemId: editingItem.itemId, applicationOrderNo: detail.applicationOrderNo });
+        message.success("申请项已更新");
+      } else {
+        await saveApplicationItem({ ...values, applicationOrderNo: detail.applicationOrderNo });
+        message.success("申请项已新增");
+      }
+      setItemModalOpen(false);
+      setEditingItem(null);
+      itemForm.resetFields();
+      await loadDetail(detail.applicationOrderNo);
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    }
+  }
+
+  async function handleSaveAttachment() {
+    if (!detail) {
+      return;
+    }
+    try {
+      const values = await attachmentForm.validateFields();
+      if (editingAttachment?.attachmentId) {
+        await updateApplicationAttachment({
+          ...values,
+          attachmentId: editingAttachment.attachmentId,
+          applicationOrderNo: detail.applicationOrderNo
+        });
+        message.success("申请附件已更新");
+      } else {
+        await saveApplicationAttachment({ ...values, applicationOrderNo: detail.applicationOrderNo });
+        message.success("申请附件已新增");
+      }
+      setAttachmentModalOpen(false);
+      setEditingAttachment(null);
+      attachmentForm.resetFields();
+      await loadDetail(detail.applicationOrderNo);
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    }
+  }
+
+  async function handleDeleteItem(itemId: string) {
+    if (!detail) {
+      return;
+    }
+    try {
+      await deleteApplicationItem(itemId);
+      message.success("申请项已删除");
+      await loadDetail(detail.applicationOrderNo);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "申请项删除失败");
+    }
+  }
+
+  async function handleDeleteAttachment(attachmentId: string) {
+    if (!detail) {
+      return;
+    }
+    try {
+      await deleteApplicationAttachment(attachmentId);
+      message.success("申请附件已删除");
+      await loadDetail(detail.applicationOrderNo);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "申请附件删除失败");
+    }
+  }
+
+  const detailTabs: TabsProps["items"] = [
+    {
+      key: "item",
+      label: "申请项",
+      children: (
+        <Card size="small" style={{ borderRadius: 12, boxShadow: "none", background: "#F8FAFD" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div className="section-title">申请项列表</div>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditingItem(null);
+                itemForm.setFieldsValue({ assetName: detail?.assetName || "" });
+                setItemModalOpen(true);
+              }}
+            >
+              新增申请项
+            </Button>
+          </div>
+          <Table
+            rowKey="itemId"
+            pagination={false}
+            dataSource={detail?.items || []}
+            columns={[
+              { title: "申请项编号", dataIndex: "itemId", width: 160 },
+              { title: "资产名称", dataIndex: "assetName", width: 180 },
+              { title: "使用用途", dataIndex: "purpose", width: 200 },
+              { title: "使用时效", dataIndex: "useDuration", width: 120 },
+              { title: "目标系统", dataIndex: "targetSystem", width: 160 },
+              {
+                title: "操作",
+                key: "actions",
+                width: 180,
+                render: (_, record: ApplicationItem) => (
+                  <Space>
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setEditingItem(record);
+                        itemForm.setFieldsValue(record);
+                        setItemModalOpen(true);
+                      }}
+                    >
+                      编辑
+                    </Button>
+                    <Popconfirm title="确认删除当前申请项吗？" onConfirm={() => void handleDeleteItem(record.itemId)}>
+                      <Button size="small" danger icon={<DeleteOutlined />}>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </Card>
+      )
+    },
+    {
+      key: "attachment",
+      label: "附件",
+      children: (
+        <Card size="small" style={{ borderRadius: 12, boxShadow: "none", background: "#F8FAFD" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div className="section-title">附件列表</div>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditingAttachment(null);
+                attachmentForm.resetFields();
+                setAttachmentModalOpen(true);
+              }}
+            >
+              新增附件
+            </Button>
+          </div>
+          <Table
+            rowKey="attachmentId"
+            pagination={false}
+            dataSource={detail?.attachments || []}
+            columns={[
+              { title: "附件编号", dataIndex: "attachmentId", width: 160 },
+              { title: "附件名称", dataIndex: "fileName", width: 180 },
+              { title: "附件地址", dataIndex: "fileUrl" },
+              { title: "上传人", dataIndex: "uploadedBy", width: 120 },
+              { title: "上传时间", dataIndex: "createdAt", width: 180 },
+              {
+                title: "操作",
+                key: "actions",
+                width: 180,
+                render: (_, record: ApplicationAttachment) => (
+                  <Space>
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setEditingAttachment(record);
+                        attachmentForm.setFieldsValue(record);
+                        setAttachmentModalOpen(true);
+                      }}
+                    >
+                      编辑
+                    </Button>
+                    <Popconfirm title="确认删除当前附件吗？" onConfirm={() => void handleDeleteAttachment(record.attachmentId)}>
+                      <Button size="small" danger icon={<DeleteOutlined />}>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </Card>
+      )
+    },
+    {
+      key: "execution",
+      label: "执行记录",
+      children: (
+        <Card size="small" style={{ borderRadius: 12, boxShadow: "none", background: "#F8FAFD" }}>
+          <Table
+            rowKey="executionId"
+            pagination={false}
+            dataSource={detail?.executions || []}
+            columns={[
+              { title: "执行编号", dataIndex: "executionId", width: 160 },
+              { title: "执行类型", dataIndex: "executionType", width: 140 },
+              {
+                title: "执行状态",
+                dataIndex: "status",
+                width: 120,
+                render: (value: string) => <Tag color={value === "SUCCESS" ? "green" : "gold"}>{value}</Tag>
+              },
+              { title: "回执摘要", dataIndex: "receiptSummary" },
+              { title: "错误信息", dataIndex: "errorMessage", width: 180 },
+              { title: "更新时间", dataIndex: "updatedAt", width: 180 }
+            ]}
+          />
+        </Card>
+      )
+    }
+  ];
+
+  return (
+    <ConsoleShell
+      selectedKey="/applications"
+      title="数据申请"
+      subtitle="提交内部数据申请、维护申请明细并跟踪审批和执行全过程。"
+      profile={profile}
+    >
+      <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <div>
+            <div className="section-title">申请单列表</div>
+            <div className="section-caption">申请单支持补充用途、时效、目标系统、附件和执行回执查看。</div>
+          </div>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
+            新建申请单
+          </Button>
+        </div>
+        <Table
+          rowKey="applicationOrderNo"
+          loading={loading}
+          pagination={false}
+          dataSource={records}
+          columns={[
+            { title: "申请单号", dataIndex: "applicationOrderNo", width: 200 },
+            { title: "资产名称", dataIndex: "assetName" },
+            { title: "申请人", dataIndex: "applicant", width: 120 },
+            {
+              title: "审批状态",
+              dataIndex: "approvalStatus",
+              width: 120,
+              render: (value: string) => {
+                const color = value === "已通过" ? "green" : value === "审批中" ? "gold" : "default";
+                return <Tag color={color}>{value}</Tag>;
+              }
+            },
+            {
+              title: "执行状态",
+              dataIndex: "executionStatus",
+              width: 120,
+              render: (value: string) => {
+                const color = value === "交换成功" ? "green" : value === "未执行" ? "default" : "blue";
+                return <Tag color={color}>{value}</Tag>;
+              }
+            },
+            { title: "更新时间", dataIndex: "updatedAt", width: 160 },
+            {
+              title: "查看",
+              key: "detail",
+              width: 100,
+              render: (_, record: ApplicationOrderSummary) => (
+                <Button type="link" onClick={() => void loadDetail(record.applicationOrderNo)}>
+                  详情
+                </Button>
+              )
+            }
+          ]}
+        />
+      </Card>
+
+      <Modal
+        title="新建数据申请单"
+        open={open}
+        confirmLoading={creating}
+        onOk={() => void handleCreate()}
+        onCancel={() => {
+          setOpen(false);
+          orderForm.resetFields();
+        }}
+        okText="提交"
+        cancelText="取消"
+      >
+        <Form form={orderForm} layout="vertical">
+          <Form.Item
+            name="assetName"
+            label="资产名称"
+            rules={[{ required: true, message: "请输入需要申请的资产名称" }]}
+          >
+            <Input placeholder="例如：客户经营评分标签" maxLength={64} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Drawer
+        title={detail ? `申请详情 ${detail.applicationOrderNo}` : "申请详情"}
+        open={detailOpen}
+        width={960}
+        loading={detailLoading}
+        onClose={() => setDetailOpen(false)}
+      >
+        {detail && (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Card size="small" style={{ borderRadius: 12, boxShadow: "none", background: "#F8FAFD" }}>
+              <Descriptions column={2} size="small">
+                <Descriptions.Item label="申请单号">{detail.applicationOrderNo}</Descriptions.Item>
+                <Descriptions.Item label="资产名称">{detail.assetName}</Descriptions.Item>
+                <Descriptions.Item label="申请人">{detail.applicant}</Descriptions.Item>
+                <Descriptions.Item label="更新时间">{detail.updatedAt}</Descriptions.Item>
+                <Descriptions.Item label="审批状态">
+                  <Tag color={detail.approvalStatus === "已通过" ? "green" : "gold"}>{detail.approvalStatus}</Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="执行状态">
+                  <Tag color={detail.executionStatus === "交换成功" ? "green" : "blue"}>{detail.executionStatus}</Tag>
+                </Descriptions.Item>
+              </Descriptions>
+            </Card>
+            <Tabs items={detailTabs} />
+          </Space>
+        )}
+      </Drawer>
+
+      <Modal
+        title={editingItem ? "编辑申请项" : "新增申请项"}
+        open={itemModalOpen}
+        onOk={() => void handleSaveItem()}
+        onCancel={() => {
+          setItemModalOpen(false);
+          setEditingItem(null);
+          itemForm.resetFields();
+        }}
+      >
+        <Form form={itemForm} layout="vertical">
+          <Form.Item name="assetName" label="资产名称" rules={[{ required: true, message: "请输入资产名称" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="purpose" label="使用用途" rules={[{ required: true, message: "请输入使用用途" }]}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item name="useDuration" label="使用时效" rules={[{ required: true, message: "请输入使用时效" }]}>
+            <Input placeholder="例如：30天 / 90天 / 长期" />
+          </Form.Item>
+          <Form.Item name="targetSystem" label="目标系统" rules={[{ required: true, message: "请输入目标系统" }]}>
+            <Input />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={editingAttachment ? "编辑申请附件" : "新增申请附件"}
+        open={attachmentModalOpen}
+        onOk={() => void handleSaveAttachment()}
+        onCancel={() => {
+          setAttachmentModalOpen(false);
+          setEditingAttachment(null);
+          attachmentForm.resetFields();
+        }}
+      >
+        <Form form={attachmentForm} layout="vertical">
+          <Form.Item name="fileName" label="附件名称" rules={[{ required: true, message: "请输入附件名称" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="fileUrl" label="附件地址" rules={[{ required: true, message: "请输入附件地址" }]}>
+            <Input placeholder="例如：https://example.com/attachment.pdf" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </ConsoleShell>
+  );
+}

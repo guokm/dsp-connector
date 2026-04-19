@@ -1,0 +1,18 @@
+package org.tds.enterprise.domain.applicationform.contract.vo;
+
+import java.util.List;
+
+/**
+ * 申请详情视图对象。
+ */
+public record ApplicationDetailVO(
+        String applicationOrderNo,
+        String assetName,
+        String applicant,
+        String approvalStatus,
+        String executionStatus,
+        String updatedAt,
+        List<ApplicationItemVO> items,
+        List<ApplicationAttachmentVO> attachments,
+        List<ApplicationExecutionRecordVO> executions) {
+}

@@ -1,0 +1,256 @@
+-- 初始化演示数据。
+-- 使用 insert ignore 保证重复启动时不会重复写入。
+
+insert ignore into employee_user (
+    user_id, tenant_id, tenant_name, org_id, org_name, username, password, display_name, user_type, title, role_codes, status
+) values
+    ('u-admin-001', 'tenant-platform', '平台租户', 'org-ops', '平台运营中心', 'admin', '123456', '平台管理员', 'INTERNAL', '平台管理员', 'ROLE_PLATFORM_ADMIN,ROLE_APPROVER', 'ACTIVE'),
+    ('u-partner-001', 'tenant-partner-a', '伙伴租户 A', 'org-partner-a', '华东供应商联盟', 'partner.admin', '123456', '伙伴管理员', 'PARTNER', '伙伴运营经理', 'ROLE_PARTNER_ADMIN,ROLE_ASSET_PUBLISHER', 'ACTIVE');
+
+insert ignore into catalog_asset_cache (
+    asset_id, asset_name, theme_domain, provider_name, sensitivity_level, status, description, heat, updated_at
+) values
+    ('asset-risk-001', '客户经营评分标签', '经营分析', '经营分析中心', 'L2-内部敏感', '可申请', '覆盖客户分层、经营稳定性和复购倾向的综合标签。', 1286, '2026-04-19 09:20:00'),
+    ('asset-supply-002', '供应商账期表现', '供应链协同', '供应链运营部', 'L2-内部敏感', '审批中', '按月沉淀供应商账期表现、延迟风险与履约趋势。', 942, '2026-04-18 17:45:00'),
+    ('asset-retail-003', '门店交易时段分布', '经营分析', '零售数据中台', 'L1-普通', '可申请', '按门店、时段和渠道统计交易峰谷分布，用于选品与排班分析。', 865, '2026-04-18 16:10:00'),
+    ('asset-fraud-004', '联合风控命中画像', '风险控制', '联合风控实验室', 'L3-严格控制', '可申请', '沉淀黑名单命中、设备异常和团伙关联风险特征。', 753, '2026-04-17 11:30:00');
+
+insert ignore into partner_org_info (
+    partner_org_id, name, status, color, last_sync_time
+) values
+    ('partner-org-001', '华东供应商联盟', '身份已校验', '#52C41A', '2026-04-19 09:30:00'),
+    ('partner-org-002', '远海物流网络', '待补充资质', '#FAAD14', '2026-04-19 09:30:00'),
+    ('partner-org-003', '联合风控实验室', '待发布资产', '#1677FF', '2026-04-19 09:30:00');
+
+insert ignore into asset_publish_order (
+    publish_order_no, asset_name, submitter, approval_status, publish_status, updated_at
+) values
+    ('PUB-20260419-001', '客户经营评分标签', '伙伴管理员', '审批中', '未发布', '2026-04-19 10:30:00'),
+    ('PUB-20260418-002', '供应商账期表现', '平台运营', '已通过', '已发布', '2026-04-18 18:20:00'),
+    ('PUB-20260417-003', '门店交易时段分布', '平台运营', '已通过', '已发布', '2026-04-17 14:05:00'),
+    ('PUB-20260416-004', '联合风控命中画像', '伙伴管理员', '驳回', '未发布', '2026-04-16 16:50:00');
+
+insert ignore into data_application_order (
+    application_order_no, asset_name, applicant, approval_status, execution_status, updated_at
+) values
+    ('APP-20260413-010', '门店交易时段分布', '周敏', '已通过', '交换成功', '2026-04-13 16:00:00'),
+    ('APP-20260414-011', '联合风控命中画像', '赵新', '审批中', '未执行', '2026-04-14 15:20:00'),
+    ('APP-20260415-012', '供应商账期表现', '王越', '已通过', '交换成功', '2026-04-15 18:35:00'),
+    ('APP-20260416-013', '客户经营评分标签', '陈晓岚', '已通过', '交换成功', '2026-04-16 14:50:00'),
+    ('APP-20260417-014', '区域销量快照', '李元洲', '补充材料中', '未执行', '2026-04-17 11:40:00'),
+    ('APP-20260418-015', '联合风控命中画像', '徐航', '已通过', '交换成功', '2026-04-18 10:25:00'),
+    ('APP-20260419-001', '供应商履约画像', '陈晓岚', '审批中', '未执行', '2026-04-19 11:00:00'),
+    ('APP-20260418-002', '客户经营评分标签', '李元洲', '已通过', '交换成功', '2026-04-18 17:30:00'),
+    ('APP-20260419-003', '区域销量快照', '王越', '补充材料中', '未执行', '2026-04-19 10:40:00');
+
+insert ignore into workflow_task (
+    task_id, order_no, asset_name, stage, assignee, priority, created_at
+) values
+    ('TASK-010', 'APP-20260414-011', '联合风控命中画像', '数据运营审批', '平台管理员', '高', '2026-04-14 15:30:00'),
+    ('TASK-011', 'APP-20260417-014', '区域销量快照', '合规补充材料', '平台管理员', '中', '2026-04-17 11:45:00'),
+    ('TASK-001', 'APP-20260419-001', '供应商履约画像', '数据运营审批', '平台管理员', '高', '2026-04-19 11:10:00'),
+    ('TASK-002', 'APP-20260419-003', '区域销量快照', '合规补充材料', '平台管理员', '中', '2026-04-19 10:40:00');
+
+insert ignore into tenant_info (
+    tenant_id, tenant_code, tenant_name, status, contact_name, contact_phone, description
+) values
+    ('tenant-platform', 'platform', '平台租户', 'ENABLED', '平台管理员', '13800000001', '平台侧统一运营租户'),
+    ('tenant-partner-a', 'partner-a', '伙伴租户 A', 'ENABLED', '伙伴管理员', '13800000002', '伙伴机构标准接入租户'),
+    ('tenant-research', 'research', '研究院租户', 'DISABLED', '研究院联络人', '13800000003', '预留试点租户');
+
+insert ignore into tenant_department (
+    department_id, tenant_id, org_id, department_name, parent_id, leader_name, status
+) values
+    ('dept-ops-001', 'tenant-platform', 'org-ops', '平台运营部', null, '平台管理员', 'ENABLED'),
+    ('dept-risk-001', 'tenant-platform', 'org-ops', '合规风控部', 'dept-ops-001', '赵合规', 'ENABLED'),
+    ('dept-partner-001', 'tenant-partner-a', 'org-partner-a', '伙伴经营部', null, '伙伴管理员', 'ENABLED');
+
+insert ignore into role_info (
+    role_id, tenant_id, role_code, role_name, data_scope, permission_codes, status
+) values
+    ('role-001', 'tenant-platform', 'ROLE_PLATFORM_ADMIN', '平台管理员', 'TENANT',
+     'MENU_HOME,MENU_CATALOG,MENU_APPLICATION,MENU_PUBLISH,MENU_APPROVAL,MENU_TENANT,MENU_PARTNER,MENU_SUBSCRIPTION,MENU_AUDIT,ACTION_WORKFLOW_APPROVE,ACTION_WORKFLOW_REJECT,ACTION_WORKFLOW_RETURN,ACTION_WORKFLOW_TRANSFER,ACTION_WORKFLOW_ADDSIGN,ACTION_PARTNER_INVITE,ACTION_SUBSCRIPTION_EXECUTE',
+     'ENABLED'),
+    ('role-002', 'tenant-platform', 'ROLE_APPROVER', '审批人', 'ORG',
+     'MENU_HOME,MENU_APPLICATION,MENU_APPROVAL,MENU_AUDIT,ACTION_WORKFLOW_APPROVE,ACTION_WORKFLOW_REJECT,ACTION_WORKFLOW_RETURN,ACTION_WORKFLOW_TRANSFER,ACTION_WORKFLOW_ADDSIGN',
+     'ENABLED'),
+    ('role-003', 'tenant-partner-a', 'ROLE_PARTNER_ADMIN', '伙伴管理员', 'ORG',
+     'MENU_HOME,MENU_CATALOG,MENU_PUBLISH,MENU_PARTNER',
+     'ENABLED'),
+    ('role-004', 'tenant-partner-a', 'ROLE_ASSET_PUBLISHER', '资产发布员', 'SELF',
+     'MENU_HOME,MENU_PUBLISH,MENU_CATALOG',
+     'ENABLED');
+
+insert ignore into permission_point (
+    permission_code, permission_name, permission_type, route_path, parent_code, sort_order, status
+) values
+    ('MENU_HOME', '首页工作台', 'MENU', '/home', null, 1, 'ENABLED'),
+    ('MENU_CATALOG', '数据目录', 'MENU', '/catalog', null, 2, 'ENABLED'),
+    ('MENU_APPLICATION', '数据申请', 'MENU', '/applications', null, 3, 'ENABLED'),
+    ('MENU_PUBLISH', '资产发布', 'MENU', '/publish', null, 4, 'ENABLED'),
+    ('MENU_APPROVAL', '待我审批', 'MENU', '/approvals', null, 5, 'ENABLED'),
+    ('MENU_TENANT', '租户组织', 'MENU', '/tenant', null, 6, 'ENABLED'),
+    ('MENU_PARTNER', '伙伴接入', 'MENU', '/partners', null, 7, 'ENABLED'),
+    ('MENU_SUBSCRIPTION', '订阅管理', 'MENU', '/subscriptions', null, 8, 'ENABLED'),
+    ('MENU_AUDIT', '审计中心', 'MENU', '/audit', null, 9, 'ENABLED'),
+    ('ACTION_WORKFLOW_APPROVE', '审批通过', 'BUTTON', null, 'MENU_APPROVAL', 101, 'ENABLED'),
+    ('ACTION_WORKFLOW_REJECT', '审批驳回', 'BUTTON', null, 'MENU_APPROVAL', 102, 'ENABLED'),
+    ('ACTION_WORKFLOW_RETURN', '补充材料', 'BUTTON', null, 'MENU_APPROVAL', 103, 'ENABLED'),
+    ('ACTION_WORKFLOW_TRANSFER', '转办任务', 'BUTTON', null, 'MENU_APPROVAL', 104, 'ENABLED'),
+    ('ACTION_WORKFLOW_ADDSIGN', '加签任务', 'BUTTON', null, 'MENU_APPROVAL', 105, 'ENABLED'),
+    ('ACTION_PARTNER_INVITE', '发起伙伴邀请', 'BUTTON', null, 'MENU_PARTNER', 106, 'ENABLED'),
+    ('ACTION_SUBSCRIPTION_EXECUTE', '立即执行订阅', 'BUTTON', null, 'MENU_SUBSCRIPTION', 107, 'ENABLED');
+
+insert ignore into user_role_rel (
+    user_id, role_code
+) values
+    ('u-admin-001', 'ROLE_PLATFORM_ADMIN'),
+    ('u-admin-001', 'ROLE_APPROVER'),
+    ('u-partner-001', 'ROLE_PARTNER_ADMIN'),
+    ('u-partner-001', 'ROLE_ASSET_PUBLISHER');
+
+insert ignore into tenant_idp_config (
+    idp_code, tenant_id, display_name, idp_type, login_mode, enabled_flag, configuration_summary
+) values
+    ('idp-local-platform', 'tenant-platform', '平台本地账号', 'LOCAL', 'PASSWORD', 1, '本地账号密码登录'),
+    ('idp-oidc-platform', 'tenant-platform', '平台 OIDC', 'OIDC', 'REDIRECT', 1, '预留企业 OIDC 单点登录'),
+    ('idp-ldap-platform', 'tenant-platform', '平台 LDAP', 'LDAP', 'PASSWORD', 0, '预留 LDAP 目录登录'),
+    ('idp-local-partner-a', 'tenant-partner-a', '伙伴本地账号', 'LOCAL', 'PASSWORD', 1, '伙伴租户本地账号登录');
+
+insert ignore into tenant_application_binding (
+    binding_id, tenant_id, app_code, app_name, enabled_flag
+) values
+    ('app-bind-001', 'tenant-platform', 'enterprise-space', '企业协同空间', 1),
+    ('app-bind-002', 'tenant-partner-a', 'enterprise-space', '企业协同空间', 1);
+
+insert ignore into partner_org_certification (
+    certification_id, partner_org_id, credit_code, legal_person, certification_status, audit_remark
+) values
+    ('cert-001', 'partner-org-001', '91310000123456789A', '陈供应', 'APPROVED', '基础资质已校验'),
+    ('cert-002', 'partner-org-002', '91310000987654321B', '刘物流', 'PENDING', '待补充物流许可'),
+    ('cert-003', 'partner-org-003', '91310000111222333C', '周风控', 'DRAFT', '待提交认证资料');
+
+insert ignore into partner_invitation_record (
+    invitation_code, partner_org_id, invited_email, invited_by, status, expire_at, accepted_at
+) values
+    ('invite-001', 'partner-org-001', 'partner-admin@east.example.com', '平台管理员', 'ACCEPTED', '2026-04-30 23:59:59', '2026-04-16 09:20:00'),
+    ('invite-002', 'partner-org-002', 'ops@ocean.example.com', '平台管理员', 'SENT', '2026-04-30 23:59:59', null);
+
+insert ignore into partner_user_account (
+    partner_user_id, partner_org_id, tenant_id, username, password, display_name, role_codes, status
+) values
+    ('pu-001', 'partner-org-001', 'tenant-partner-a', 'partner.admin', '123456', '伙伴管理员', 'ROLE_PARTNER_ADMIN,ROLE_ASSET_PUBLISHER', 'ACTIVE'),
+    ('pu-002', 'partner-org-001', 'tenant-partner-a', 'partner.ops', '123456', '伙伴运营', 'ROLE_ASSET_PUBLISHER', 'ACTIVE');
+
+insert ignore into catalog_sync_record (
+    sync_id, sync_type, sync_status, message, started_at, finished_at
+) values
+    ('sync-001', 'FULL', 'SUCCESS', '凌晨全量目录同步完成', '2026-04-19 09:18:00', '2026-04-19 09:20:00'),
+    ('sync-002', 'INCREMENT', 'SUCCESS', '午间增量同步完成', '2026-04-19 12:00:00', '2026-04-19 12:02:00');
+
+insert ignore into asset_draft (
+    draft_id, tenant_id, asset_name, theme_domain, description, delivery_mode, owner_name, status, creator
+) values
+    ('draft-001', 'tenant-partner-a', '联合补货预测画像', '供应链协同', '结合库存、订单和履约预测下周补货需求。', 'API', '伙伴管理员', 'DRAFT', '伙伴管理员'),
+    ('draft-002', 'tenant-platform', '区域销量趋势月报', '经营分析', '沉淀区域维度月报及趋势分析。', 'FILE', '平台管理员', 'PUBLISHED', '平台管理员');
+
+insert ignore into asset_publish_snapshot (
+    snapshot_id, publish_order_no, snapshot_content
+) values
+    ('snapshot-001', 'PUB-20260419-001', '{"assetName":"客户经营评分标签","themeDomain":"经营分析"}'),
+    ('snapshot-002', 'PUB-20260418-002', '{"assetName":"供应商账期表现","themeDomain":"供应链协同"}');
+
+insert ignore into asset_delivery_config (
+    config_id, publish_order_no, delivery_type, callback_url, schedule_expression
+) values
+    ('delivery-001', 'PUB-20260419-001', 'API', 'https://callback.example.com/publish', null),
+    ('delivery-002', 'PUB-20260418-002', 'FILE', null, '0 0 * * *');
+
+insert ignore into data_application_item (
+    item_id, application_order_no, asset_name, purpose, use_duration, target_system
+) values
+    ('item-001', 'APP-20260419-001', '供应商履约画像', '供应商履约风险评估', '30天', '供应链风控系统'),
+    ('item-002', 'APP-20260418-002', '客户经营评分标签', '客户经营分析', '90天', '经营分析驾驶舱'),
+    ('item-003', 'APP-20260419-003', '区域销量快照', '区域销量监控', '7天', '区域经营平台');
+
+insert ignore into application_attachment (
+    attachment_id, application_order_no, file_name, file_url, uploaded_by
+) values
+    ('att-001', 'APP-20260419-001', '履约评估说明.pdf', 'https://files.example.com/att-001.pdf', '陈晓岚'),
+    ('att-002', 'APP-20260419-003', '补充材料清单.docx', 'https://files.example.com/att-002.docx', '王越');
+
+insert ignore into application_execution_record (
+    execution_id, application_order_no, execution_type, status, receipt_summary, error_message
+) values
+    ('exec-001', 'APP-20260418-002', 'EXCHANGE', 'SUCCESS', '交换任务已完成，回执编号 receipt-001', null),
+    ('exec-002', 'APP-20260418-015', 'EXCHANGE', 'SUCCESS', '交换任务已完成，回执编号 receipt-002', null),
+    ('exec-003', 'APP-20260419-001', 'EXCHANGE', 'PENDING', '等待审批结束后发起交换', null);
+
+insert ignore into workflow_template (
+    template_code, business_type, template_name, node_definition, status
+) values
+    ('WF-ASSET-PUBLISH', 'ASSET_PUBLISH', '资产发布审批模板', '资产发布审批', 'ENABLED'),
+    ('WF-DATA-APPLICATION', 'DATA_APPLICATION', '数据申请审批模板', '数据运营审批>合规审批', 'ENABLED');
+
+insert ignore into workflow_instance (
+    instance_id, business_type, business_id, template_code, current_stage, status, initiator, started_at, finished_at
+) values
+    ('wf-001', 'DATA_APPLICATION', 'APP-20260419-001', 'WF-DATA-APPLICATION', '数据运营审批', 'IN_PROGRESS', '陈晓岚', '2026-04-19 11:00:00', null),
+    ('wf-002', 'ASSET_PUBLISH', 'PUB-20260419-001', 'WF-ASSET-PUBLISH', '资产发布审批', 'IN_PROGRESS', '伙伴管理员', '2026-04-19 10:30:00', null),
+    ('wf-003', 'DATA_APPLICATION', 'APP-20260418-002', 'WF-DATA-APPLICATION', '完成', 'APPROVED', '李元洲', '2026-04-18 16:50:00', '2026-04-18 17:20:00');
+
+insert ignore into workflow_action_record (
+    action_id, instance_id, task_id, action_type, operator_name, action_comment, target_assignee
+) values
+    ('action-001', 'wf-003', 'TASK-HIS-001', 'APPROVE', '平台管理员', '审批通过，允许发起交换', null),
+    ('action-002', 'wf-003', 'TASK-HIS-002', 'APPROVE', '赵合规', '合规校验完成', null);
+
+insert ignore into subscription_endpoint (
+    endpoint_id, endpoint_name, callback_url, secret_key, status
+) values
+    ('endpoint-001', '经营分析回调', 'https://callback.example.com/analysis', 'secret-001', 'ENABLED'),
+    ('endpoint-002', '风控系统回调', 'https://callback.example.com/risk', 'secret-002', 'ENABLED');
+
+insert ignore into subscription_task (
+    subscription_task_id, application_order_no, asset_name, endpoint_id, schedule_expression, status, creator, last_execution_at
+) values
+    ('sub-001', 'APP-20260418-002', '客户经营评分标签', 'endpoint-001', '0 0 * * *', 'RUNNING', '李元洲', '2026-04-19 08:00:00'),
+    ('sub-002', 'APP-20260418-015', '联合风控命中画像', 'endpoint-002', '0 */6 * * *', 'PAUSED', '徐航', '2026-04-18 18:00:00');
+
+insert ignore into subscription_delivery_record (
+    delivery_id, subscription_task_id, delivery_status, payload_summary, delivered_at
+) values
+    ('delivery-log-001', 'sub-001', 'SUCCESS', '已推送客户经营评分标签增量数据', '2026-04-19 08:00:00'),
+    ('delivery-log-002', 'sub-002', 'FAILED', '风控画像推送失败，等待重试', '2026-04-18 18:00:00');
+
+insert ignore into subscription_callback_log (
+    callback_log_id, subscription_task_id, endpoint_id, callback_status, retry_count, response_summary
+) values
+    ('callback-001', 'sub-001', 'endpoint-001', 'SUCCESS', 0, 'HTTP 200'),
+    ('callback-002', 'sub-002', 'endpoint-002', 'FAILED', 1, 'HTTP 500');
+
+insert ignore into login_audit_log (
+    tenant_id, username, user_type, success_flag, error_message
+) values
+    ('tenant-platform', 'admin', 'INTERNAL', 1, null),
+    ('tenant-partner-a', 'partner.admin', 'PARTNER', 1, null),
+    ('tenant-platform', 'ghost', 'INTERNAL', 0, '账号不存在');
+
+insert ignore into operation_audit_log (
+    operation_id, business_type, business_id, operation_name, operator_name, result_status, detail_summary
+) values
+    ('op-001', 'ASSET_PUBLISH', 'PUB-20260419-001', '提交发布单', '伙伴管理员', 'SUCCESS', '发布单已提交审批'),
+    ('op-002', 'DATA_APPLICATION', 'APP-20260419-001', '提交申请单', '陈晓岚', 'SUCCESS', '申请单已进入审批'),
+    ('op-003', 'SUBSCRIPTION', 'sub-002', '暂停订阅', '徐航', 'SUCCESS', '订阅已暂停');
+
+insert ignore into integration_audit_log (
+    request_id, tenant_id, org_id, user_id, business_type, business_id, integration_target, operation_name, request_summary, response_summary, success_flag, error_message, duration_ms
+) values
+    ('request-001', 'tenant-platform', 'org-ops', 'u-admin-001', 'CATALOG_SYNC', 'sync-001', 'TDS', 'requestCatalog', 'providerDid=did:tds:provider-a', 'datasetCount=4', 1, null, 821),
+    ('request-002', 'tenant-platform', 'org-ops', 'u-admin-001', 'APPLICATION_EXCHANGE', 'APP-20260418-002', 'TDS', 'startDataExchange', 'assetId=asset-risk-001', 'transferId=transfer-001', 1, null, 1052);
+
+insert ignore into notification_record (
+    notification_id, recipient, title, content, read_flag
+) values
+    ('notice-001', '平台管理员', '新的审批待办', '申请单 APP-20260419-001 已进入数据运营审批。', 0),
+    ('notice-002', '伙伴管理员', '发布审批处理中', '发布单 PUB-20260419-001 正在等待平台审核。', 0);

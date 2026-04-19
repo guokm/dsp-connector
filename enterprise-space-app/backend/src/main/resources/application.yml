@@ -1,11 +1,22 @@
 spring:
   application:
     name: enterprise-space-app-backend
+  autoconfigure:
+    # 当前应用使用自定义 Bearer 会话上下文，不需要 Spring Security 默认开发账号。
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  # 当前默认直接连接本地 MySQL。
+  # 数据库账号按当前联调约定使用 root/rootroot，库名 escb。
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/tds_enterprise_app?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-    username: root
-    password: root
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/escb?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:rootroot}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:com.mysql.cj.jdbc.Driver}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/schema.sql
+      data-locations: classpath:sql/init.sql
   data:
     redis:
       host: 127.0.0.1
@@ -21,3 +32,13 @@ enterprise:
       management-base-url: http://localhost:8182/api/management
       api-key: password
       timeout-seconds: 10
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true

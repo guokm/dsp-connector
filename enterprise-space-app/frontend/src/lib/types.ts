@@ -1,0 +1,492 @@
+/**
+ * 后端统一返回体。
+ */
+export type ApiResponse<T> = {
+  code: string;
+  message: string;
+  data: T;
+  requestId: string;
+};
+
+/**
+ * 通用分页结果。
+ */
+export type PageResult<T> = {
+  records: T[];
+  total: number;
+  size: number;
+  current: number;
+  pages: number;
+};
+
+/**
+ * 登录请求参数。
+ */
+export type LoginRequest = {
+  tenantCode: string;
+  username: string;
+  password: string;
+  userType: "INTERNAL" | "PARTNER";
+};
+
+/**
+ * 登录返回结果。
+ */
+export type LoginResponse = {
+  accessToken: string;
+  userId: string;
+  displayName: string;
+  tenantId: string;
+  orgId: string;
+  userType: string;
+  roleCodes: string[];
+  redirectPath: string;
+};
+
+/**
+ * 身份源信息。
+ */
+export type IdentitySource = {
+  idpCode: string;
+  tenantId: string;
+  displayName: string;
+  idpType: string;
+  loginMode: string;
+  enabledFlag: boolean;
+  configurationSummary: string;
+};
+
+/**
+ * 当前用户信息。
+ */
+export type MeProfile = {
+  userId: string;
+  username: string;
+  displayName: string;
+  tenantId: string;
+  tenantName: string;
+  orgId: string;
+  orgName: string;
+  userType: string;
+  title: string;
+  roleCodes: string[];
+};
+
+/**
+ * 当前用户菜单。
+ */
+export type MenuItem = {
+  permissionCode: string;
+  permissionName: string;
+  routePath: string;
+  parentCode: string | null;
+  sortOrder: number;
+};
+
+/**
+ * 当前用户权限点。
+ */
+export type PermissionPoint = {
+  permissionCode: string;
+  permissionName: string;
+  permissionType: string;
+};
+
+/**
+ * 首页工作台数据结构。
+ */
+export type WorkspaceDashboard = {
+  greeting: string;
+  metricCards: Array<{ title: string; value: string; delta: string; tone: string }>;
+  trendItems: Array<{ day: string; type: string; value: number }>;
+  themeDistributions: Array<{ type: string; value: number }>;
+  todoItems: Array<{
+    key: string;
+    orderNo: string;
+    assetName: string;
+    stage: string;
+    applicant: string;
+    priority: string;
+  }>;
+  hotAssets: Array<{
+    key: string;
+    assetName: string;
+    provider: string;
+    status: string;
+    heat: string;
+  }>;
+  partnerStatuses: Array<{ name: string; status: string; color: string }>;
+  platformSummaries: Array<{ title: string; value: string; description: string }>;
+};
+
+/**
+ * 目录资产对象。
+ */
+export type CatalogAsset = {
+  assetId: string;
+  assetName: string;
+  themeDomain: string;
+  providerName: string;
+  sensitivityLevel: string;
+  status: string;
+  description: string;
+  updatedAt: string;
+};
+
+/**
+ * 资产发布摘要。
+ */
+export type AssetPublishSummary = {
+  publishOrderNo: string;
+  assetName: string;
+  submitter: string;
+  status: string;
+  publishStatus: string;
+  updatedAt: string;
+};
+
+/**
+ * 数据申请摘要。
+ */
+export type ApplicationOrderSummary = {
+  applicationOrderNo: string;
+  assetName: string;
+  applicant: string;
+  approvalStatus: string;
+  executionStatus: string;
+  updatedAt: string;
+};
+
+/**
+ * 申请项信息。
+ */
+export type ApplicationItem = {
+  itemId: string;
+  applicationOrderNo: string;
+  assetName: string;
+  purpose: string;
+  useDuration: string;
+  targetSystem: string;
+};
+
+/**
+ * 申请附件信息。
+ */
+export type ApplicationAttachment = {
+  attachmentId: string;
+  applicationOrderNo: string;
+  fileName: string;
+  fileUrl: string;
+  uploadedBy: string;
+  createdAt: string;
+};
+
+/**
+ * 申请执行记录。
+ */
+export type ApplicationExecutionRecord = {
+  executionId: string;
+  applicationOrderNo: string;
+  executionType: string;
+  status: string;
+  receiptSummary: string;
+  errorMessage: string | null;
+  updatedAt: string;
+};
+
+/**
+ * 申请详情信息。
+ */
+export type ApplicationDetail = {
+  applicationOrderNo: string;
+  assetName: string;
+  applicant: string;
+  approvalStatus: string;
+  executionStatus: string;
+  updatedAt: string;
+  items: ApplicationItem[];
+  attachments: ApplicationAttachment[];
+  executions: ApplicationExecutionRecord[];
+};
+
+/**
+ * 租户信息。
+ */
+export type TenantRecord = {
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  status: string;
+  contactName: string;
+  contactPhone: string;
+  description: string;
+};
+
+/**
+ * 部门信息。
+ */
+export type DepartmentRecord = {
+  departmentId: string;
+  tenantId: string;
+  orgId: string;
+  departmentName: string;
+  parentId: string | null;
+  leaderName: string | null;
+  status: string;
+};
+
+/**
+ * 员工信息。
+ */
+export type EmployeeRecord = {
+  userId: string;
+  tenantId: string;
+  tenantName: string;
+  orgId: string;
+  orgName: string;
+  username: string;
+  displayName: string;
+  title: string;
+  roleCodes: string[];
+  status: string;
+};
+
+/**
+ * 角色信息。
+ */
+export type RoleRecord = {
+  roleId: string;
+  tenantId: string;
+  roleCode: string;
+  roleName: string;
+  dataScope: string;
+  permissionCodes: string[];
+  status: string;
+};
+
+/**
+ * 租户应用绑定。
+ */
+export type TenantApplicationBinding = {
+  bindingId: string;
+  tenantId: string;
+  appCode: string;
+  appName: string;
+  enabledFlag: boolean;
+};
+
+/**
+ * 伙伴机构信息。
+ */
+export type PartnerOrganization = {
+  partnerOrgId: string;
+  name: string;
+  status: string;
+  color: string;
+  certificationStatus: string;
+  lastSyncTime: string;
+};
+
+/**
+ * 伙伴邀请信息。
+ */
+export type PartnerInvitation = {
+  invitationCode: string;
+  partnerOrgId: string;
+  invitedEmail: string;
+  invitedBy: string;
+  status: string;
+  expireAt: string;
+  acceptedAt: string;
+};
+
+/**
+ * 伙伴用户信息。
+ */
+export type PartnerUser = {
+  partnerUserId: string;
+  partnerOrgId: string;
+  tenantId: string;
+  username: string;
+  displayName: string;
+  roleCodes: string[];
+  status: string;
+};
+
+/**
+ * 资产草稿信息。
+ */
+export type AssetDraft = {
+  draftId: string;
+  tenantId: string;
+  assetName: string;
+  themeDomain: string;
+  description: string;
+  deliveryMode: string;
+  ownerName: string;
+  status: string;
+  creator: string;
+  updatedAt: string;
+};
+
+/**
+ * 目录同步记录。
+ */
+export type CatalogSyncRecord = {
+  syncId: string;
+  syncType: string;
+  syncStatus: string;
+  message: string;
+  startedAt: string;
+  finishedAt: string;
+};
+
+/**
+ * 审批待办摘要。
+ */
+export type WorkflowTaskSummary = {
+  taskId: string;
+  orderNo: string;
+  assetName: string;
+  stage: string;
+  assignee: string;
+  priority: string;
+  createdAt: string;
+};
+
+/**
+ * 审批实例信息。
+ */
+export type WorkflowInstance = {
+  instanceId: string;
+  businessType: string;
+  businessId: string;
+  templateCode: string;
+  currentStage: string;
+  status: string;
+  initiator: string;
+  startedAt: string;
+  finishedAt: string;
+};
+
+/**
+ * 审批动作记录。
+ */
+export type WorkflowActionRecord = {
+  actionId: string;
+  instanceId: string;
+  taskId: string;
+  actionType: string;
+  operatorName: string;
+  actionComment: string;
+  targetAssignee: string | null;
+  createdAt: string;
+};
+
+/**
+ * 订阅任务信息。
+ */
+export type SubscriptionTask = {
+  subscriptionTaskId: string;
+  applicationOrderNo: string;
+  assetName: string;
+  endpointId: string;
+  scheduleExpression: string;
+  status: string;
+  creator: string;
+  lastExecutionAt: string;
+};
+
+/**
+ * 订阅回调日志。
+ */
+export type SubscriptionCallbackLog = {
+  callbackLogId: string;
+  subscriptionTaskId: string;
+  endpointId: string;
+  callbackStatus: string;
+  retryCount: number;
+  responseSummary: string;
+  createdAt: string;
+};
+
+/**
+ * 使用记录。
+ */
+export type UsageRecord = {
+  recordId: string;
+  businessType: string;
+  businessId: string;
+  assetName: string;
+  status: string;
+  summary: string;
+  updatedAt: string;
+};
+
+/**
+ * 审计通知记录。
+ */
+export type NotificationRecord = {
+  notificationId: string;
+  recipient: string;
+  title: string;
+  content: string;
+  readFlag: boolean;
+  createdAt: string;
+};
+
+/**
+ * 登录审计记录。
+ */
+export type LoginAuditRecord = {
+  id: number;
+  tenantId: string;
+  username: string;
+  userType: string;
+  successFlag: boolean;
+  errorMessage: string | null;
+  createdAt: string;
+};
+
+/**
+ * 操作审计记录。
+ */
+export type OperationAuditRecord = {
+  id: number;
+  operationId: string;
+  businessType: string;
+  businessId: string;
+  operationName: string;
+  operatorName: string;
+  resultStatus: string;
+  detailSummary: string;
+  createdAt: string;
+};
+
+/**
+ * 集成审计记录。
+ */
+export type IntegrationAuditRecord = {
+  id: number;
+  requestId: string;
+  tenantId: string;
+  orgId: string;
+  userId: string;
+  businessType: string;
+  businessId: string;
+  integrationTarget: string;
+  operationName: string;
+  requestSummary: string;
+  responseSummary: string;
+  successFlag: boolean;
+  errorMessage: string | null;
+  durationMs: number;
+  createdAt: string;
+};
+
+/**
+ * 新建业务单据请求参数。
+ */
+export type CreateBusinessOrderRequest = {
+  assetName: string;
+};

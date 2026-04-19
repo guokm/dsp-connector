@@ -39,6 +39,13 @@ body {
   font-size: 14px;
 }
 
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
 .page-title {
   margin: 0;
   font-size: 24px;

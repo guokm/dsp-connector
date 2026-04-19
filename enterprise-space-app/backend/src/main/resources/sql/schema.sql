@@ -1,0 +1,439 @@
+-- 企业协同空间核心表结构。
+-- 当前阶段先覆盖登录、目录、发布单、申请单、审批待办、会话和集成日志。
+
+create table if not exists employee_user (
+    id bigint primary key auto_increment comment '主键',
+    user_id varchar(64) not null comment '用户编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    tenant_name varchar(128) not null comment '租户名称',
+    org_id varchar(64) not null comment '组织编号',
+    org_name varchar(128) not null comment '组织名称',
+    username varchar(64) not null comment '登录账号',
+    password varchar(128) not null comment '登录密码',
+    display_name varchar(64) not null comment '展示名称',
+    user_type varchar(32) not null comment '用户类型',
+    title varchar(64) not null comment '岗位名称',
+    role_codes varchar(255) not null comment '角色编码集合',
+    status varchar(32) not null default 'ACTIVE' comment '状态',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_employee_user_user_id (user_id),
+    unique key uk_employee_user_login (tenant_id, username, user_type)
+) comment='企业用户表';
+
+create table if not exists catalog_asset_cache (
+    id bigint primary key auto_increment comment '主键',
+    asset_id varchar(64) not null comment '资产编号',
+    asset_name varchar(128) not null comment '资产名称',
+    theme_domain varchar(64) not null comment '主题域',
+    provider_name varchar(128) not null comment '提供方名称',
+    sensitivity_level varchar(64) not null comment '敏感级别',
+    status varchar(32) not null comment '资产状态',
+    description varchar(512) not null comment '资产说明',
+    heat int not null default 0 comment '热度值',
+    updated_at datetime not null comment '更新时间',
+    unique key uk_catalog_asset_cache_asset_id (asset_id)
+) comment='目录缓存表';
+
+create table if not exists partner_org_info (
+    id bigint primary key auto_increment comment '主键',
+    partner_org_id varchar(64) not null comment '伙伴机构编号',
+    name varchar(128) not null comment '伙伴机构名称',
+    status varchar(64) not null comment '当前状态',
+    color varchar(16) not null comment '状态色值',
+    last_sync_time datetime not null comment '最近同步时间',
+    unique key uk_partner_org_info_partner_org_id (partner_org_id)
+) comment='伙伴机构表';
+
+create table if not exists asset_publish_order (
+    id bigint primary key auto_increment comment '主键',
+    publish_order_no varchar(64) not null comment '发布单号',
+    asset_name varchar(128) not null comment '资产名称',
+    submitter varchar(64) not null comment '提交人',
+    approval_status varchar(32) not null comment '审批状态',
+    publish_status varchar(32) not null comment '发布状态',
+    updated_at datetime not null comment '更新时间',
+    unique key uk_asset_publish_order_order_no (publish_order_no)
+) comment='资产发布单表';
+
+create table if not exists data_application_order (
+    id bigint primary key auto_increment comment '主键',
+    application_order_no varchar(64) not null comment '申请单号',
+    asset_name varchar(128) not null comment '资产名称',
+    applicant varchar(64) not null comment '申请人',
+    approval_status varchar(32) not null comment '审批状态',
+    execution_status varchar(32) not null comment '执行状态',
+    updated_at datetime not null comment '更新时间',
+    unique key uk_data_application_order_order_no (application_order_no)
+) comment='数据申请单表';
+
+create table if not exists workflow_task (
+    id bigint primary key auto_increment comment '主键',
+    task_id varchar(64) not null comment '任务编号',
+    order_no varchar(64) not null comment '关联单号',
+    asset_name varchar(128) not null comment '资产名称',
+    stage varchar(64) not null comment '审批阶段',
+    assignee varchar(64) not null comment '处理人',
+    priority varchar(16) not null comment '优先级',
+    created_at datetime not null comment '创建时间',
+    unique key uk_workflow_task_task_id (task_id)
+) comment='审批待办表';
+
+create table if not exists user_session_token (
+    id bigint primary key auto_increment comment '主键',
+    token varchar(128) not null comment '访问令牌',
+    user_id varchar(64) not null comment '用户编号',
+    username varchar(64) not null comment '登录账号',
+    display_name varchar(64) not null comment '展示名称',
+    tenant_id varchar(64) not null comment '租户编号',
+    org_id varchar(64) not null comment '组织编号',
+    user_type varchar(32) not null comment '用户类型',
+    role_codes varchar(255) not null comment '角色编码集合',
+    expire_at datetime not null comment '过期时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_user_session_token_token (token)
+) comment='用户会话表';
+
+create table if not exists integration_audit_log (
+    id bigint primary key auto_increment comment '主键',
+    request_id varchar(64) not null comment '请求编号',
+    tenant_id varchar(64) null comment '租户编号',
+    org_id varchar(64) null comment '组织编号',
+    user_id varchar(64) null comment '用户编号',
+    business_type varchar(64) not null comment '业务类型',
+    business_id varchar(64) null comment '业务编号',
+    integration_target varchar(64) not null comment '集成目标',
+    operation_name varchar(128) not null comment '操作名称',
+    request_summary text null comment '请求摘要',
+    response_summary text null comment '响应摘要',
+    success_flag tinyint(1) not null comment '是否成功',
+    error_message text null comment '错误消息',
+    duration_ms bigint not null comment '耗时毫秒',
+    created_at datetime not null default current_timestamp comment '创建时间'
+) comment='集成日志表';
+
+create table if not exists tenant_info (
+    id bigint primary key auto_increment comment '主键',
+    tenant_id varchar(64) not null comment '租户编号',
+    tenant_code varchar(64) not null comment '租户编码',
+    tenant_name varchar(128) not null comment '租户名称',
+    status varchar(32) not null default 'ENABLED' comment '状态',
+    contact_name varchar(64) null comment '联系人',
+    contact_phone varchar(32) null comment '联系电话',
+    description varchar(255) null comment '说明',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_tenant_info_tenant_id (tenant_id),
+    unique key uk_tenant_info_tenant_code (tenant_code)
+) comment='租户信息表';
+
+create table if not exists tenant_department (
+    id bigint primary key auto_increment comment '主键',
+    department_id varchar(64) not null comment '部门编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    org_id varchar(64) not null comment '组织编号',
+    department_name varchar(128) not null comment '部门名称',
+    parent_id varchar(64) null comment '上级部门编号',
+    leader_name varchar(64) null comment '负责人',
+    status varchar(32) not null default 'ENABLED' comment '状态',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_tenant_department_department_id (department_id)
+) comment='租户部门表';
+
+create table if not exists role_info (
+    id bigint primary key auto_increment comment '主键',
+    role_id varchar(64) not null comment '角色编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    role_code varchar(64) not null comment '角色编码',
+    role_name varchar(128) not null comment '角色名称',
+    data_scope varchar(32) not null comment '数据权限范围',
+    permission_codes text null comment '权限点编码集合',
+    status varchar(32) not null default 'ENABLED' comment '状态',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_role_info_role_id (role_id),
+    unique key uk_role_info_role_code (role_code)
+) comment='角色信息表';
+
+create table if not exists permission_point (
+    id bigint primary key auto_increment comment '主键',
+    permission_code varchar(64) not null comment '权限编码',
+    permission_name varchar(128) not null comment '权限名称',
+    permission_type varchar(32) not null comment '权限类型',
+    route_path varchar(128) null comment '前端路由',
+    parent_code varchar(64) null comment '父级编码',
+    sort_order int not null default 0 comment '排序',
+    status varchar(32) not null default 'ENABLED' comment '状态',
+    unique key uk_permission_point_code (permission_code)
+) comment='权限点表';
+
+create table if not exists user_role_rel (
+    id bigint primary key auto_increment comment '主键',
+    user_id varchar(64) not null comment '用户编号',
+    role_code varchar(64) not null comment '角色编码',
+    created_at datetime not null default current_timestamp comment '创建时间'
+) comment='用户角色关系表';
+
+create table if not exists tenant_idp_config (
+    id bigint primary key auto_increment comment '主键',
+    idp_code varchar(64) not null comment '身份源编码',
+    tenant_id varchar(64) not null comment '租户编号',
+    display_name varchar(128) not null comment '展示名称',
+    idp_type varchar(32) not null comment '身份源类型',
+    login_mode varchar(32) not null comment '登录方式',
+    enabled_flag tinyint(1) not null default 1 comment '是否启用',
+    configuration_summary varchar(255) null comment '配置摘要',
+    unique key uk_tenant_idp_config_idp_code (idp_code)
+) comment='租户身份源配置表';
+
+create table if not exists tenant_application_binding (
+    id bigint primary key auto_increment comment '主键',
+    binding_id varchar(64) not null comment '绑定编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    app_code varchar(64) not null comment '应用编码',
+    app_name varchar(128) not null comment '应用名称',
+    enabled_flag tinyint(1) not null default 1 comment '是否启用',
+    unique key uk_tenant_application_binding_binding_id (binding_id)
+) comment='租户应用绑定表';
+
+create table if not exists partner_org_certification (
+    id bigint primary key auto_increment comment '主键',
+    certification_id varchar(64) not null comment '认证编号',
+    partner_org_id varchar(64) not null comment '伙伴机构编号',
+    credit_code varchar(64) null comment '统一社会信用代码',
+    legal_person varchar(64) null comment '法定代表人',
+    certification_status varchar(32) not null comment '认证状态',
+    audit_remark varchar(255) null comment '审核备注',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_partner_org_certification_certification_id (certification_id)
+) comment='伙伴机构认证表';
+
+create table if not exists partner_invitation_record (
+    id bigint primary key auto_increment comment '主键',
+    invitation_code varchar(64) not null comment '邀请编号',
+    partner_org_id varchar(64) not null comment '伙伴机构编号',
+    invited_email varchar(128) not null comment '被邀请邮箱',
+    invited_by varchar(64) not null comment '邀请人',
+    status varchar(32) not null comment '状态',
+    expire_at datetime not null comment '过期时间',
+    accepted_at datetime null comment '接受时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_partner_invitation_record_invitation_code (invitation_code)
+) comment='伙伴邀请记录表';
+
+create table if not exists partner_user_account (
+    id bigint primary key auto_increment comment '主键',
+    partner_user_id varchar(64) not null comment '伙伴用户编号',
+    partner_org_id varchar(64) not null comment '伙伴机构编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    username varchar(64) not null comment '登录账号',
+    password varchar(128) not null comment '登录密码',
+    display_name varchar(64) not null comment '展示名称',
+    role_codes varchar(255) not null comment '角色编码集合',
+    status varchar(32) not null default 'ACTIVE' comment '状态',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_partner_user_account_partner_user_id (partner_user_id),
+    unique key uk_partner_user_account_login (partner_org_id, username)
+) comment='伙伴用户账号表';
+
+create table if not exists catalog_sync_record (
+    id bigint primary key auto_increment comment '主键',
+    sync_id varchar(64) not null comment '同步编号',
+    sync_type varchar(32) not null comment '同步类型',
+    sync_status varchar(32) not null comment '同步状态',
+    message varchar(255) null comment '执行说明',
+    started_at datetime not null comment '开始时间',
+    finished_at datetime null comment '结束时间',
+    unique key uk_catalog_sync_record_sync_id (sync_id)
+) comment='目录同步记录表';
+
+create table if not exists asset_draft (
+    id bigint primary key auto_increment comment '主键',
+    draft_id varchar(64) not null comment '草稿编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    asset_name varchar(128) not null comment '资产名称',
+    theme_domain varchar(64) not null comment '主题域',
+    description varchar(512) not null comment '资产描述',
+    delivery_mode varchar(32) not null comment '交付方式',
+    owner_name varchar(64) not null comment '责任人',
+    status varchar(32) not null comment '状态',
+    creator varchar(64) not null comment '创建人',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_asset_draft_draft_id (draft_id)
+) comment='资产草稿表';
+
+create table if not exists asset_publish_snapshot (
+    id bigint primary key auto_increment comment '主键',
+    snapshot_id varchar(64) not null comment '快照编号',
+    publish_order_no varchar(64) not null comment '发布单号',
+    snapshot_content text not null comment '快照内容',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_asset_publish_snapshot_snapshot_id (snapshot_id)
+) comment='资产发布快照表';
+
+create table if not exists asset_delivery_config (
+    id bigint primary key auto_increment comment '主键',
+    config_id varchar(64) not null comment '配置编号',
+    publish_order_no varchar(64) not null comment '发布单号',
+    delivery_type varchar(32) not null comment '交付类型',
+    callback_url varchar(255) null comment '回调地址',
+    schedule_expression varchar(64) null comment '调度表达式',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_asset_delivery_config_config_id (config_id)
+) comment='资产交付配置表';
+
+create table if not exists data_application_item (
+    id bigint primary key auto_increment comment '主键',
+    item_id varchar(64) not null comment '申请项编号',
+    application_order_no varchar(64) not null comment '申请单号',
+    asset_name varchar(128) not null comment '资产名称',
+    purpose varchar(255) not null comment '使用目的',
+    use_duration varchar(64) not null comment '使用时长',
+    target_system varchar(128) not null comment '目标系统',
+    unique key uk_data_application_item_item_id (item_id)
+) comment='数据申请项表';
+
+create table if not exists application_attachment (
+    id bigint primary key auto_increment comment '主键',
+    attachment_id varchar(64) not null comment '附件编号',
+    application_order_no varchar(64) not null comment '申请单号',
+    file_name varchar(128) not null comment '文件名称',
+    file_url varchar(255) not null comment '文件地址',
+    uploaded_by varchar(64) not null comment '上传人',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_application_attachment_attachment_id (attachment_id)
+) comment='申请附件表';
+
+create table if not exists application_execution_record (
+    id bigint primary key auto_increment comment '主键',
+    execution_id varchar(64) not null comment '执行记录编号',
+    application_order_no varchar(64) not null comment '申请单号',
+    execution_type varchar(32) not null comment '执行类型',
+    status varchar(32) not null comment '执行状态',
+    receipt_summary varchar(255) null comment '回执摘要',
+    error_message varchar(255) null comment '错误信息',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_application_execution_record_execution_id (execution_id)
+) comment='申请执行记录表';
+
+create table if not exists workflow_template (
+    id bigint primary key auto_increment comment '主键',
+    template_code varchar(64) not null comment '模板编码',
+    business_type varchar(64) not null comment '业务类型',
+    template_name varchar(128) not null comment '模板名称',
+    node_definition text not null comment '节点定义',
+    status varchar(32) not null comment '状态',
+    unique key uk_workflow_template_template_code (template_code)
+) comment='审批模板表';
+
+create table if not exists workflow_instance (
+    id bigint primary key auto_increment comment '主键',
+    instance_id varchar(64) not null comment '实例编号',
+    business_type varchar(64) not null comment '业务类型',
+    business_id varchar(64) not null comment '业务编号',
+    template_code varchar(64) not null comment '模板编码',
+    current_stage varchar(64) not null comment '当前阶段',
+    status varchar(32) not null comment '实例状态',
+    initiator varchar(64) not null comment '发起人',
+    started_at datetime not null comment '开始时间',
+    finished_at datetime null comment '结束时间',
+    unique key uk_workflow_instance_instance_id (instance_id)
+) comment='审批实例表';
+
+create table if not exists workflow_action_record (
+    id bigint primary key auto_increment comment '主键',
+    action_id varchar(64) not null comment '动作编号',
+    instance_id varchar(64) not null comment '实例编号',
+    task_id varchar(64) null comment '任务编号',
+    action_type varchar(32) not null comment '动作类型',
+    operator_name varchar(64) not null comment '操作人',
+    action_comment varchar(255) null comment '操作意见',
+    target_assignee varchar(64) null comment '目标处理人',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_workflow_action_record_action_id (action_id)
+) comment='审批动作记录表';
+
+create table if not exists subscription_endpoint (
+    id bigint primary key auto_increment comment '主键',
+    endpoint_id varchar(64) not null comment '端点编号',
+    endpoint_name varchar(128) not null comment '端点名称',
+    callback_url varchar(255) not null comment '回调地址',
+    secret_key varchar(128) null comment '回调密钥',
+    status varchar(32) not null comment '状态',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_subscription_endpoint_endpoint_id (endpoint_id)
+) comment='订阅回调端点表';
+
+create table if not exists subscription_task (
+    id bigint primary key auto_increment comment '主键',
+    subscription_task_id varchar(64) not null comment '订阅任务编号',
+    application_order_no varchar(64) not null comment '申请单号',
+    asset_name varchar(128) not null comment '资产名称',
+    endpoint_id varchar(64) not null comment '端点编号',
+    schedule_expression varchar(64) not null comment '调度表达式',
+    status varchar(32) not null comment '状态',
+    creator varchar(64) not null comment '创建人',
+    last_execution_at datetime null comment '最近执行时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_subscription_task_subscription_task_id (subscription_task_id)
+) comment='订阅任务表';
+
+create table if not exists subscription_delivery_record (
+    id bigint primary key auto_increment comment '主键',
+    delivery_id varchar(64) not null comment '交付记录编号',
+    subscription_task_id varchar(64) not null comment '订阅任务编号',
+    delivery_status varchar(32) not null comment '交付状态',
+    payload_summary varchar(255) null comment '载荷摘要',
+    delivered_at datetime not null comment '交付时间',
+    unique key uk_subscription_delivery_record_delivery_id (delivery_id)
+) comment='订阅交付记录表';
+
+create table if not exists subscription_callback_log (
+    id bigint primary key auto_increment comment '主键',
+    callback_log_id varchar(64) not null comment '回调日志编号',
+    subscription_task_id varchar(64) not null comment '订阅任务编号',
+    endpoint_id varchar(64) not null comment '端点编号',
+    callback_status varchar(32) not null comment '回调状态',
+    retry_count int not null default 0 comment '重试次数',
+    response_summary varchar(255) null comment '响应摘要',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_subscription_callback_log_callback_log_id (callback_log_id)
+) comment='订阅回调日志表';
+
+create table if not exists login_audit_log (
+    id bigint primary key auto_increment comment '主键',
+    tenant_id varchar(64) null comment '租户编号',
+    username varchar(64) not null comment '账号',
+    user_type varchar(32) not null comment '用户类型',
+    success_flag tinyint(1) not null comment '是否成功',
+    error_message varchar(255) null comment '错误信息',
+    created_at datetime not null default current_timestamp comment '创建时间'
+) comment='登录审计日志表';
+
+create table if not exists operation_audit_log (
+    id bigint primary key auto_increment comment '主键',
+    operation_id varchar(64) not null comment '操作编号',
+    business_type varchar(64) not null comment '业务类型',
+    business_id varchar(64) null comment '业务编号',
+    operation_name varchar(128) not null comment '操作名称',
+    operator_name varchar(64) not null comment '操作人',
+    result_status varchar(32) not null comment '结果状态',
+    detail_summary varchar(255) null comment '详情摘要',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_operation_audit_log_operation_id (operation_id)
+) comment='操作审计日志表';
+
+create table if not exists notification_record (
+    id bigint primary key auto_increment comment '主键',
+    notification_id varchar(64) not null comment '通知编号',
+    recipient varchar(64) not null comment '接收人',
+    title varchar(128) not null comment '标题',
+    content varchar(255) not null comment '内容',
+    read_flag tinyint(1) not null default 0 comment '是否已读',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_notification_record_notification_id (notification_id)
+) comment='通知记录表';

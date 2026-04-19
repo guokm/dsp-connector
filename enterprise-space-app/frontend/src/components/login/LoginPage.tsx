@@ -7,11 +7,20 @@ import {
   TeamOutlined,
   UserOutlined
 } from "@ant-design/icons";
-import { Button, Card, Checkbox, Col, Form, Input, Row, Segmented, Space, Tag, Typography } from "antd";
+import { App, Button, Card, Checkbox, Col, Form, Input, Row, Segmented, Space, Spin, Tag, Typography } from "antd";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getIdentitySources, login } from "@/lib/api/auth";
+import { saveSession } from "@/lib/session";
+import { IdentitySource } from "@/lib/types";
 
 type LoginMode = "internal" | "partner";
+type LoginFormValues = {
+  tenantCode: string;
+  username: string;
+  password: string;
+};
 
 const loginHighlights = [
   { label: "接入资产", value: "1,248", hint: "覆盖风控、供应链、经营分析三大主题域" },
@@ -32,12 +41,68 @@ const featureCards = [
   }
 ];
 
+/**
+ * 登录页组件。
+ */
 export function LoginPage() {
+  const { message } = App.useApp();
+  const router = useRouter();
+  const [form] = Form.useForm<LoginFormValues>();
+  const tenantCode = Form.useWatch("tenantCode", form);
   const [mode, setMode] = useState<LoginMode>("internal");
+  const [identitySources, setIdentitySources] = useState<IdentitySource[]>([]);
+  const [identityLoading, setIdentityLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const submitLabel = useMemo(
     () => (mode === "internal" ? "进入员工工作台" : "进入伙伴工作台"),
     [mode]
   );
+
+  useEffect(() => {
+    // 根据登录入口类型自动带出演示账号，便于当前阶段直接体验联调效果。
+    form.setFieldsValue({
+      tenantCode: mode === "internal" ? "tenant-platform" : "tenant-partner-a",
+      username: mode === "internal" ? "admin" : "partner.admin",
+      password: "123456"
+    });
+  }, [form, mode]);
+
+  useEffect(() => {
+    if (!tenantCode) {
+      setIdentitySources([]);
+      return;
+    }
+    void loadIdentitySources(tenantCode);
+  }, [tenantCode]);
+
+  async function handleSubmit(values: LoginFormValues) {
+    setSubmitting(true);
+    try {
+      const session = await login({
+        ...values,
+        userType: mode === "internal" ? "INTERNAL" : "PARTNER"
+      });
+      saveSession(session);
+      message.success(`欢迎回来，${session.displayName}`);
+      router.replace(session.redirectPath || "/home");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "登录失败，请稍后重试");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function loadIdentitySources(tenantId: string) {
+    try {
+      setIdentityLoading(true);
+      const sources = await getIdentitySources(tenantId);
+      setIdentitySources(sources);
+    } catch {
+      setIdentitySources([]);
+    } finally {
+      setIdentityLoading(false);
+    }
+  }
 
   return (
     <div className="login-shell">
@@ -214,14 +279,54 @@ export function LoginPage() {
             />
           </div>
 
-          <Form layout="vertical" requiredMark={false} style={{ marginTop: 24 }}>
-            <Form.Item label="租户编码">
+          <Form
+            form={form}
+            layout="vertical"
+            requiredMark={false}
+            style={{ marginTop: 24 }}
+            onFinish={(values) => {
+              void handleSubmit(values);
+            }}
+          >
+            <Form.Item label="租户编码" name="tenantCode" rules={[{ required: true, message: "请输入租户编码" }]}>
               <Input placeholder={mode === "internal" ? "请输入企业租户编码" : "请输入伙伴租户编码"} />
             </Form.Item>
-            <Form.Item label={mode === "internal" ? "员工账号" : "伙伴账号"}>
+            <div
+              style={{
+                marginTop: -8,
+                marginBottom: 16,
+                padding: 12,
+                border: "1px solid #E5E6EB",
+                borderRadius: 12,
+                background: "#F8FAFD"
+              }}
+            >
+              <div style={{ fontWeight: 600, color: "#1D2129" }}>统一身份入口</div>
+              <div className="section-caption" style={{ marginTop: 4 }}>
+                当前租户已配置的身份源会显示在这里，当前阶段先走本地账号联调。
+              </div>
+              <div style={{ marginTop: 10 }}>
+                {identityLoading ? (
+                  <Spin size="small" />
+                ) : identitySources.length > 0 ? (
+                  <Space size={[8, 8]} wrap>
+                    {identitySources.map((item) => (
+                      <Tag key={item.idpCode} color={item.enabledFlag ? "blue" : "default"}>
+                        {item.displayName} / {item.idpType}
+                      </Tag>
+                    ))}
+                  </Space>
+                ) : (
+                  <Typography.Text style={{ color: "#86909C", fontSize: 12 }}>
+                    当前租户暂无可展示的身份源配置。
+                  </Typography.Text>
+                )}
+              </div>
+            </div>
+            <Form.Item label={mode === "internal" ? "员工账号" : "伙伴账号"} name="username" rules={[{ required: true, message: "请输入登录账号" }]}>
               <Input prefix={<UserOutlined />} placeholder="请输入账号" />
             </Form.Item>
-            <Form.Item label="登录密码">
+            <Form.Item label="登录密码" name="password" rules={[{ required: true, message: "请输入登录密码" }]}>
               <Input.Password prefix={<LockOutlined />} placeholder="请输入密码" />
             </Form.Item>
 
@@ -234,17 +339,24 @@ export function LoginPage() {
               }}
             >
               <Checkbox defaultChecked>记住我的租户与账号</Checkbox>
-              <Link href="/home" style={{ color: "#1677FF", fontSize: 12 }}>
-                忘记密码或联系管理员
+              <Link href="http://localhost:8096/swagger-ui.html" target="_blank" style={{ color: "#1677FF", fontSize: 12 }}>
+                查看后端 Swagger
               </Link>
             </div>
 
-            <Button type="primary" block size="large" icon={<ArrowRightOutlined />} href="/home">
+            <Button
+              type="primary"
+              block
+              size="large"
+              icon={<ArrowRightOutlined />}
+              htmlType="submit"
+              loading={submitting}
+            >
               {submitLabel}
             </Button>
 
-            <Button block size="large" style={{ marginTop: 12 }}>
-              使用统一身份源登录
+            <Button block size="large" style={{ marginTop: 12 }} href="http://localhost:8096/swagger-ui.html" target="_blank">
+              查看身份与接口调试入口
             </Button>
           </Form>
 

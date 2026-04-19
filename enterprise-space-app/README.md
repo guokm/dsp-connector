@@ -87,7 +87,60 @@
 3. [backend/TDS-INTEGRATION.md](/Users/guokemeng/own/code/dsp-connector/enterprise-space-app/backend/TDS-INTEGRATION.md)
    应用层与可信数据空间底座的详细对接设计，覆盖 SDK 方法、对象映射、调用链和补偿策略。
 
-## 7. 推荐目录
+## 7. 当前已落地能力
+
+### 7.1 后端
+
+1. Spring Boot 3.4.7 / JDK 21 工程骨架
+2. 基于 MySQL `escb` 的登录、当前用户、首页工作台、目录、资产发布单、数据申请单、审批待办接口
+3. Swagger / OpenAPI 文档
+4. MyBatis-Plus 实体、Mapper、仓储、分页配置与 SQL 初始化脚本
+5. 登录会话持久化、业务单据持久化、审批待办持久化与集成审计落库
+6. TDS 集成层骨架与 typed client 封装
+
+### 7.2 前端
+
+1. Next.js + TypeScript + Ant Design 工程骨架
+2. 登录页
+3. 首页工作台
+4. 数据目录页
+5. 数据申请页
+6. 资产发布页
+7. 待我审批页
+8. 会话存储、业务单据创建与 API 请求封装
+
+## 8. Swagger 与页面入口
+
+1. 后端 Swagger：`http://localhost:8096/swagger-ui.html`
+2. 前端登录页：`http://localhost:3000/login`
+3. 前端首页：`http://localhost:3000/home`
+4. 前端目录页：`http://localhost:3000/catalog`
+5. 前端数据申请页：`http://localhost:3000/applications`
+6. 前端资产发布页：`http://localhost:3000/publish`
+7. 前端待我审批页：`http://localhost:3000/approvals`
+
+## 9. 启动脚本
+
+脚本目录：
+
+`enterprise-space-app/scripts`
+
+包含：
+
+1. `bootstrap-sdk.sh`
+2. `start-backend.sh`
+3. `start-frontend.sh`
+4. `verify.sh`
+
+后端默认数据库参数：
+
+1. Host：`127.0.0.1`
+2. Port：`3306`
+3. Database：`escb`
+4. Username：`root`
+5. Password：`rootroot`
+
+## 10. 推荐目录
 
 ```text
 enterprise-space-app/
@@ -111,7 +164,7 @@ enterprise-space-app/
     src
 ```
 
-## 8. 一期目标
+## 11. 一期目标
 
 一期目标不是做一个“大而全”的中台，而是先形成企业级可用的最小闭环：
 
@@ -122,7 +175,7 @@ enterprise-space-app/
 5. 能看到订阅结果、回调记录和使用留痕
 6. 能通过应用层统一封装底座能力，不直接暴露底层复杂协议模型
 
-## 9. 交付原则
+## 12. 交付原则
 
 后续进入编码阶段时，每个需求至少同步交付：
 
