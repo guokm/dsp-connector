@@ -1,1 +1,0 @@
-import{a as e,p as n}from"./client-C7ZHbzeH.js";function a(){return e("/assets")}function i(s){return n("/assets/publish",s)}function o(){return e("/assets/reviews")}function u(s,t){return n(`/assets/${s}/approve`,t)}function p(s,t){return n(`/assets/${s}/reject`,t)}function c(){return e("/tds/integrations")}export{c as a,o as b,u as c,a as g,i as p,p as r};
