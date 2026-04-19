@@ -1,0 +1,134 @@
+# enterprise-space-app
+
+## 1. 项目定位
+
+`enterprise-space-app` 是建立在当前 TDS 可信数据空间底座之上的企业级应用层，定位为：
+
+`企业统一身份中心 + 内外部协同门户`
+
+它不替代现有平台控制台，而是面向企业内部员工、租户管理员、数据运营人员、审批人员和外部伙伴，提供统一登录、租户与组织管理、资产发布、数据申请、审批协同、订阅回调、使用记录与审计查询等业务化能力。
+
+## 2. 设计依据
+
+本目录下详细设计同时遵循以下约束：
+
+1. [PROJECT_RULES.md](/Users/guokemeng/own/code/dsp-connector/enterprise-space-app/PROJECT_RULES.md)
+2. [生产级架构蓝图与模块拆分.md](/Users/guokemeng/own/code/dsp-connector/docs/V2.0/生产级架构蓝图与模块拆分.md)
+3. [企业统一身份与内外部协同应用模块完整设计.md](/Users/guokemeng/own/code/dsp-connector/docs/V2.0/企业统一身份与内外部协同应用模块完整设计.md)
+
+## 3. 技术选型
+
+### 3.1 后端
+
+1. Java 21
+2. Spring Boot 3.4.7
+3. Spring Security 6
+4. MyBatis-Plus
+5. MySQL 8
+6. Redis
+7. OpenFeign 或 RestClient
+8. `tds-business-sdk`
+
+### 3.2 前端
+
+1. Next.js
+2. TypeScript
+3. Ant Design
+4. Ant Design ProComponents
+5. Ant Design Charts / ECharts
+6. Tailwind CSS（可选，仅做少量布局微调）
+
+## 4. 部署形态
+
+一期建议采用：
+
+`模块化单体 + 前后端分离`
+
+原因：
+
+1. 统一身份、租户、门户、申请审批和订阅回调之间耦合度高
+2. 当前仓库已经具备底座层模块，应用层优先收敛业务边界而不是过早拆微服务
+3. 更利于按 `PROJECT_RULES.md` 统一 DTO、VO、Entity、API 和 SQL 规范
+
+后续可按业务量拆分为：
+
+1. `identity-center-service`
+2. `collaboration-portal-service`
+3. `approval-and-subscription-service`
+
+## 5. 应用边界
+
+### 5.1 应用层负责
+
+1. 企业员工 IAM
+2. 外部伙伴 IAM
+3. 多租户、组织、部门、岗位、角色与应用授权
+4. 数据目录业务化展示
+5. 资产发布入口
+6. 数据申请与审批
+7. 订阅、回调、使用记录和消息中心
+8. 面向员工和伙伴的统一前端门户
+
+### 5.2 底座层负责
+
+1. EDC 控制面、协议面和数据面
+2. DID、VC、trusted issuer、STS 等可信主体身份
+3. 底层资产、策略、合同和交换编排
+4. 钱包、分账、链上可信事实
+5. 联邦目录、节点目录、数据源接入和数据传输
+6. 平台级可观测、告警、补偿、计价与账单
+
+## 6. 文档结构
+
+1. [backend/DESIGN.md](/Users/guokemeng/own/code/dsp-connector/enterprise-space-app/backend/DESIGN.md)
+   后端详细设计，覆盖模块分层、数据模型、接口、集成、安全与部署。
+2. [frontend/DESIGN.md](/Users/guokemeng/own/code/dsp-connector/enterprise-space-app/frontend/DESIGN.md)
+   前端详细设计，覆盖页面、路由、API、状态管理、组件和交互规范。
+3. [backend/TDS-INTEGRATION.md](/Users/guokemeng/own/code/dsp-connector/enterprise-space-app/backend/TDS-INTEGRATION.md)
+   应用层与可信数据空间底座的详细对接设计，覆盖 SDK 方法、对象映射、调用链和补偿策略。
+
+## 7. 推荐目录
+
+```text
+enterprise-space-app/
+  README.md
+  PROJECT_RULES.md
+  backend/
+    DESIGN.md
+    TDS-INTEGRATION.md
+  frontend/
+    DESIGN.md
+```
+
+后续开始编码时建议演进为：
+
+```text
+enterprise-space-app/
+  backend/
+    src/main/java/org/tds/enterprise
+    src/main/resources
+  frontend/
+    src
+```
+
+## 8. 一期目标
+
+一期目标不是做一个“大而全”的中台，而是先形成企业级可用的最小闭环：
+
+1. 内部员工可统一登录
+2. 外部伙伴可受邀接入
+3. 能按租户识别内部与外部身份
+4. 能浏览目录、发布资产、提交申请和处理审批
+5. 能看到订阅结果、回调记录和使用留痕
+6. 能通过应用层统一封装底座能力，不直接暴露底层复杂协议模型
+
+## 9. 交付原则
+
+后续进入编码阶段时，每个需求至少同步交付：
+
+1. 后端代码
+2. 前端代码
+3. SQL 脚本
+4. 路由、导航、权限
+5. 文档更新
+6. 验证记录
