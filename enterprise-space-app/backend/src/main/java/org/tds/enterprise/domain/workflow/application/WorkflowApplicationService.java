@@ -3,7 +3,10 @@ package org.tds.enterprise.domain.workflow.application;
 import org.springframework.stereotype.Service;
 import org.tds.enterprise.domain.applicationform.infrastructure.persistence.repository.ApplicationFormRepository;
 import org.tds.enterprise.domain.audit.application.AuditTrailService;
+import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.DataApplicationOrderEntity;
 import org.tds.enterprise.domain.portal.infrastructure.persistence.repository.PortalRepository;
+import org.tds.enterprise.domain.subscription.infrastructure.persistence.repository.SubscriptionRepository;
+import org.tds.enterprise.domain.trust.application.TrustAccessGuardService;
 import org.tds.enterprise.domain.workflow.contract.dto.WorkflowActionDTO;
 import org.tds.enterprise.domain.workflow.infrastructure.persistence.repository.WorkflowRepository;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
@@ -20,20 +23,26 @@ public class WorkflowApplicationService {
     private final WorkflowRepository workflowRepository;
     private final PortalRepository portalRepository;
     private final ApplicationFormRepository applicationFormRepository;
+    private final SubscriptionRepository subscriptionRepository;
     private final AuditTrailService auditTrailService;
     private final BusinessIntegrationOrchestrator businessIntegrationOrchestrator;
+    private final TrustAccessGuardService trustAccessGuardService;
 
     public WorkflowApplicationService(
             WorkflowRepository workflowRepository,
             PortalRepository portalRepository,
             ApplicationFormRepository applicationFormRepository,
+            SubscriptionRepository subscriptionRepository,
             AuditTrailService auditTrailService,
-            BusinessIntegrationOrchestrator businessIntegrationOrchestrator) {
+            BusinessIntegrationOrchestrator businessIntegrationOrchestrator,
+            TrustAccessGuardService trustAccessGuardService) {
         this.workflowRepository = workflowRepository;
         this.portalRepository = portalRepository;
         this.applicationFormRepository = applicationFormRepository;
+        this.subscriptionRepository = subscriptionRepository;
         this.auditTrailService = auditTrailService;
         this.businessIntegrationOrchestrator = businessIntegrationOrchestrator;
+        this.trustAccessGuardService = trustAccessGuardService;
     }
 
     public Object listInstances(PageQueryDTO queryDTO) {
@@ -76,6 +85,13 @@ public class WorkflowApplicationService {
             workflowRepository.deleteTask(task.getTaskId());
             workflowRepository.updateInstanceStage(instance.getInstanceId(), "完成", "APPROVED");
             var order = portalRepository.findPublishOrderEntity(task.getOrderNo());
+            trustAccessGuardService.requirePartnerTrustedAccess(
+                    order.getOrgId(),
+                    "tds-asset-api",
+                    "asset:publish",
+                    "ASSET_PUBLISH",
+                    order.getPublishOrderNo(),
+                    context.displayName());
             var result = businessIntegrationOrchestrator.publishApprovedOrder(order, context);
             auditTrailService.recordOperation("ASSET_PUBLISH", task.getOrderNo(), "审批通过", context.displayName(), "SUCCESS", result.summary());
             auditTrailService.notifyUser(context.displayName(), "资产发布审批完成", "发布单 %s 已审批通过，%s。".formatted(task.getOrderNo(), result.summary()));
@@ -101,8 +117,41 @@ public class WorkflowApplicationService {
 
         workflowRepository.deleteTask(task.getTaskId());
         workflowRepository.updateInstanceStage(instance.getInstanceId(), "完成", "APPROVED");
-        portalRepository.updateApplicationOrderStatus(task.getOrderNo(), "已通过", "交换中");
         var order = portalRepository.findApplicationOrderEntity(task.getOrderNo());
+        if (isSubscriptionOrder(order)) {
+            var accessGrant = trustAccessGuardService.requirePartnerTrustedAccess(
+                    order.getOrgId(),
+                    "tds-subscription-api",
+                    "subscription:create",
+                    "DATA_APPLICATION",
+                    order.getApplicationOrderNo(),
+                    context.displayName());
+            if (accessGrant.required()) {
+                portalRepository.updateApplicationTrustResult(order.getApplicationOrderNo(), accessGrant.credentialId(), accessGrant.stsGrantId(), "TRUSTED");
+            }
+            var subscriptionTask = subscriptionRepository.createTaskForApprovedApplication(order, context.displayName());
+            var summary = "已创建订阅任务 %s，按 %s 调度推送。".formatted(
+                    subscriptionTask.getSubscriptionTaskId(),
+                    subscriptionTask.getScheduleExpression());
+            portalRepository.updateApplicationOrderStatus(task.getOrderNo(), "已通过", "订阅中");
+            portalRepository.updateApplicationSubscriptionResult(task.getOrderNo(), "订阅中", summary, subscriptionTask.getSubscriptionTaskId());
+            applicationFormRepository.updateExecutionRecord(task.getOrderNo(), "SUBSCRIPTION", "RUNNING", summary, null);
+            auditTrailService.recordOperation("DATA_APPLICATION", task.getOrderNo(), "终审通过", context.displayName(), "SUCCESS", summary);
+            auditTrailService.notifyUser(context.displayName(), "申请执行状态更新", "申请单 %s 已审批通过，%s".formatted(task.getOrderNo(), summary));
+            auditTrailService.notifyUser(order.getApplicant(), "申请执行状态更新", "申请单 %s %s".formatted(task.getOrderNo(), summary));
+            return;
+        }
+        portalRepository.updateApplicationOrderStatus(task.getOrderNo(), "已通过", "交换中");
+        var accessGrant = trustAccessGuardService.requirePartnerTrustedAccess(
+                order.getOrgId(),
+                "tds-exchange-api",
+                "exchange:start",
+                "DATA_APPLICATION",
+                order.getApplicationOrderNo(),
+                context.displayName());
+        if (accessGrant.required()) {
+            portalRepository.updateApplicationTrustResult(order.getApplicationOrderNo(), accessGrant.credentialId(), accessGrant.stsGrantId(), "TRUSTED");
+        }
         var result = businessIntegrationOrchestrator.startApprovedExchange(order, context);
         auditTrailService.recordOperation("DATA_APPLICATION", task.getOrderNo(), "终审通过", context.displayName(), "SUCCESS", result.summary());
         auditTrailService.notifyUser(context.displayName(), "申请执行状态更新", "申请单 %s 已审批通过，%s。".formatted(task.getOrderNo(), result.summary()));
@@ -205,6 +254,10 @@ public class WorkflowApplicationService {
                 businessId.startsWith("PUB-")
                         ? portalRepository.findPublishOrderEntity(businessId).getTenantId()
                         : portalRepository.findApplicationOrderEntity(businessId).getTenantId());
+    }
+
+    private boolean isSubscriptionOrder(DataApplicationOrderEntity order) {
+        return order != null && "SUBSCRIPTION".equalsIgnoreCase(order.getExecutionType());
     }
 
     private org.tds.enterprise.foundation.tenant.TenantContext requireAuthenticated() {

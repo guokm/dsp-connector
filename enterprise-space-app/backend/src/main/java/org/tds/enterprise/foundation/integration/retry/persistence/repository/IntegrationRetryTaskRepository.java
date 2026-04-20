@@ -129,13 +129,15 @@ public class IntegrationRetryTaskRepository {
     }
 
     public void markSuccess(Long id) {
-        var entity = integrationRetryTaskMapper.selectById(id);
-        if (entity == null) {
+        if (id == null) {
             return;
         }
-        entity.setTaskStatus("SUCCESS");
-        entity.setUpdatedAt(LocalDateTime.now());
-        integrationRetryTaskMapper.updateById(entity);
+        integrationRetryTaskMapper.update(null, Wrappers.<IntegrationRetryTaskEntity>lambdaUpdate()
+                .eq(IntegrationRetryTaskEntity::getId, id)
+                .set(IntegrationRetryTaskEntity::getTaskStatus, "SUCCESS")
+                .set(IntegrationRetryTaskEntity::getNextRetryAt, null)
+                .set(IntegrationRetryTaskEntity::getLastErrorMessage, null)
+                .set(IntegrationRetryTaskEntity::getUpdatedAt, LocalDateTime.now()));
     }
 
     public void markFailure(Long id, String errorMessage, long retryDelaySeconds) {

@@ -30,6 +30,8 @@ server:
 enterprise:
   security:
     require-authentication: true
+    # 写请求幂等窗口，客户端带 X-Idempotency-Key 时生效。
+    idempotency-ttl-seconds: 600
   integration:
     tds:
       management-base-url: http://localhost:8182/api/management

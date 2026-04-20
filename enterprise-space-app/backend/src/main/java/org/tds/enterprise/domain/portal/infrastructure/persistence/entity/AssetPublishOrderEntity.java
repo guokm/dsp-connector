@@ -23,6 +23,10 @@ public class AssetPublishOrderEntity {
     private String approvalStatus;
     private String publishStatus;
     private String assetId;
+    private String policyTemplateId;
+    private String policyTemplateCode;
+    private String contractTemplateId;
+    private String contractTemplateCode;
     private String policyId;
     private String contractDefinitionIds;
     private String integrationStatus;

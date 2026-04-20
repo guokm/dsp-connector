@@ -15,8 +15,31 @@ public class TdsIdentityClient {
         return client.registerDid(request);
     }
 
+    public TdsTypedSpaceClient.IdentityIssuerStatusResponse getIssuerStatus() {
+        return client.getIdentityIssuerStatus();
+    }
+
+    public TdsTypedSpaceClient.DidRegistrationResponse resolveDid(String did) {
+        return client.resolveDid(did);
+    }
+
     public TdsTypedSpaceClient.IdentityProfileRecord upsertIdentityProfile(
             TdsTypedSpaceClient.IdentityProfileRequest request) {
         return client.upsertIdentityProfile(request);
+    }
+
+    public TdsTypedSpaceClient.IdentityCredentialRecord issueCredential(
+            TdsTypedSpaceClient.IdentityCredentialIssueRequest request) {
+        return client.issueIdentityCredential(request);
+    }
+
+    public TdsTypedSpaceClient.IdentityCredentialRecord getCredential(String credentialId) {
+        return client.getIdentityCredential(credentialId);
+    }
+
+    public TdsTypedSpaceClient.IdentityCredentialRecord revokeCredential(
+            String credentialId,
+            TdsTypedSpaceClient.IdentityCredentialRevokeRequest request) {
+        return client.revokeIdentityCredential(credentialId, request);
     }
 }

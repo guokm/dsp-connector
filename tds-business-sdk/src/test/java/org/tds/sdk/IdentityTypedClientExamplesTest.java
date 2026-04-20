@@ -57,7 +57,9 @@ class IdentityTypedClientExamplesTest extends AbstractTypedClientHttpTest {
                 Map.of("industry", "finance", "memberLevel", "gold")));
 
         // Assert
-        assertTrue(server.lastRequest().body().contains("\"identityFields\":{\"industry\":\"finance\",\"memberLevel\":\"gold\"}"));
+        assertTrue(server.lastRequest().body().contains("\"identityFields\""));
+        assertTrue(server.lastRequest().body().contains("\"industry\":\"finance\""));
+        assertTrue(server.lastRequest().body().contains("\"memberLevel\":\"gold\""));
         assertEquals("identity-provider-001", result.identityId());
         assertEquals("finance", String.valueOf(result.identityFields().get("industry")));
     }

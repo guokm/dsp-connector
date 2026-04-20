@@ -31,6 +31,7 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
             "/api/enterprise-space/iam/idp/list",
             "/api/enterprise-space/iam/idp/authorize",
             "/api/enterprise-space/iam/idp/mockCallback",
+            "/api/enterprise-space/iam/idp/callback",
             "/api/enterprise-space/identity-source/list");
 
     @Override
@@ -81,6 +82,8 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
                 || match(requestPath, "/api/enterprise-space/employee-user/**")
                 || match(requestPath, "/api/enterprise-space/role/**")
                 || match(requestPath, "/api/enterprise-space/tenant-application/**")
+                || match(requestPath, "/api/enterprise-space/catalog-governance/**")
+                || match(requestPath, "/api/enterprise-space/trust/**")
                 || match(requestPath, "/api/enterprise-space/audit/**")) {
             return hasAnyRole(roleCodes, "ROLE_APPROVER");
         }

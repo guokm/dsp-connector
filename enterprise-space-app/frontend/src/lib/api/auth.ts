@@ -2,6 +2,7 @@ import { request } from "@/lib/request";
 import {
   IdentitySourceAuthorizeRequest,
   IdentitySourceAuthorizeResponse,
+  IdentitySourceCallbackRequest,
   IdentitySourceMockCallbackRequest,
   IdentitySource,
   LoginRequest,
@@ -72,6 +73,16 @@ export function authorizeIdentitySource(data: IdentitySourceAuthorizeRequest) {
  */
 export function completeIdentitySourceMockCallback(data: IdentitySourceMockCallbackRequest) {
   return request<LoginResponse>("/api/enterprise-space/iam/idp/mockCallback", {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+}
+
+/**
+ * 完成真实 OIDC / OAuth2 身份源回调。
+ */
+export function completeIdentitySourceCallback(data: IdentitySourceCallbackRequest) {
+  return request<LoginResponse>("/api/enterprise-space/iam/idp/callback", {
     method: "POST",
     body: JSON.stringify(data)
   });

@@ -64,10 +64,13 @@ export function deleteAssetDraft(draftId: string) {
 /**
  * 提交资产发布。
  */
-export function submitAssetPublish(draftId: string) {
+export function submitAssetPublish(
+  draftId: string,
+  template?: { policyTemplateCode?: string; contractTemplateCode?: string }
+) {
   return request<AssetPublishSummary>("/api/enterprise-space/asset-draft/submitPublish", {
     method: "POST",
-    body: JSON.stringify({ draftId })
+    body: JSON.stringify({ draftId, ...template })
   });
 }
 

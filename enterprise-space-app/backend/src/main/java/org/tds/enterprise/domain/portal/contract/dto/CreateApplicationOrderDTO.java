@@ -10,5 +10,11 @@ import jakarta.validation.constraints.NotBlank;
 public record CreateApplicationOrderDTO(
         @Schema(description = "资产名称", example = "客户经营评分标签")
         @NotBlank(message = "资产名称不能为空")
-        String assetName) {
+        String assetName,
+        @Schema(description = "审批通过后的执行类型：EXCHANGE=立即交换，SUBSCRIPTION=创建订阅任务", example = "EXCHANGE")
+        String executionType,
+        @Schema(description = "订阅回调端点编号，执行类型为 SUBSCRIPTION 时使用", example = "endpoint-001")
+        String subscriptionEndpointId,
+        @Schema(description = "订阅调度表达式，支持五段 cron 或 PT/30m/6h/1d 等简写", example = "30m")
+        String subscriptionScheduleExpression) {
 }

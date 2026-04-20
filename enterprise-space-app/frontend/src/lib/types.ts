@@ -76,6 +76,7 @@ export type IdentitySourceAuthorizeResponse = {
   callbackPath: string;
   mockExternalUserCode: string;
   mockDisplayName: string;
+  authorizationUrl?: string | null;
   expireAt: string;
 };
 
@@ -86,6 +87,16 @@ export type IdentitySourceMockCallbackRequest = {
   ticketNo: string;
   externalUserCode?: string;
   displayName?: string;
+};
+
+/**
+ * 身份源真实回调请求参数。
+ */
+export type IdentitySourceCallbackRequest = {
+  state: string;
+  code?: string;
+  error?: string;
+  errorDescription?: string;
 };
 
 /**
@@ -172,8 +183,12 @@ export type CatalogAsset = {
   assetName: string;
   themeDomain: string;
   providerName: string;
+  ownerDepartment: string;
   sensitivityLevel: string;
   status: string;
+  applyStatus: string;
+  governanceStatus: string;
+  governanceMessage: string;
   description: string;
   updatedAt: string;
 };
@@ -203,8 +218,40 @@ export type CatalogPolicyView = {
  * 目录详情信息。
  */
 export type CatalogDetail = CatalogAsset & {
+  lastGovernedBy: string;
+  lastGovernedAt: string;
   fields: CatalogField[];
   policyViews: CatalogPolicyView[];
+};
+
+/**
+ * 目录治理动作记录。
+ */
+export type CatalogGovernanceRecord = {
+  recordId: string;
+  assetId: string;
+  assetName: string;
+  operation: string;
+  fromStatus: string;
+  toStatus: string;
+  reason: string;
+  operator: string;
+  operatedAt: string;
+};
+
+/**
+ * 策略或合同模板。
+ */
+export type CatalogTemplate = {
+  templateId: string;
+  templateType: string;
+  templateCode: string;
+  templateName: string;
+  description: string;
+  templateContent: string;
+  status: string;
+  createdBy: string;
+  updatedAt: string;
 };
 
 /**
@@ -216,6 +263,10 @@ export type AssetPublishSummary = {
   submitter: string;
   status: string;
   publishStatus: string;
+  policyTemplateCode: string | null;
+  contractTemplateCode: string | null;
+  policyId: string | null;
+  contractDefinitionIds: string | null;
   updatedAt: string;
 };
 
@@ -287,11 +338,17 @@ export type ApplicationDetail = {
   negotiationId: string | null;
   contractId: string | null;
   transferId: string | null;
+  subscriptionTaskId: string | null;
+  subscriptionEndpointId: string | null;
+  subscriptionScheduleExpression: string | null;
   approvalTicket: string | null;
   useStartDate: string;
   useEndDate: string;
   dataScope: string | null;
   executionMessage: string | null;
+  trustedCredentialId: string | null;
+  stsGrantId: string | null;
+  trustStatus: string | null;
   updatedAt: string;
   items: ApplicationItem[];
   attachments: ApplicationAttachment[];
@@ -586,6 +643,76 @@ export type WalletSettlementRecord = {
 };
 
 /**
+ * 可信签发方。
+ */
+export type TrustedIssuer = {
+  issuerId: string;
+  issuerDid: string;
+  issuerName: string;
+  trustStatus: string;
+  supportedCredentialTypes: string | null;
+  lastCheckStatus: string | null;
+  lastCheckMessage: string | null;
+  lastCheckedAt: string;
+  updatedAt: string;
+};
+
+/**
+ * 可信身份凭证。
+ */
+export type TrustedCredential = {
+  credentialId: string;
+  identityId: string;
+  partnerOrgId: string;
+  participantId: string | null;
+  did: string;
+  issuerDid: string | null;
+  issuerName: string | null;
+  credentialType: string;
+  vcFormat: string;
+  credentialStatus: string;
+  credentialHash: string | null;
+  issuedAt: string | null;
+  expirationDate: string | null;
+  revokedAt: string | null;
+  revocationReason: string | null;
+  verifyStatus: string | null;
+  lastVerifiedAt: string;
+  rawSummary: string | null;
+  updatedAt: string;
+};
+
+/**
+ * STS 访问授权。
+ */
+export type StsAccessGrant = {
+  grantId: string;
+  partnerOrgId: string;
+  credentialId: string;
+  subjectDid: string;
+  audience: string;
+  scope: string;
+  tokenFingerprint: string;
+  status: string;
+  issuedAt: string;
+  expiresAt: string;
+};
+
+/**
+ * STS 票据签发结果。
+ */
+export type StsToken = {
+  grantId: string;
+  accessToken: string;
+  tokenFingerprint: string;
+  tokenType: string;
+  audience: string;
+  scope: string;
+  issuedAt: string;
+  expiresAt: string;
+};
+
+/**
  * 审计通知记录。
  */
 export type NotificationRecord = {
@@ -651,4 +778,9 @@ export type IntegrationAuditRecord = {
  */
 export type CreateBusinessOrderRequest = {
   assetName: string;
+  policyTemplateCode?: string;
+  contractTemplateCode?: string;
+  executionType?: "EXCHANGE" | "SUBSCRIPTION";
+  subscriptionEndpointId?: string;
+  subscriptionScheduleExpression?: string;
 };

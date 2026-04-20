@@ -122,6 +122,11 @@ export function LoginPage() {
         userType: mode === "internal" ? "INTERNAL" : "PARTNER",
         redirectUri: "/home"
       });
+      if (ticket.authorizationUrl) {
+        // 生产身份源返回标准授权地址时，浏览器直接跳转到企业 IdP。
+        window.location.assign(ticket.authorizationUrl);
+        return;
+      }
       const search = new URLSearchParams({
         ticketNo: ticket.ticketNo,
         externalUserCode: ticket.mockExternalUserCode,
@@ -428,7 +433,7 @@ export function LoginPage() {
               >
                 <div style={{ fontWeight: 600, color: "#1D2129" }}>外部身份源登录</div>
                 <div className="section-caption" style={{ marginTop: 4 }}>
-                  OIDC / OAuth2 等跳转型身份源会在演示环境走一条模拟回调链路。
+                  OIDC / OAuth2 等跳转型身份源优先走真实授权地址；未配置真实端点时保留本地模拟回调。
                 </div>
                 <Space direction="vertical" size={12} style={{ marginTop: 12, width: "100%" }}>
                   {redirectIdentitySources.map((item) => (

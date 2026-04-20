@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.tds.enterprise.domain.audit.application.AuditTrailService;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceAuthorizeDTO;
+import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceMockCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.LoginDTO;
 import org.tds.enterprise.domain.identity.contract.dto.RefreshTokenRequestDTO;
@@ -15,11 +16,15 @@ import org.tds.enterprise.domain.identity.contract.vo.MenuItemVO;
 import org.tds.enterprise.domain.identity.contract.vo.MeProfileVO;
 import org.tds.enterprise.domain.identity.contract.vo.PermissionPointVO;
 import org.tds.enterprise.domain.identity.contract.vo.RefreshTokenVO;
+import org.tds.enterprise.domain.identity.integration.ExternalIdentityProfile;
+import org.tds.enterprise.domain.identity.integration.LdapIdentityProviderClient;
+import org.tds.enterprise.domain.identity.integration.OAuthIdentityProviderClient;
 import org.tds.enterprise.domain.identity.infrastructure.persistence.entity.LoginTicketEntity;
 import org.tds.enterprise.domain.identity.model.EnterpriseUser;
 import org.tds.enterprise.domain.identity.infrastructure.persistence.repository.IdentityRepository;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.repository.PartnerRepository;
 import org.tds.enterprise.domain.tenant.application.TenantManagementService;
+import org.tds.enterprise.domain.tenant.contract.vo.IdentitySourceVO;
 import org.tds.enterprise.domain.tenant.infrastructure.persistence.repository.TenantRepository;
 import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.foundation.exception.UnauthorizedException;
@@ -44,6 +49,8 @@ public class IdentityApplicationService {
     private final AuditTrailService auditTrailService;
     private final EnterpriseSessionStore sessionStore;
     private final EnterpriseRefreshTokenStore refreshTokenStore;
+    private final OAuthIdentityProviderClient oauthIdentityProviderClient;
+    private final LdapIdentityProviderClient ldapIdentityProviderClient;
 
     public IdentityApplicationService(
             IdentityRepository identityRepository,
@@ -52,7 +59,9 @@ public class IdentityApplicationService {
             TenantManagementService tenantManagementService,
             AuditTrailService auditTrailService,
             EnterpriseSessionStore sessionStore,
-            EnterpriseRefreshTokenStore refreshTokenStore) {
+            EnterpriseRefreshTokenStore refreshTokenStore,
+            OAuthIdentityProviderClient oauthIdentityProviderClient,
+            LdapIdentityProviderClient ldapIdentityProviderClient) {
         this.identityRepository = identityRepository;
         this.tenantRepository = tenantRepository;
         this.partnerRepository = partnerRepository;
@@ -60,6 +69,8 @@ public class IdentityApplicationService {
         this.auditTrailService = auditTrailService;
         this.sessionStore = sessionStore;
         this.refreshTokenStore = refreshTokenStore;
+        this.oauthIdentityProviderClient = oauthIdentityProviderClient;
+        this.ldapIdentityProviderClient = ldapIdentityProviderClient;
     }
 
     public LoginVO login(LoginDTO loginDTO) {
@@ -67,6 +78,13 @@ public class IdentityApplicationService {
             var identitySource = resolveIdentitySource(loginDTO.tenantCode(), loginDTO.idpCode());
             if (identitySource != null && "REDIRECT".equalsIgnoreCase(identitySource.loginMode())) {
                 throw new BusinessException("当前身份源采用跳转登录，请使用身份源登录入口");
+            }
+            if (ldapIdentityProviderClient.supports(identitySource)) {
+                var profile = ldapIdentityProviderClient.authenticate(identitySource, loginDTO.username(), loginDTO.password());
+                var session = issueSessionFromExternalPasswordLogin(loginDTO, identitySource, profile);
+                auditTrailService.recordLogin(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType(), true, null);
+                recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), "LDAP 目录账号登录");
+                return session;
             }
 
             if ("PARTNER".equalsIgnoreCase(loginDTO.userType())) {
@@ -210,6 +228,9 @@ public class IdentityApplicationService {
 
         var mockUserCode = resolveMockExternalUserCode(command.userType());
         var mockDisplayName = resolveMockDisplayName(identitySource.displayName(), command.userType());
+        var authorizationUrl = oauthIdentityProviderClient.supports(identitySource)
+                ? oauthIdentityProviderClient.buildAuthorizationUrl(identitySource, ticket)
+                : null;
         return new IdentitySourceAuthorizeVO(
                 ticket.getTicketNo(),
                 ticket.getTenantId(),
@@ -220,6 +241,7 @@ public class IdentityApplicationService {
                 "/login/callback",
                 mockUserCode,
                 mockDisplayName,
+                authorizationUrl,
                 ticket.getExpireAt());
     }
 
@@ -227,35 +249,35 @@ public class IdentityApplicationService {
         var ticket = identityRepository.findLoginTicket(command.ticketNo())
                 .orElseThrow(() -> new BusinessException("登录票据不存在"));
         validateTicket(ticket);
-        ticket.setExternalUserCode(normalizeExternalUserCode(command.externalUserCode(), ticket));
-        ticket.setDisplayName(command.displayName());
-        ticket.setUsedAt(LocalDateTime.now());
-        ticket.setStatus("USED");
-        identityRepository.saveLoginTicket(ticket);
+        return completeIdentitySourceTicket(
+                ticket,
+                normalizeExternalUserCode(command.externalUserCode(), ticket),
+                command.displayName(),
+                "身份源模拟回调登录",
+                true);
+    }
 
-        if ("PARTNER".equalsIgnoreCase(ticket.getUserType())) {
-            var partnerUser = partnerRepository.findByLogin(ticket.getTenantId(), ticket.getExternalUserCode())
-                    .or(() -> partnerRepository.findFirstByTenant(ticket.getTenantId()))
-                    .orElseThrow(() -> new BusinessException("当前租户下未找到可登录的伙伴账号"));
-            var session = issuePartnerSession(
-                    partnerUser.getPartnerUserId(),
-                    partnerUser.getUsername(),
-                    partnerUser.getDisplayName(),
-                    partnerUser.getTenantId(),
-                    partnerUser.getPartnerOrgId(),
-                    CodeListHelper.split(partnerUser.getRoleCodes()),
-                    ticket.getIdpCode(),
-                    normalizeRedirectPath(ticket.getRedirectUri()));
-            recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), "身份源回调登录");
-            return session;
+    public LoginVO completeIdentitySourceCallback(IdentitySourceCallbackDTO command) {
+        if (command.error() != null && !command.error().isBlank()) {
+            throw new BusinessException("身份源授权失败：" + command.error() + " " + (command.errorDescription() == null ? "" : command.errorDescription()));
         }
-
-        var user = identityRepository.findByLogin(ticket.getTenantId(), ticket.getExternalUserCode(), ticket.getUserType())
-                .or(() -> identityRepository.findFirstByTenantAndType(ticket.getTenantId(), ticket.getUserType()))
-                .orElseThrow(() -> new BusinessException("当前租户下未找到可登录的企业账号"));
-        var session = issueInternalSession(user, ticket.getIdpCode(), normalizeRedirectPath(ticket.getRedirectUri()));
-        recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), "身份源回调登录");
-        return session;
+        var ticket = identityRepository.findLoginTicket(command.state())
+                .orElseThrow(() -> new BusinessException("登录票据不存在"));
+        validateTicket(ticket);
+        var identitySource = resolveIdentitySource(ticket.getTenantId(), ticket.getIdpCode());
+        if (identitySource == null || !Boolean.TRUE.equals(identitySource.enabledFlag())) {
+            throw new BusinessException("未找到可用的身份源配置");
+        }
+        if (!oauthIdentityProviderClient.supports(identitySource)) {
+            throw new BusinessException("当前真实回调仅支持 OIDC / OAuth2 身份源");
+        }
+        var profile = oauthIdentityProviderClient.exchangeCodeForProfile(identitySource, ticket, command.code());
+        return completeIdentitySourceTicket(
+                ticket,
+                profile.externalUserCode(),
+                profile.displayName(),
+                "身份源真实回调登录",
+                false);
     }
 
     public Object listIdentitySources(String tenantId) {
@@ -297,11 +319,81 @@ public class IdentityApplicationService {
                 .toList();
     }
 
-    private org.tds.enterprise.domain.tenant.contract.vo.IdentitySourceVO resolveIdentitySource(String tenantCodeOrId, String idpCode) {
+    private LoginVO issueSessionFromExternalPasswordLogin(LoginDTO loginDTO, IdentitySourceVO identitySource, ExternalIdentityProfile profile) {
+        var resolvedTenantId = tenantManagementService.resolveTenantId(loginDTO.tenantCode());
+        var tenantId = resolvedTenantId == null || resolvedTenantId.isBlank() ? loginDTO.tenantCode() : resolvedTenantId;
+        var profileUserCode = profile.externalUserCode();
+        var externalUserCode = profileUserCode == null || profileUserCode.isBlank() ? loginDTO.username() : profileUserCode;
+        if ("PARTNER".equalsIgnoreCase(loginDTO.userType())) {
+            var partnerUser = partnerRepository.findByLogin(tenantId, externalUserCode)
+                    .or(() -> partnerRepository.findByLogin(tenantId, loginDTO.username()))
+                    .orElseThrow(() -> new BusinessException("LDAP 已认证，但未绑定本地伙伴账号"));
+            return issuePartnerSession(
+                    partnerUser.getPartnerUserId(),
+                    partnerUser.getUsername(),
+                    partnerUser.getDisplayName(),
+                    partnerUser.getTenantId(),
+                    partnerUser.getPartnerOrgId(),
+                    CodeListHelper.split(partnerUser.getRoleCodes()),
+                    identitySource.idpCode(),
+                    DEFAULT_REDIRECT_PATH);
+        }
+        var user = identityRepository.findByLogin(tenantId, externalUserCode, loginDTO.userType())
+                .or(() -> identityRepository.findByLogin(tenantId, loginDTO.username(), loginDTO.userType()))
+                .orElseThrow(() -> new BusinessException("LDAP 已认证，但未绑定本地企业账号"));
+        return issueInternalSession(user, identitySource.idpCode(), DEFAULT_REDIRECT_PATH);
+    }
+
+    private LoginVO completeIdentitySourceTicket(
+            LoginTicketEntity ticket,
+            String externalUserCode,
+            String displayName,
+            String auditActionName,
+            boolean allowTenantFallback) {
+        if (externalUserCode == null || externalUserCode.isBlank()) {
+            throw new BusinessException("身份源未返回可识别的外部账号");
+        }
+        ticket.setExternalUserCode(externalUserCode);
+        ticket.setDisplayName(displayName);
+        ticket.setUsedAt(LocalDateTime.now());
+        ticket.setStatus("USED");
+        identityRepository.saveLoginTicket(ticket);
+
+        if ("PARTNER".equalsIgnoreCase(ticket.getUserType())) {
+            var partnerUserOptional = partnerRepository.findByLogin(ticket.getTenantId(), ticket.getExternalUserCode());
+            if (allowTenantFallback) {
+                partnerUserOptional = partnerUserOptional.or(() -> partnerRepository.findFirstByTenant(ticket.getTenantId()));
+            }
+            var partnerUser = partnerUserOptional
+                    .orElseThrow(() -> new BusinessException("身份源已认证，但未绑定本地伙伴账号"));
+            var session = issuePartnerSession(
+                    partnerUser.getPartnerUserId(),
+                    partnerUser.getUsername(),
+                    partnerUser.getDisplayName(),
+                    partnerUser.getTenantId(),
+                    partnerUser.getPartnerOrgId(),
+                    CodeListHelper.split(partnerUser.getRoleCodes()),
+                    ticket.getIdpCode(),
+                    normalizeRedirectPath(ticket.getRedirectUri()));
+            recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), auditActionName);
+            return session;
+        }
+
+        var userOptional = identityRepository.findByLogin(ticket.getTenantId(), ticket.getExternalUserCode(), ticket.getUserType());
+        if (allowTenantFallback) {
+            userOptional = userOptional.or(() -> identityRepository.findFirstByTenantAndType(ticket.getTenantId(), ticket.getUserType()));
+        }
+        var user = userOptional.orElseThrow(() -> new BusinessException("身份源已认证，但未绑定本地企业账号"));
+        var session = issueInternalSession(user, ticket.getIdpCode(), normalizeRedirectPath(ticket.getRedirectUri()));
+        recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), auditActionName);
+        return session;
+    }
+
+    private IdentitySourceVO resolveIdentitySource(String tenantCodeOrId, String idpCode) {
         if (idpCode == null || idpCode.isBlank()) {
             return null;
         }
-        return (org.tds.enterprise.domain.tenant.contract.vo.IdentitySourceVO) tenantManagementService.getIdentitySource(tenantCodeOrId, idpCode);
+        return (IdentitySourceVO) tenantManagementService.getIdentitySource(tenantCodeOrId, idpCode);
     }
 
     private LoginVO issueInternalSession(EnterpriseUser user, String idpCode, String redirectPath) {

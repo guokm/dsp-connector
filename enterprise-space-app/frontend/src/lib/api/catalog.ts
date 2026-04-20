@@ -6,6 +6,11 @@ export type CatalogQuery = {
   pageSize: number;
   keyword?: string;
   themeDomain?: string;
+  ownerDepartment?: string;
+  sensitivityLevel?: string;
+  applyStatus?: string;
+  governanceStatus?: string;
+  viewScope?: string;
   status?: string;
 };
 

@@ -12,6 +12,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.tds.enterprise.app.web.filter.ApiAccessControlFilter;
+import org.tds.enterprise.app.web.filter.IdempotencyFilter;
 import org.tds.enterprise.app.web.filter.RequestContextFilter;
 
 /**
@@ -21,10 +22,15 @@ import org.tds.enterprise.app.web.filter.RequestContextFilter;
 public class SecurityConfig {
     private final RequestContextFilter requestContextFilter;
     private final ApiAccessControlFilter apiAccessControlFilter;
+    private final IdempotencyFilter idempotencyFilter;
 
-    public SecurityConfig(RequestContextFilter requestContextFilter, ApiAccessControlFilter apiAccessControlFilter) {
+    public SecurityConfig(
+            RequestContextFilter requestContextFilter,
+            ApiAccessControlFilter apiAccessControlFilter,
+            IdempotencyFilter idempotencyFilter) {
         this.requestContextFilter = requestContextFilter;
         this.apiAccessControlFilter = apiAccessControlFilter;
+        this.idempotencyFilter = idempotencyFilter;
     }
 
     @Bean
@@ -40,6 +46,7 @@ public class SecurityConfig {
                         .anyRequest().permitAll())
                 .addFilterBefore(requestContextFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(apiAccessControlFilter, RequestContextFilter.class)
+                .addFilterAfter(idempotencyFilter, ApiAccessControlFilter.class)
                 .httpBasic(httpBasic -> httpBasic.disable())
                 .formLogin(formLogin -> formLogin.disable())
                 .build();

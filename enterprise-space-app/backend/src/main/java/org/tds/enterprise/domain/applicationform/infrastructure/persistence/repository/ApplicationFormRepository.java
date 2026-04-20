@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
+import org.springframework.util.StringUtils;
 import org.tds.enterprise.domain.applicationform.contract.dto.ApplicationAttachmentSaveDTO;
 import org.tds.enterprise.domain.applicationform.contract.dto.ApplicationItemSaveDTO;
 import org.tds.enterprise.domain.applicationform.contract.vo.ApplicationAttachmentVO;
@@ -73,13 +74,20 @@ public class ApplicationFormRepository {
     }
 
     public void updateExecutionRecord(String applicationOrderNo, String status, String summary, String errorMessage) {
+        updateExecutionRecord(applicationOrderNo, null, status, summary, errorMessage);
+    }
+
+    public void updateExecutionRecord(String applicationOrderNo, String executionType, String status, String summary, String errorMessage) {
         var entity = applicationExecutionRecordMapper.selectOne(Wrappers.<ApplicationExecutionRecordEntity>lambdaQuery()
                 .eq(ApplicationExecutionRecordEntity::getApplicationOrderNo, applicationOrderNo)
                 .orderByDesc(ApplicationExecutionRecordEntity::getUpdatedAt)
                 .last("limit 1"));
         if (entity == null) {
-            saveExecutionRecord(applicationOrderNo, "EXCHANGE", status, summary, errorMessage);
+            saveExecutionRecord(applicationOrderNo, StringUtils.hasText(executionType) ? executionType : "EXCHANGE", status, summary, errorMessage);
             return;
+        }
+        if (StringUtils.hasText(executionType)) {
+            entity.setExecutionType(executionType);
         }
         entity.setStatus(status);
         entity.setReceiptSummary(summary);

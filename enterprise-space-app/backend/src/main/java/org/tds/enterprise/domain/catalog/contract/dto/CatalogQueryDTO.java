@@ -15,6 +15,16 @@ public record CatalogQueryDTO(
         String keyword,
         @Schema(description = "主题域")
         String themeDomain,
+        @Schema(description = "提供部门")
+        String ownerDepartment,
+        @Schema(description = "敏感级别")
+        String sensitivityLevel,
+        @Schema(description = "可申请状态")
+        String applyStatus,
+        @Schema(description = "治理状态")
+        String governanceStatus,
+        @Schema(description = "视图范围：APPLY=我可申请，PUBLISH=我可发布，APPROVE=我可审批")
+        String viewScope,
         @Schema(description = "资产状态")
         String status) {
 }

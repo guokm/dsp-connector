@@ -17,8 +17,14 @@ public class CatalogAssetEntity {
     private String assetName;
     private String themeDomain;
     private String providerName;
+    private String ownerDepartment;
     private String sensitivityLevel;
     private String status;
+    private String applyStatus;
+    private String governanceStatus;
+    private String governanceMessage;
+    private String lastGovernedBy;
+    private LocalDateTime lastGovernedAt;
     private String description;
     private Integer heat;
     private LocalDateTime updatedAt;
@@ -63,6 +69,14 @@ public class CatalogAssetEntity {
         this.providerName = providerName;
     }
 
+    public String getOwnerDepartment() {
+        return ownerDepartment;
+    }
+
+    public void setOwnerDepartment(String ownerDepartment) {
+        this.ownerDepartment = ownerDepartment;
+    }
+
     public String getSensitivityLevel() {
         return sensitivityLevel;
     }
@@ -77,6 +91,46 @@ public class CatalogAssetEntity {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getApplyStatus() {
+        return applyStatus;
+    }
+
+    public void setApplyStatus(String applyStatus) {
+        this.applyStatus = applyStatus;
+    }
+
+    public String getGovernanceStatus() {
+        return governanceStatus;
+    }
+
+    public void setGovernanceStatus(String governanceStatus) {
+        this.governanceStatus = governanceStatus;
+    }
+
+    public String getGovernanceMessage() {
+        return governanceMessage;
+    }
+
+    public void setGovernanceMessage(String governanceMessage) {
+        this.governanceMessage = governanceMessage;
+    }
+
+    public String getLastGovernedBy() {
+        return lastGovernedBy;
+    }
+
+    public void setLastGovernedBy(String lastGovernedBy) {
+        this.lastGovernedBy = lastGovernedBy;
+    }
+
+    public LocalDateTime getLastGovernedAt() {
+        return lastGovernedAt;
+    }
+
+    public void setLastGovernedAt(LocalDateTime lastGovernedAt) {
+        this.lastGovernedAt = lastGovernedAt;
     }
 
     public String getDescription() {

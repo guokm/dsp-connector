@@ -101,7 +101,9 @@ public class AssetManagementService {
                 context.displayName(),
                 context.tenantId(),
                 context.orgId(),
-                draft.getDraftId());
+                draft.getDraftId(),
+                command.policyTemplateCode(),
+                command.contractTemplateCode());
         assetRepository.markDraftPublished(draft.getDraftId());
         assetRepository.savePublishSnapshot(publishOrder.publishOrderNo(), "{\"draftId\":\"%s\",\"assetName\":\"%s\"}".formatted(draft.getDraftId(), draft.getAssetName()));
         workflowRepository.createInstance("ASSET_PUBLISH", publishOrder.publishOrderNo(), "WF-ASSET-PUBLISH", "资产发布审批", context.displayName(), context.tenantId());

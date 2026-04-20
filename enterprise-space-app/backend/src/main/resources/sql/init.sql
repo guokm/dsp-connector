@@ -8,12 +8,12 @@ insert ignore into employee_user (
     ('u-partner-001', 'tenant-partner-a', '伙伴租户 A', 'org-partner-a', '华东供应商联盟', 'partner.admin', '123456', '伙伴管理员', 'PARTNER', '伙伴运营经理', 'ROLE_PARTNER_ADMIN,ROLE_ASSET_PUBLISHER', 'ACTIVE');
 
 insert ignore into catalog_asset_cache (
-    asset_id, asset_name, theme_domain, provider_name, sensitivity_level, status, description, heat, updated_at
+    asset_id, asset_name, theme_domain, provider_name, owner_department, sensitivity_level, status, apply_status, governance_status, description, heat, updated_at
 ) values
-    ('asset-risk-001', '客户经营评分标签', '经营分析', '经营分析中心', 'L2-内部敏感', '可申请', '覆盖客户分层、经营稳定性和复购倾向的综合标签。', 1286, '2026-04-19 09:20:00'),
-    ('asset-supply-002', '供应商账期表现', '供应链协同', '供应链运营部', 'L2-内部敏感', '审批中', '按月沉淀供应商账期表现、延迟风险与履约趋势。', 942, '2026-04-18 17:45:00'),
-    ('asset-retail-003', '门店交易时段分布', '经营分析', '零售数据中台', 'L1-普通', '可申请', '按门店、时段和渠道统计交易峰谷分布，用于选品与排班分析。', 865, '2026-04-18 16:10:00'),
-    ('asset-fraud-004', '联合风控命中画像', '风险控制', '联合风控实验室', 'L3-严格控制', '可申请', '沉淀黑名单命中、设备异常和团伙关联风险特征。', 753, '2026-04-17 11:30:00');
+    ('asset-risk-001', '客户经营评分标签', '经营分析', '经营分析中心', '经营分析中心', 'L2-内部敏感', '可申请', 'OPEN', 'ACTIVE', '覆盖客户分层、经营稳定性和复购倾向的综合标签。', 1286, '2026-04-19 09:20:00'),
+    ('asset-supply-002', '供应商账期表现', '供应链协同', '供应链运营部', '供应链运营部', 'L2-内部敏感', '审批中', 'APPROVAL_REQUIRED', 'ACTIVE', '按月沉淀供应商账期表现、延迟风险与履约趋势。', 942, '2026-04-18 17:45:00'),
+    ('asset-retail-003', '门店交易时段分布', '经营分析', '零售数据中台', '零售数据中台', 'L1-普通', '可申请', 'OPEN', 'ACTIVE', '按门店、时段和渠道统计交易峰谷分布，用于选品与排班分析。', 865, '2026-04-18 16:10:00'),
+    ('asset-fraud-004', '联合风控命中画像', '风险控制', '联合风控实验室', '联合风控实验室', 'L3-严格控制', '可申请', 'OPEN', 'ACTIVE', '沉淀黑名单命中、设备异常和团伙关联风险特征。', 753, '2026-04-17 11:30:00');
 
 insert ignore into catalog_asset_field (
     field_id, asset_id, field_name, field_type, classification_level, nullable_flag, description, sort_order
@@ -30,6 +30,20 @@ insert ignore into catalog_asset_field (
     ('field-fraud-001', 'asset-fraud-004', 'device_fingerprint', 'VARCHAR(128)', 'L3-严格控制', 0, '设备指纹摘要', 1),
     ('field-fraud-002', 'asset-fraud-004', 'blacklist_hit', 'BOOLEAN', 'L3-严格控制', 0, '黑名单命中标记', 2),
     ('field-fraud-003', 'asset-fraud-004', 'group_association_score', 'DECIMAL(10,2)', 'L3-严格控制', 1, '团伙关联评分', 3);
+
+insert ignore into catalog_policy_contract_template (
+    template_id, template_type, template_code, template_name, description, template_content, status, created_by, created_at, updated_at
+) values
+    ('tpl-policy-standard-internal', 'POLICY', 'POLICY_STANDARD_INTERNAL', '内部授权标准策略', '适用于 L1/L2 目录资产的内部授权和用途约束。', '{"permission":"use","constraint":[{"leftOperand":"purpose","operator":"eq","rightOperand":"authorized-business"}]}', 'ENABLED', '系统初始化', '2026-04-19 09:00:00', '2026-04-19 09:00:00'),
+    ('tpl-policy-strict-control', 'POLICY', 'POLICY_STRICT_CONTROL', '严格控制策略', '适用于 L3 高敏资产，要求安全合规终审和短期授权。', '{"permission":"use","constraint":[{"leftOperand":"securityLevel","operator":"eq","rightOperand":"L3"},{"leftOperand":"duration","operator":"lteq","rightOperand":"30d"}]}', 'ENABLED', '系统初始化', '2026-04-19 09:00:00', '2026-04-19 09:00:00'),
+    ('tpl-contract-exchange', 'CONTRACT', 'CONTRACT_EXCHANGE_DEFAULT', '一次性交换合同模板', '审批通过后发起合同协商和一次性数据传输。', '{"contractType":"EXCHANGE","policyRef":"POLICY_STANDARD_INTERNAL","transferMode":"PULL"}', 'ENABLED', '系统初始化', '2026-04-19 09:00:00', '2026-04-19 09:00:00'),
+    ('tpl-contract-subscription', 'CONTRACT', 'CONTRACT_SUBSCRIPTION_DEFAULT', '周期订阅合同模板', '面向订阅场景，绑定回调端点、调度表达式和重试策略。', '{"contractType":"SUBSCRIPTION","callbackRequired":true,"retryPolicy":"DEFAULT"}', 'ENABLED', '系统初始化', '2026-04-19 09:00:00', '2026-04-19 09:00:00');
+
+update catalog_asset_cache
+set owner_department = ifnull(owner_department, provider_name),
+    apply_status = ifnull(apply_status, case when status = '可申请' then 'OPEN' when status = '审批中' then 'APPROVAL_REQUIRED' else 'CLOSED' end),
+    governance_status = ifnull(governance_status, 'ACTIVE')
+where asset_id is not null;
 
 insert ignore into partner_org_info (
     partner_org_id, name, status, color, last_sync_time
@@ -139,10 +153,22 @@ insert ignore into tenant_idp_config (
     idp_code, tenant_id, display_name, idp_type, login_mode, enabled_flag, configuration_summary
 ) values
     ('idp-local-platform', 'tenant-platform', '平台本地账号', 'LOCAL', 'PASSWORD', 1, '本地账号密码登录'),
-    ('idp-oidc-platform', 'tenant-platform', '平台 OIDC', 'OIDC', 'REDIRECT', 1, 'issuer=https://sso.example.com;clientId=enterprise-space-web;scope=openid profile'),
-    ('idp-oauth-platform', 'tenant-platform', '平台 OAuth2', 'OAUTH2', 'REDIRECT', 1, 'authorizeUrl=https://oauth.example.com/authorize;clientId=enterprise-space-web;scope=profile'),
-    ('idp-ldap-platform', 'tenant-platform', '平台 LDAP', 'LDAP', 'PASSWORD', 0, '预留 LDAP 目录登录'),
+    ('idp-oidc-platform', 'tenant-platform', '平台 OIDC', 'OIDC', 'REDIRECT', 1, 'issuer=https://sso.example.com;authorizeUrl=https://sso.example.com/oauth2/v1/authorize;tokenUrl=https://sso.example.com/oauth2/v1/token;userInfoUrl=https://sso.example.com/oauth2/v1/userinfo;clientId=enterprise-space-web;clientSecret=change-me;scope=openid profile email;redirectUri=http://localhost:3000/login/callback'),
+    ('idp-oauth-platform', 'tenant-platform', '平台 OAuth2', 'OAUTH2', 'REDIRECT', 1, 'authorizeUrl=https://oauth.example.com/authorize;tokenUrl=https://oauth.example.com/token;userInfoUrl=https://oauth.example.com/userinfo;clientId=enterprise-space-web;clientSecret=change-me;scope=profile email;redirectUri=http://localhost:3000/login/callback'),
+    ('idp-ldap-platform', 'tenant-platform', '平台 LDAP', 'LDAP', 'PASSWORD', 0, 'url=ldap://ldap.example.com:389;baseDn=dc=example,dc=com;userDnPattern=uid={username},ou=people,dc=example,dc=com'),
     ('idp-local-partner-a', 'tenant-partner-a', '伙伴本地账号', 'LOCAL', 'PASSWORD', 1, '伙伴租户本地账号登录');
+
+update tenant_idp_config
+set configuration_summary = 'issuer=https://sso.example.com;authorizeUrl=https://sso.example.com/oauth2/v1/authorize;tokenUrl=https://sso.example.com/oauth2/v1/token;userInfoUrl=https://sso.example.com/oauth2/v1/userinfo;clientId=enterprise-space-web;clientSecret=change-me;scope=openid profile email;redirectUri=http://localhost:3000/login/callback'
+where idp_code = 'idp-oidc-platform';
+
+update tenant_idp_config
+set configuration_summary = 'authorizeUrl=https://oauth.example.com/authorize;tokenUrl=https://oauth.example.com/token;userInfoUrl=https://oauth.example.com/userinfo;clientId=enterprise-space-web;clientSecret=change-me;scope=profile email;redirectUri=http://localhost:3000/login/callback'
+where idp_code = 'idp-oauth-platform';
+
+update tenant_idp_config
+set configuration_summary = 'url=ldap://ldap.example.com:389;baseDn=dc=example,dc=com;userDnPattern=uid={username},ou=people,dc=example,dc=com'
+where idp_code = 'idp-ldap-platform';
 
 insert ignore into tenant_application_binding (
     binding_id, tenant_id, app_code, app_name, enabled_flag
@@ -317,6 +343,16 @@ set tenant_id = case
         when publish_order_no = 'PUB-20260417-003' then 'policy-retail-003'
         else policy_id
     end,
+    policy_template_id = ifnull(policy_template_id, case
+        when asset_name like '%风控%' then 'tpl-policy-strict-control'
+        else 'tpl-policy-standard-internal'
+    end),
+    policy_template_code = ifnull(policy_template_code, case
+        when asset_name like '%风控%' then 'POLICY_STRICT_CONTROL'
+        else 'POLICY_STANDARD_INTERNAL'
+    end),
+    contract_template_id = ifnull(contract_template_id, 'tpl-contract-exchange'),
+    contract_template_code = ifnull(contract_template_code, 'CONTRACT_EXCHANGE_DEFAULT'),
     contract_definition_ids = case
         when publish_order_no = 'PUB-20260418-002' then '["contract-supply-002"]'
         when publish_order_no = 'PUB-20260417-003' then '["contract-retail-003"]'
@@ -345,7 +381,10 @@ set tenant_id = 'tenant-platform',
         when asset_name like '%风控%' then 'asset-fraud-004'
         else asset_id
     end,
-    execution_type = ifnull(execution_type, 'EXCHANGE'),
+    execution_type = case
+        when application_order_no in ('APP-20260418-002', 'APP-20260418-015') then 'SUBSCRIPTION'
+        else ifnull(execution_type, 'EXCHANGE')
+    end,
     negotiation_id = case
         when application_order_no in ('APP-20260418-002', 'APP-20260415-012', 'APP-20260416-013', 'APP-20260418-015') then concat('neg-', lower(replace(application_order_no, 'APP-', '')))
         else negotiation_id
@@ -357,6 +396,30 @@ set tenant_id = 'tenant-platform',
     transfer_id = case
         when application_order_no in ('APP-20260418-002', 'APP-20260415-012', 'APP-20260416-013', 'APP-20260418-015') then concat('transfer-', lower(replace(application_order_no, 'APP-', '')))
         else transfer_id
+    end,
+    subscription_endpoint_id = case
+        when application_order_no = 'APP-20260418-002' then 'endpoint-001'
+        when application_order_no = 'APP-20260418-015' then 'endpoint-002'
+        else subscription_endpoint_id
+    end,
+    subscription_schedule_expression = case
+        when application_order_no = 'APP-20260418-002' then '0 0 * * *'
+        when application_order_no = 'APP-20260418-015' then '0 */6 * * *'
+        else subscription_schedule_expression
+    end,
+    subscription_task_id = case
+        when application_order_no = 'APP-20260418-002' then 'sub-001'
+        when application_order_no = 'APP-20260418-015' then 'sub-002'
+        else subscription_task_id
+    end,
+    trusted_credential_id = case
+        when tenant_id = 'tenant-partner-a' then ifnull(trusted_credential_id, 'cred-partner-org-001')
+        else trusted_credential_id
+    end,
+    sts_grant_id = sts_grant_id,
+    trust_status = case
+        when tenant_id = 'tenant-partner-a' then ifnull(trust_status, 'TRUSTED')
+        else ifnull(trust_status, 'IAM_TRUSTED')
     end,
     approval_ticket = case
         when approval_ticket is null then concat('TICKET-', replace(application_order_no, 'APP-', ''))
@@ -483,3 +546,18 @@ set credential_id = case partner_org_id
         else issuer_did
     end
 where partner_org_id in ('partner-org-001', 'partner-org-002', 'partner-org-003');
+
+insert ignore into trusted_issuer_registry (
+    issuer_id, issuer_did, issuer_name, trust_status, supported_credential_types, last_check_status, last_check_message, last_checked_at
+) values
+    ('issuer-provider-node', 'did:tds:provider-node', 'TDS Identity Issuer', 'TRUSTED', 'PartnerOrganizationCredential,DataSpaceParticipantCredential', 'READY', '初始化可信签发方', now());
+
+insert ignore into trusted_identity_credential (
+    credential_id, identity_id, partner_org_id, participant_id, did, issuer_did, issuer_name,
+    credential_type, vc_format, credential_status, credential_hash, issued_at, expiration_date,
+    verify_status, raw_summary
+) values
+    ('cred-partner-org-001', 'identity-partner-org-001', 'partner-org-001', 'participant-partner-org-001',
+     'did:tds:partner-org-001', 'did:tds:provider-node', 'TDS Identity Issuer',
+     'PartnerOrganizationCredential', 'JWT_VC', 'ACTIVE', 'init-hash-partner-org-001',
+     '2026-04-20T00:00:00', '2027-04-20T00:00:00', 'VALID', '初始化伙伴可信身份凭证');

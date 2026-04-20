@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.tds.enterprise.domain.identity.application.IdentityApplicationService;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceAuthorizeDTO;
+import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceMockCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.LoginDTO;
 import org.tds.enterprise.domain.identity.contract.dto.RefreshTokenRequestDTO;
@@ -68,5 +69,11 @@ public class IamController {
     @Operation(summary = "模拟身份源回调", description = "演示环境下根据登录票据完成外部身份源登录")
     public ApiResponse<?> mockCallback(@Valid @RequestBody IdentitySourceMockCallbackDTO command) {
         return ApiResponse.success(identityApplicationService.completeIdentitySourceMockCallback(command));
+    }
+
+    @PostMapping("/idp/callback")
+    @Operation(summary = "真实身份源回调", description = "根据 OIDC / OAuth2 state 与 code 换取外部用户信息并创建应用会话")
+    public ApiResponse<?> callback(@Valid @RequestBody IdentitySourceCallbackDTO command) {
+        return ApiResponse.success(identityApplicationService.completeIdentitySourceCallback(command));
     }
 }

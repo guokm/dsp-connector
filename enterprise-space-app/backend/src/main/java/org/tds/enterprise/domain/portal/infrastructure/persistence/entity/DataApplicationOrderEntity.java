@@ -28,6 +28,8 @@ public class DataApplicationOrderEntity {
     private String contractId;
     private String transferId;
     private String subscriptionTaskId;
+    private String subscriptionEndpointId;
+    private String subscriptionScheduleExpression;
     private String settlementId;
     private String rewardStatus;
     private String approvalTicket;
@@ -35,5 +37,8 @@ public class DataApplicationOrderEntity {
     private LocalDate useEndDate;
     private String dataScope;
     private String executionMessage;
+    private String trustedCredentialId;
+    private String stsGrantId;
+    private String trustStatus;
     private LocalDateTime updatedAt;
 }

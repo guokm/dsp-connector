@@ -177,6 +177,22 @@ public class PortalRepository {
         dataApplicationOrderMapper.updateById(entity);
     }
 
+    public void updateApplicationSubscriptionResult(
+            String applicationOrderNo,
+            String executionStatus,
+            String executionMessage,
+            String subscriptionTaskId) {
+        var entity = findApplicationOrderEntity(applicationOrderNo);
+        if (entity == null) {
+            return;
+        }
+        entity.setExecutionStatus(executionStatus);
+        entity.setExecutionMessage(executionMessage);
+        entity.setSubscriptionTaskId(subscriptionTaskId);
+        entity.setUpdatedAt(LocalDateTime.now());
+        dataApplicationOrderMapper.updateById(entity);
+    }
+
     public void updateApplicationSettlementResult(String applicationOrderNo, String settlementId, String rewardStatus) {
         var entity = findApplicationOrderEntity(applicationOrderNo);
         if (entity == null) {
@@ -188,8 +204,31 @@ public class PortalRepository {
         dataApplicationOrderMapper.updateById(entity);
     }
 
+    public void updateApplicationTrustResult(
+            String applicationOrderNo,
+            String trustedCredentialId,
+            String stsGrantId,
+            String trustStatus) {
+        var entity = findApplicationOrderEntity(applicationOrderNo);
+        if (entity == null) {
+            return;
+        }
+        entity.setTrustedCredentialId(trustedCredentialId);
+        entity.setStsGrantId(stsGrantId);
+        entity.setTrustStatus(trustStatus);
+        entity.setUpdatedAt(LocalDateTime.now());
+        dataApplicationOrderMapper.updateById(entity);
+    }
+
     @Transactional
-    public AssetPublishSummaryVO createPublishOrder(String assetName, String submitter, String tenantId, String orgId, String draftId) {
+    public AssetPublishSummaryVO createPublishOrder(
+            String assetName,
+            String submitter,
+            String tenantId,
+            String orgId,
+            String draftId,
+            String policyTemplateCode,
+            String contractTemplateCode) {
         var now = LocalDateTime.now();
         var entity = new AssetPublishOrderEntity();
         entity.setPublishOrderNo(nextBusinessNo("PUB"));
@@ -200,6 +239,8 @@ public class PortalRepository {
         entity.setSubmitter(submitter);
         entity.setApprovalStatus("审批中");
         entity.setPublishStatus("未发布");
+        entity.setPolicyTemplateCode(policyTemplateCode);
+        entity.setContractTemplateCode(contractTemplateCode);
         entity.setIntegrationStatus("PENDING");
         entity.setUpdatedAt(now);
         assetPublishOrderMapper.insert(entity);
@@ -208,9 +249,35 @@ public class PortalRepository {
         return toPublishSummary(entity);
     }
 
+    public void updatePublishTemplateBinding(
+            String publishOrderNo,
+            String policyTemplateId,
+            String policyTemplateCode,
+            String contractTemplateId,
+            String contractTemplateCode) {
+        var entity = findPublishOrderEntity(publishOrderNo);
+        if (entity == null) {
+            return;
+        }
+        entity.setPolicyTemplateId(policyTemplateId);
+        entity.setPolicyTemplateCode(policyTemplateCode);
+        entity.setContractTemplateId(contractTemplateId);
+        entity.setContractTemplateCode(contractTemplateCode);
+        entity.setUpdatedAt(LocalDateTime.now());
+        assetPublishOrderMapper.updateById(entity);
+    }
+
     @Transactional
-    public ApplicationOrderSummaryVO createApplicationOrder(String assetName, String applicant, String tenantId, String orgId) {
+    public ApplicationOrderSummaryVO createApplicationOrder(
+            String assetName,
+            String applicant,
+            String tenantId,
+            String orgId,
+            String executionType,
+            String subscriptionEndpointId,
+            String subscriptionScheduleExpression) {
         var now = LocalDateTime.now();
+        var normalizedExecutionType = normalizeExecutionType(executionType);
         var entity = new DataApplicationOrderEntity();
         entity.setApplicationOrderNo(nextBusinessNo("APP"));
         entity.setTenantId(tenantId);
@@ -219,8 +286,11 @@ public class PortalRepository {
         entity.setApplicant(applicant);
         entity.setApprovalStatus("审批中");
         entity.setExecutionStatus("未执行");
-        entity.setExecutionType("EXCHANGE");
-        entity.setExecutionMessage("等待审批完成后发起交换");
+        entity.setExecutionType(normalizedExecutionType);
+        entity.setSubscriptionEndpointId(subscriptionEndpointId);
+        entity.setSubscriptionScheduleExpression(subscriptionScheduleExpression);
+        entity.setTrustStatus("PENDING_TRUST_CHECK");
+        entity.setExecutionMessage("SUBSCRIPTION".equals(normalizedExecutionType) ? "等待审批完成后创建订阅任务" : "等待审批完成后发起交换");
         entity.setUpdatedAt(now);
         dataApplicationOrderMapper.insert(entity);
 
@@ -338,6 +408,10 @@ public class PortalRepository {
                 entity.getSubmitter(),
                 entity.getApprovalStatus(),
                 entity.getPublishStatus(),
+                entity.getPolicyTemplateCode(),
+                entity.getContractTemplateCode(),
+                entity.getPolicyId(),
+                entity.getContractDefinitionIds(),
                 formatDateTime(entity.getUpdatedAt()));
     }
 
@@ -360,6 +434,13 @@ public class PortalRepository {
                 entity.getAssignee(),
                 entity.getPriority(),
                 formatDateTime(entity.getCreatedAt()));
+    }
+
+    private String normalizeExecutionType(String executionType) {
+        if ("SUBSCRIPTION".equalsIgnoreCase(executionType)) {
+            return "SUBSCRIPTION";
+        }
+        return "EXCHANGE";
     }
 
     private String nextBusinessNo(String prefix) {

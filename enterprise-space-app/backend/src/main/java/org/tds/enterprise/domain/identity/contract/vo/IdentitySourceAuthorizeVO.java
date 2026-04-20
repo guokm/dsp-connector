@@ -26,6 +26,8 @@ public record IdentitySourceAuthorizeVO(
         String mockExternalUserCode,
         @Schema(description = "演示用外部展示名称")
         String mockDisplayName,
+        @Schema(description = "真实身份源授权地址，存在时前端应直接跳转")
+        String authorizationUrl,
         @Schema(description = "票据过期时间")
         LocalDateTime expireAt) {
 }

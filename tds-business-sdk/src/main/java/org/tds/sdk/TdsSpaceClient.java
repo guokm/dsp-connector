@@ -644,16 +644,16 @@ public class TdsSpaceClient {
         var policyPayload = requireNode(request, "policyDefinition", "publishDataOffering requires 'policyDefinition'");
         var contractPayload = requireNode(request, "contractDefinition", "publishDataOffering requires 'contractDefinition'");
 
-        var assetResult = createAsset(assetPayload);
-        var policyResult = createPolicyDefinition(policyPayload);
+        var assetResult = createOrReuse("asset", assetPayload, () -> createAsset(assetPayload));
+        var policyResult = createOrReuse("policyDefinition", policyPayload, () -> createPolicyDefinition(policyPayload));
 
         var contractResults = objectMapper.createArrayNode();
         if (contractPayload.isArray()) {
             for (var item : contractPayload) {
-                contractResults.add(createContractDefinition(item));
+                contractResults.add(createOrReuse("contractDefinition", item, () -> createContractDefinition(item)));
             }
         } else {
-            contractResults.add(createContractDefinition(contractPayload));
+            contractResults.add(createOrReuse("contractDefinition", contractPayload, () -> createContractDefinition(contractPayload)));
         }
 
         var response = objectMapper.createObjectNode();
@@ -674,6 +674,24 @@ public class TdsSpaceClient {
         }
         response.set("contractDefinitionIds", contractIds);
         return response;
+    }
+
+    private JsonNode createOrReuse(String resourceType, JsonNode payload, java.util.function.Supplier<JsonNode> creator) {
+        try {
+            return creator.get();
+        } catch (TdsSdkException exception) {
+            if (!isObjectConflict(exception)) {
+                throw exception;
+            }
+            // EDC 创建接口是幂等业务场景的常见交界面：对象已存在时继续后续资源发布，
+            // 避免“资产已建成但策略/合同未建成”的半成功状态卡住补偿链路。
+            var reused = objectMapper.createObjectNode();
+            putIfNotBlank(reused, "@id", extractId(payload));
+            putIfNotBlank(reused, "resourceType", resourceType);
+            reused.put("reused", true);
+            reused.put("message", "Object already exists, reused by publishDataOffering");
+            return reused;
+        }
     }
 
     /**
@@ -1614,6 +1632,16 @@ public class TdsSpaceClient {
 
     private void putIfMissing(ObjectNode node, String field, String value, String fallback) {
         putIfMissing(node, field, firstNonBlank(value, fallback));
+    }
+
+    private boolean isObjectConflict(TdsSdkException exception) {
+        if (exception == null) {
+            return false;
+        }
+        var message = firstNonBlank(exception.getMessage(), exception.getResponseBody());
+        return exception.getStatusCode() == 409
+                || message.contains("ObjectConflict")
+                || message.contains("already exists");
     }
 
     private String upper(String value) {

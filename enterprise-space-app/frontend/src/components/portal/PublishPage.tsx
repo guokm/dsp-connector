@@ -46,12 +46,28 @@ type DraftFieldFormValues = {
   sortOrder?: number;
 };
 
+type PublishOrderFormValues = {
+  assetName: string;
+  policyTemplateCode?: string;
+  contractTemplateCode?: string;
+};
+
+const policyTemplateOptions = [
+  { label: "内部授权标准策略", value: "POLICY_STANDARD_INTERNAL" },
+  { label: "严格控制策略", value: "POLICY_STRICT_CONTROL" }
+];
+
+const contractTemplateOptions = [
+  { label: "一次性交换合同模板", value: "CONTRACT_EXCHANGE_DEFAULT" },
+  { label: "周期订阅合同模板", value: "CONTRACT_SUBSCRIPTION_DEFAULT" }
+];
+
 /**
  * 资产发布单页面。
  */
 export function PublishPage() {
   const { message } = App.useApp();
-  const [orderForm] = Form.useForm<{ assetName: string }>();
+  const [orderForm] = Form.useForm<PublishOrderFormValues>();
   const [draftForm] = Form.useForm<DraftFormValues>();
   const [fieldForm] = Form.useForm<DraftFieldFormValues>();
   const router = useRouter();
@@ -277,10 +293,20 @@ export function PublishPage() {
         <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <div>
-              <div className="section-title">发布单列表</div>
-              <div className="section-caption">支持快速建单、撤回发布和重新发起发布。</div>
-            </div>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setOrderOpen(true)}>
+                <div className="section-title">发布单列表</div>
+                <div className="section-caption">支持快速建单、模板绑定、撤回发布和重新发起发布。</div>
+              </div>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                orderForm.setFieldsValue({
+                  policyTemplateCode: "POLICY_STANDARD_INTERNAL",
+                  contractTemplateCode: "CONTRACT_EXCHANGE_DEFAULT"
+                });
+                setOrderOpen(true);
+              }}
+            >
               快速建单
             </Button>
           </div>
@@ -302,6 +328,26 @@ export function PublishPage() {
                   const color = value === "已发布" ? "green" : value === "未发布" ? "default" : "gold";
                   return <Tag color={color}>{value}</Tag>;
                 }
+              },
+              {
+                title: "策略模板",
+                dataIndex: "policyTemplateCode",
+                width: 210,
+                render: (value: string | null) => <Tag color="blue">{value || "自动选择"}</Tag>
+              },
+              {
+                title: "合同模板",
+                dataIndex: "contractTemplateCode",
+                width: 220,
+                render: (value: string | null) => <Tag color="cyan">{value || "自动选择"}</Tag>
+              },
+              { title: "底座策略", dataIndex: "policyId", width: 170, render: (value: string | null) => value || "-" },
+              {
+                title: "合同定义",
+                dataIndex: "contractDefinitionIds",
+                width: 190,
+                ellipsis: true,
+                render: (value: string | null) => value || "-"
               },
               { title: "更新时间", dataIndex: "updatedAt", width: 160 },
               {
@@ -467,6 +513,12 @@ export function PublishPage() {
             rules={[{ required: true, message: "请输入需要发布的资产名称" }]}
           >
             <Input placeholder="例如：联合风控命中画像" maxLength={64} />
+          </Form.Item>
+          <Form.Item name="policyTemplateCode" label="策略模板">
+            <Select options={policyTemplateOptions} placeholder="不选则后端按敏感级别自动匹配" allowClear />
+          </Form.Item>
+          <Form.Item name="contractTemplateCode" label="合同模板">
+            <Select options={contractTemplateOptions} placeholder="不选则使用一次性交换合同模板" allowClear />
           </Form.Item>
         </Form>
       </Modal>

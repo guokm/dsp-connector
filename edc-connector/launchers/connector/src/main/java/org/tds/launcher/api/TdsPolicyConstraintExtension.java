@@ -41,6 +41,7 @@ import static org.eclipse.edc.connector.controlplane.contract.spi.policy.Transfe
  */
 @Extension("TDS Policy Constraint Extension")
 public class TdsPolicyConstraintExtension implements ServiceExtension {
+    private static final String EDC_CONTEXT = "https://w3id.org/edc/v0.0.1/ns/";
 
     private static final String PARTICIPANT_ALIASES = "tds.identity.participant.aliases";
     private static final String CHAIN_MASTER_ENABLED = "tds.chain.master.enabled";
@@ -78,22 +79,25 @@ public class TdsPolicyConstraintExtension implements ServiceExtension {
                 context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(IDENTITY_ANCHOR_ON_CHAIN, false),
                 !(context.getSetting(CHAIN_MASTER_ENABLED, false) && context.getSetting(IDENTITY_ANCHOR_ON_CHAIN, false)));
 
-        bindScopes("consumerDid", "consumerIndustry", "industry", "identityField", "organizationId", "identityType",
-                "region", "purpose", "validFrom", "validUntil");
+        bindScopes("use");
+        bindEdcScopes("consumerDid", "consumerIndustry", "industry", "identityField", "organizationId", "identityType",
+                "region", "purpose", "securityLevel", "duration", "validFrom", "validUntil");
 
-        registerStringConstraint("consumerDid",
+        registerEdcStringConstraint("consumerDid",
                 ctx -> identityResolver.resolveDid(ctx.participantAgent().getIdentity(), ctx.participantAgent().getClaims()));
-        registerStringConstraint("consumerIndustry", ctx -> resolveIndustry(identityResolver, ctx));
-        registerStringConstraint("industry", ctx -> resolveIndustry(identityResolver, ctx));
-        registerStringConstraint("organizationId", ctx -> identityResolver.resolveIdentityField("organizationId",
+        registerEdcStringConstraint("consumerIndustry", ctx -> resolveIndustry(identityResolver, ctx));
+        registerEdcStringConstraint("industry", ctx -> resolveIndustry(identityResolver, ctx));
+        registerEdcStringConstraint("organizationId", ctx -> identityResolver.resolveIdentityField("organizationId",
                 ctx.participantAgent().getIdentity(), ctx.participantAgent().getClaims()));
-        registerStringConstraint("identityType", ctx -> identityResolver.resolveIdentityField("identityType",
+        registerEdcStringConstraint("identityType", ctx -> identityResolver.resolveIdentityField("identityType",
                 ctx.participantAgent().getIdentity(), ctx.participantAgent().getClaims()));
         registerIdentityFieldConstraint(identityResolver);
-        registerStringConstraint("region", ctx -> readAgentValue(ctx, "region"));
-        registerStringConstraint("purpose", ctx -> firstNonBlank(readAgentValue(ctx, "purpose"), readAgentValue(ctx, "usagePurpose")));
-        registerTimeConstraint("validFrom");
-        registerTimeConstraint("validUntil");
+        registerEdcStringConstraint("region", ctx -> readAgentValue(ctx, "region"));
+        registerEdcStringConstraint("purpose", ctx -> firstNonBlank(readAgentValue(ctx, "purpose"), readAgentValue(ctx, "usagePurpose")));
+        registerEdcStringConstraint("securityLevel", ctx -> readAgentValue(ctx, "securityLevel"));
+        registerEdcStringConstraint("duration", ctx -> readAgentValue(ctx, "duration"));
+        registerEdcTimeConstraint("validFrom");
+        registerEdcTimeConstraint("validUntil");
 
         if (monitor != null) {
             monitor.info("[Policy] Registered executable constraint functions for consumerDid / identityField / industry / region / purpose / validFrom / validUntil.");
@@ -106,6 +110,17 @@ public class TdsPolicyConstraintExtension implements ServiceExtension {
             ruleBindingRegistry.bind(key, NEGOTIATION_SCOPE);
             ruleBindingRegistry.bind(key, TRANSFER_SCOPE);
         }
+    }
+
+    private void bindEdcScopes(String... keys) {
+        for (var key : keys) {
+            bindScopes(key, EDC_CONTEXT + key);
+        }
+    }
+
+    private void registerEdcStringConstraint(String key, Function<ParticipantAgentPolicyContext, String> valueExtractor) {
+        registerStringConstraint(key, valueExtractor);
+        registerStringConstraint(EDC_CONTEXT + key, valueExtractor);
     }
 
     private void registerStringConstraint(String key, Function<ParticipantAgentPolicyContext, String> valueExtractor) {
@@ -126,6 +141,11 @@ public class TdsPolicyConstraintExtension implements ServiceExtension {
         registerIdentityFieldRule(TransferProcessPolicyContext.class, Permission.class, identityResolver);
         registerIdentityFieldRule(TransferProcessPolicyContext.class, Prohibition.class, identityResolver);
         registerIdentityFieldRule(TransferProcessPolicyContext.class, Duty.class, identityResolver);
+    }
+
+    private void registerEdcTimeConstraint(String key) {
+        registerTimeConstraint(key);
+        registerTimeConstraint(EDC_CONTEXT + key);
     }
 
     private void registerTimeConstraint(String key) {

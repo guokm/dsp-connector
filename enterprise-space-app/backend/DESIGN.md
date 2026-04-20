@@ -192,6 +192,8 @@ enterprise-space-app/backend
 2. 面向员工的目录搜索与筛选
 3. 目录详情聚合展示
 4. 目录同步状态与可申请状态管理
+5. 资产冻结、下线、恢复和治理动作留痕
+6. 策略模板与合同模板生命周期管理
 
 核心对象：
 
@@ -199,6 +201,8 @@ enterprise-space-app/backend
 2. `CatalogField`
 3. `CatalogPolicyView`
 4. `CatalogSyncRecord`
+5. `CatalogGovernanceRecord`
+6. `CatalogTemplate`
 
 ### 5.5 `asset`
 
@@ -208,6 +212,8 @@ enterprise-space-app/backend
 2. 元数据补充与交付方式定义
 3. 发布后与底座 `assetId` 映射
 4. 发布失败补偿记录
+5. 发布单绑定策略模板和合同模板
+6. 审批通过后基于模板生成底座 Policy / ContractDefinition 请求
 
 核心对象：
 
@@ -215,6 +221,7 @@ enterprise-space-app/backend
 2. `AssetPublishOrder`
 3. `AssetMetadataSnapshot`
 4. `AssetDeliveryConfig`
+5. `CatalogTemplate`
 
 ### 5.6 `applicationform`
 
@@ -285,6 +292,24 @@ enterprise-space-app/backend
 2. `OperationAuditLog`
 3. `IntegrationAuditLog`
 4. `BusinessTraceRecord`
+
+### 5.10 `trust`
+
+职责：
+
+1. 可信签发方注册与状态观测
+2. 伙伴 DID / VC 凭证生命周期管理
+3. 凭证签发、校验、撤销和本地兜底保护
+4. 基于有效凭证签发应用层 STS 临时访问票据
+5. 与底座身份签发服务、DID 注册表和企业伙伴认证结果打通
+6. 在目录访问、数据申请、审批后发布 / 交换 / 订阅链路上执行可信身份强制校验
+
+核心对象：
+
+1. `TrustedIssuer`
+2. `TrustedIdentityCredential`
+3. `StsAccessGrant`
+4. `TrustedAccessGrant`
 
 ## 6. 包内职责约束
 
@@ -424,6 +449,7 @@ enterprise-space-app/backend
 1. `CatalogAssetController`
 2. `AssetDraftController`
 3. `AssetPublishOrderController`
+4. `CatalogGovernanceController`
 
 扩展动作：
 
@@ -431,6 +457,10 @@ enterprise-space-app/backend
 2. `/submitPublish`
 3. `/withdraw`
 4. `/republish`
+5. `/catalog-governance/freeze`
+6. `/catalog-governance/offline`
+7. `/catalog-governance/restore`
+8. `/catalog-governance/template/save`
 
 ### 8.5 申请与审批
 
@@ -460,6 +490,22 @@ enterprise-space-app/backend
 2. `/retry`
 3. `/pause`
 4. `/resume`
+
+### 8.7 可信身份治理
+
+1. `TrustController`
+
+扩展动作：
+
+1. `/issuer/status`
+2. `/issuer/list`
+3. `/issuer/save`
+4. `/credential/list`
+5. `/credential/issue`
+6. `/credential/verify`
+7. `/credential/revoke`
+8. `/sts/list`
+9. `/sts/issue`
 
 ## 9. 核心业务链路
 
@@ -533,11 +579,13 @@ enterprise-space-app/backend
 1. `catalog_asset_cache`
 2. `catalog_asset_field`
 3. `catalog_sync_record`
-4. `asset_draft`
-5. `asset_draft_field`
-6. `asset_publish_order`
-7. `asset_publish_snapshot`
-8. `asset_delivery_config`
+4. `catalog_asset_governance_record`
+5. `catalog_policy_contract_template`
+6. `asset_draft`
+7. `asset_draft_field`
+8. `asset_publish_order`
+9. `asset_publish_snapshot`
+10. `asset_delivery_config`
 
 ### 10.4 申请与流程域
 
@@ -688,10 +736,16 @@ enterprise-space-app/backend
 ### 13.3 典型集成调用
 
 1. 资产发布审批通过后：
-   调用底座创建资产、策略和合同定义
+   解析发布单绑定的策略 / 合同模板，生成底座资产、ODRL Policy 和 ContractDefinition
 2. 数据申请审批通过后：
    调用底座发起合同协商、传输或订阅
-3. 查询使用记录时：
+3. 伙伴机构认证通过后：
+   调用底座注册 DID、创建身份主档，并把 VC 凭证纳入 `trust` 模块生命周期台账
+4. 业务系统访问底座前：
+   基于有效 VC 凭证签发 STS 临时票据，后续可替换为底座正式 STS 服务
+5. 目录查询、申请创建和审批通过后的发布 / 交换 / 订阅：
+   对伙伴机构强制校验 DID、VC 状态和过期时间，并写入 STS 授权台账
+6. 查询使用记录时：
    聚合本地申请单、底座执行状态和回调日志
 
 ### 13.4 失败补偿

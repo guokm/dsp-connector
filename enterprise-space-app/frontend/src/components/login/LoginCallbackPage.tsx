@@ -3,11 +3,11 @@
 import { App, Card, Spin, Typography } from "antd";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import { completeIdentitySourceMockCallback } from "@/lib/api/auth";
+import { completeIdentitySourceCallback, completeIdentitySourceMockCallback } from "@/lib/api/auth";
 import { saveSession } from "@/lib/session";
 
 /**
- * 外部身份源模拟回调页。
+ * 外部身份源回调页。
  */
 export function LoginCallbackPage() {
   const { message } = App.useApp();
@@ -15,10 +15,14 @@ export function LoginCallbackPage() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
+    const state = searchParams.get("state");
+    const code = searchParams.get("code") || undefined;
+    const idpError = searchParams.get("error") || undefined;
+    const errorDescription = searchParams.get("error_description") || searchParams.get("errorDescription") || undefined;
     const ticketNo = searchParams.get("ticketNo");
     const externalUserCode = searchParams.get("externalUserCode") || undefined;
     const displayName = searchParams.get("displayName") || undefined;
-    if (!ticketNo) {
+    if (!state && !ticketNo) {
       message.error("缺少登录票据，无法完成身份源登录");
       router.replace("/login");
       return;
@@ -26,11 +30,19 @@ export function LoginCallbackPage() {
 
     void (async () => {
       try {
-        const session = await completeIdentitySourceMockCallback({
-          ticketNo,
-          externalUserCode,
-          displayName
-        });
+        // 真实 IdP 回调使用 state/code；本地演示链路继续兼容 ticketNo 参数。
+        const session = state
+          ? await completeIdentitySourceCallback({
+              state,
+              code,
+              error: idpError,
+              errorDescription
+            })
+          : await completeIdentitySourceMockCallback({
+              ticketNo: ticketNo as string,
+              externalUserCode,
+              displayName
+            });
         saveSession(session);
         message.success(`身份源登录成功，欢迎回来，${session.displayName}`);
         router.replace(session.redirectPath || "/home");

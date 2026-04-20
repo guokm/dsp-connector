@@ -1,3 +1,4 @@
 org.tds.launcher.api.TdsManagementApiExtension
+org.tds.launcher.api.TdsPolicyConstraintExtension
 org.tds.launcher.runtime.TdsJsonTransformerExtension
 org.tds.launcher.runtime.TdsSqlLeaseSupportExtension

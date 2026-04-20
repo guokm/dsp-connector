@@ -17,6 +17,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
     "org.tds.enterprise.domain.portal.infrastructure.persistence.mapper",
     "org.tds.enterprise.domain.subscription.infrastructure.persistence.mapper",
     "org.tds.enterprise.domain.tenant.infrastructure.persistence.mapper",
+    "org.tds.enterprise.domain.trust.infrastructure.persistence.mapper",
     "org.tds.enterprise.domain.workflow.infrastructure.persistence.mapper",
     "org.tds.enterprise.foundation.security.persistence.mapper",
     "org.tds.enterprise.foundation.integration.log.persistence.mapper",

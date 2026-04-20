@@ -9,5 +9,9 @@ public record AssetPublishSummaryVO(
         String submitter,
         String status,
         String publishStatus,
+        String policyTemplateCode,
+        String contractTemplateCode,
+        String policyId,
+        String contractDefinitionIds,
         String updatedAt) {
 }

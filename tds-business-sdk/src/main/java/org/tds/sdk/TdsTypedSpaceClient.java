@@ -1,7 +1,9 @@
 package org.tds.sdk;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -1051,7 +1053,98 @@ public final class TdsTypedSpaceClient {
      * ODRL 约束表达式。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record PolicyConstraint(String leftOperand, String operator, String rightOperand) {
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static final class PolicyConstraint {
+        private final String leftOperand;
+        private final String operator;
+        private final String rightOperand;
+
+        public PolicyConstraint(String leftOperand, String operator, String rightOperand) {
+            this.leftOperand = leftOperand;
+            this.operator = operator;
+            this.rightOperand = rightOperand;
+        }
+
+        @JsonCreator
+        public static PolicyConstraint fromJson(
+                @JsonProperty("leftOperand") String leftOperand,
+                @JsonProperty("operator") String operator,
+                @JsonProperty("rightOperand") String rightOperand,
+                @JsonProperty("odrl:leftOperand") JsonNode odrlLeftOperand,
+                @JsonProperty("odrl:operator") JsonNode odrlOperator,
+                @JsonProperty("odrl:rightOperand") JsonNode odrlRightOperand) {
+            return new PolicyConstraint(
+                    firstNonBlank(leftOperand, readJsonLdValue(odrlLeftOperand)),
+                    firstNonBlank(operator, readJsonLdValue(odrlOperator)),
+                    firstNonBlank(rightOperand, readJsonLdValue(odrlRightOperand)));
+        }
+
+        @JsonIgnore
+        public String leftOperand() {
+            return leftOperand;
+        }
+
+        @JsonIgnore
+        public String operator() {
+            return operator;
+        }
+
+        @JsonIgnore
+        public String rightOperand() {
+            return rightOperand;
+        }
+
+        @JsonProperty("odrl:leftOperand")
+        public Map<String, String> leftOperandNode() {
+            return leftOperand == null || leftOperand.isBlank() ? null : Map.of("@id", normalizeLeftOperand(leftOperand));
+        }
+
+        @JsonProperty("odrl:operator")
+        public Map<String, String> operatorNode() {
+            return operator == null || operator.isBlank() ? null : Map.of("@id", normalizeOperator(operator));
+        }
+
+        @JsonProperty("odrl:rightOperand")
+        public Map<String, String> rightOperandNode() {
+            return rightOperand == null || rightOperand.isBlank() ? null : Map.of("@value", rightOperand);
+        }
+
+        private static String normalizeLeftOperand(String value) {
+            var trimmed = value.trim();
+            if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.contains(":")) {
+                return trimmed;
+            }
+            // TDS 业务约束函数在 EDC 侧以 edc:<key> 注册，这里统一补齐 JSON-LD 前缀。
+            return "edc:" + trimmed;
+        }
+
+        private static String normalizeOperator(String value) {
+            var trimmed = value.trim();
+            if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.contains(":")) {
+                return trimmed;
+            }
+            return "odrl:" + trimmed;
+        }
+
+        private static String readJsonLdValue(JsonNode node) {
+            if (node == null || node.isMissingNode() || node.isNull()) {
+                return null;
+            }
+            if (node.isTextual()) {
+                return node.asText();
+            }
+            if (node.hasNonNull("@id")) {
+                return node.path("@id").asText();
+            }
+            if (node.hasNonNull("@value")) {
+                return node.path("@value").asText();
+            }
+            return node.asText(null);
+        }
+
+        private static String firstNonBlank(String firstValue, String secondValue) {
+            return firstValue == null || firstValue.isBlank() ? secondValue : firstValue;
+        }
     }
 
     /**

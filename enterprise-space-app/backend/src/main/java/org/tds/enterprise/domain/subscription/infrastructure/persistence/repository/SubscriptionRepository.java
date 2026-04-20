@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
+import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.DataApplicationOrderEntity;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionEndpointSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionTaskSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
@@ -79,6 +80,33 @@ public class SubscriptionRepository {
         entity.setCreator(creator);
         subscriptionTaskMapper.insert(entity);
         return toTaskVO(entity);
+    }
+
+    public SubscriptionTaskEntity createTaskForApprovedApplication(DataApplicationOrderEntity order, String creator) {
+        var existingTask = subscriptionTaskMapper.selectOne(Wrappers.<SubscriptionTaskEntity>lambdaQuery()
+                .eq(SubscriptionTaskEntity::getApplicationOrderNo, order.getApplicationOrderNo())
+                .orderByDesc(SubscriptionTaskEntity::getCreatedAt)
+                .last("limit 1"));
+        if (existingTask != null) {
+            return existingTask;
+        }
+        var endpoint = resolveEndpointForApprovedApplication(order);
+        var now = LocalDateTime.now();
+        var entity = new SubscriptionTaskEntity();
+        entity.setSubscriptionTaskId("sub-" + UUID.randomUUID().toString().substring(0, 8));
+        entity.setTenantId(order.getTenantId());
+        entity.setApplicationOrderNo(order.getApplicationOrderNo());
+        entity.setAssetName(order.getAssetName());
+        entity.setEndpointId(endpoint.getEndpointId());
+        entity.setScheduleExpression(StringUtils.hasText(order.getSubscriptionScheduleExpression())
+                ? order.getSubscriptionScheduleExpression()
+                : "0 0 * * *");
+        entity.setStatus("RUNNING");
+        entity.setCreator(StringUtils.hasText(creator) ? creator : order.getApplicant());
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
+        subscriptionTaskMapper.insert(entity);
+        return entity;
     }
 
     public SubscriptionTaskEntity findTaskEntity(String subscriptionTaskId) {
@@ -326,6 +354,35 @@ public class SubscriptionRepository {
         if (!"ENABLED".equalsIgnoreCase(endpoint.getStatus())) {
             throw new BusinessException("回调端点未启用，请先启用后再创建订阅任务");
         }
+    }
+
+    private SubscriptionEndpointEntity resolveEndpointForApprovedApplication(DataApplicationOrderEntity order) {
+        SubscriptionEndpointEntity endpoint = null;
+        if (StringUtils.hasText(order.getSubscriptionEndpointId())) {
+            endpoint = subscriptionEndpointMapper.selectOne(Wrappers.<SubscriptionEndpointEntity>lambdaQuery()
+                    .eq(SubscriptionEndpointEntity::getEndpointId, order.getSubscriptionEndpointId())
+                    .last("limit 1"));
+        }
+        if (endpoint == null && StringUtils.hasText(order.getTenantId())) {
+            endpoint = subscriptionEndpointMapper.selectOne(Wrappers.<SubscriptionEndpointEntity>lambdaQuery()
+                    .eq(SubscriptionEndpointEntity::getTenantId, order.getTenantId())
+                    .eq(SubscriptionEndpointEntity::getStatus, "ENABLED")
+                    .orderByAsc(SubscriptionEndpointEntity::getId)
+                    .last("limit 1"));
+        }
+        if (endpoint == null) {
+            endpoint = subscriptionEndpointMapper.selectOne(Wrappers.<SubscriptionEndpointEntity>lambdaQuery()
+                    .eq(SubscriptionEndpointEntity::getStatus, "ENABLED")
+                    .orderByAsc(SubscriptionEndpointEntity::getId)
+                    .last("limit 1"));
+        }
+        if (endpoint == null) {
+            throw new BusinessException("未找到可用的订阅回调端点");
+        }
+        if (!"ENABLED".equalsIgnoreCase(endpoint.getStatus())) {
+            throw new BusinessException("订阅回调端点未启用");
+        }
+        return endpoint;
     }
 
     private SubscriptionTaskVO toTaskVO(SubscriptionTaskEntity entity) {

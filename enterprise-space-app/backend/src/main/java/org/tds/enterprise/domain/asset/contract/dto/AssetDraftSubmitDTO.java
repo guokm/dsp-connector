@@ -9,5 +9,9 @@ import jakarta.validation.constraints.NotBlank;
 @Schema(description = "提交资产发布参数")
 public record AssetDraftSubmitDTO(
         @NotBlank(message = "草稿编号不能为空")
-        String draftId) {
+        String draftId,
+        @Schema(description = "策略模板编码；为空时按资产敏感级别自动选择")
+        String policyTemplateCode,
+        @Schema(description = "合同模板编码；为空时使用一次性交换合同模板")
+        String contractTemplateCode) {
 }

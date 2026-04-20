@@ -1,7 +1,7 @@
 "use client";
 
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Card, Descriptions, Drawer, Form, Input, Modal, Popconfirm, Space, Table, Tabs, Tag } from "antd";
+import { App, Button, Card, Descriptions, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag } from "antd";
 import type { TabsProps } from "antd";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import {
   updateApplicationItem
 } from "@/lib/api/application-form";
 import { createApplicationOrder, getApplicationOrderList } from "@/lib/api/portal";
+import { getSubscriptionEndpointList } from "@/lib/api/subscription";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
 import {
@@ -23,20 +24,29 @@ import {
   ApplicationDetail,
   ApplicationItem,
   ApplicationOrderSummary,
-  MeProfile
+  MeProfile,
+  SubscriptionEndpoint
 } from "@/lib/types";
+
+type ApplicationOrderFormValues = {
+  assetName: string;
+  executionType: "EXCHANGE" | "SUBSCRIPTION";
+  subscriptionEndpointId?: string;
+  subscriptionScheduleExpression?: string;
+};
 
 /**
  * 数据申请单页面。
  */
 export function ApplicationPage() {
   const { message } = App.useApp();
-  const [orderForm] = Form.useForm<{ assetName: string }>();
+  const [orderForm] = Form.useForm<ApplicationOrderFormValues>();
   const [itemForm] = Form.useForm();
   const [attachmentForm] = Form.useForm();
   const router = useRouter();
   const [profile, setProfile] = useState<MeProfile | null>(getProfile());
   const [records, setRecords] = useState<ApplicationOrderSummary[]>([]);
+  const [subscriptionEndpoints, setSubscriptionEndpoints] = useState<SubscriptionEndpoint[]>([]);
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -47,6 +57,7 @@ export function ApplicationPage() {
   const [attachmentModalOpen, setAttachmentModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ApplicationItem | null>(null);
   const [editingAttachment, setEditingAttachment] = useState<ApplicationAttachment | null>(null);
+  const executionType = Form.useWatch("executionType", orderForm);
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -82,6 +93,18 @@ export function ApplicationPage() {
       message.error(error instanceof Error ? error.message : "申请详情加载失败");
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function loadSubscriptionEndpoints() {
+    try {
+      const page = await getSubscriptionEndpointList();
+      setSubscriptionEndpoints(page.records);
+      if (!orderForm.getFieldValue("subscriptionEndpointId") && page.records[0]?.endpointId) {
+        orderForm.setFieldValue("subscriptionEndpointId", page.records[0].endpointId);
+      }
+    } catch {
+      setSubscriptionEndpoints([]);
     }
   }
 
@@ -349,7 +372,18 @@ export function ApplicationPage() {
             <div className="section-title">申请单列表</div>
             <div className="section-caption">申请单支持补充用途、时效、目标系统、附件和执行回执查看。</div>
           </div>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              orderForm.setFieldsValue({
+                executionType: "EXCHANGE",
+                subscriptionScheduleExpression: "0 0 * * *"
+              });
+              void loadSubscriptionEndpoints();
+              setOpen(true);
+            }}
+          >
             新建申请单
           </Button>
         </div>
@@ -415,6 +449,46 @@ export function ApplicationPage() {
           >
             <Input placeholder="例如：客户经营评分标签" maxLength={64} />
           </Form.Item>
+          <Form.Item name="executionType" label="审批通过后执行方式" initialValue="EXCHANGE">
+            <Select
+              options={[
+                { label: "立即交换", value: "EXCHANGE" },
+                { label: "创建订阅任务", value: "SUBSCRIPTION" }
+              ]}
+              onChange={(value) => {
+                if (value === "SUBSCRIPTION") {
+                  orderForm.setFieldsValue({
+                    subscriptionEndpointId: orderForm.getFieldValue("subscriptionEndpointId") || subscriptionEndpoints[0]?.endpointId,
+                    subscriptionScheduleExpression: orderForm.getFieldValue("subscriptionScheduleExpression") || "0 0 * * *"
+                  });
+                }
+              }}
+            />
+          </Form.Item>
+          {executionType === "SUBSCRIPTION" ? (
+            <>
+              <Form.Item
+                name="subscriptionEndpointId"
+                label="订阅回调端点"
+                rules={[{ required: true, message: "请选择订阅回调端点" }]}
+              >
+                <Select
+                  placeholder="请选择订阅任务投递的回调端点"
+                  options={subscriptionEndpoints.map((item) => ({
+                    label: `${item.endpointName} / ${item.callbackUrl}`,
+                    value: item.endpointId
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item
+                name="subscriptionScheduleExpression"
+                label="订阅调度表达式"
+                rules={[{ required: true, message: "请输入订阅调度表达式" }]}
+              >
+                <Input placeholder="例如：0 0 * * * / 30m / 6h / PT1H" />
+              </Form.Item>
+            </>
+          ) : null}
         </Form>
       </Modal>
 
@@ -447,6 +521,16 @@ export function ApplicationPage() {
                 <Descriptions.Item label="协商编号">{detail.negotiationId || "-"}</Descriptions.Item>
                 <Descriptions.Item label="合同编号">{detail.contractId || "-"}</Descriptions.Item>
                 <Descriptions.Item label="传输编号">{detail.transferId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="订阅任务">{detail.subscriptionTaskId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="订阅端点">{detail.subscriptionEndpointId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="订阅调度">{detail.subscriptionScheduleExpression || "-"}</Descriptions.Item>
+                <Descriptions.Item label="可信凭证">{detail.trustedCredentialId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="STS 授权">{detail.stsGrantId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="可信状态">
+                  <Tag color={detail.trustStatus === "TRUSTED" || detail.trustStatus === "IAM_TRUSTED" ? "green" : "gold"}>
+                    {detail.trustStatus || "未校验"}
+                  </Tag>
+                </Descriptions.Item>
                 <Descriptions.Item label="执行说明" span={2}>
                   {detail.executionMessage || "-"}
                 </Descriptions.Item>

@@ -10,5 +10,9 @@ import jakarta.validation.constraints.NotBlank;
 public record CreateAssetPublishOrderDTO(
         @Schema(description = "资产名称", example = "联合风控命中画像")
         @NotBlank(message = "资产名称不能为空")
-        String assetName) {
+        String assetName,
+        @Schema(description = "策略模板编码；为空时按资产敏感级别自动选择")
+        String policyTemplateCode,
+        @Schema(description = "合同模板编码；为空时使用一次性交换合同模板")
+        String contractTemplateCode) {
 }

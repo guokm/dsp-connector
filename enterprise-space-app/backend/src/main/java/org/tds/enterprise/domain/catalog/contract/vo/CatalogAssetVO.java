@@ -11,8 +11,12 @@ public record CatalogAssetVO(
         String assetName,
         String themeDomain,
         String providerName,
+        String ownerDepartment,
         String sensitivityLevel,
         String status,
+        String applyStatus,
+        String governanceStatus,
+        String governanceMessage,
         String description,
         String updatedAt) {
 }
