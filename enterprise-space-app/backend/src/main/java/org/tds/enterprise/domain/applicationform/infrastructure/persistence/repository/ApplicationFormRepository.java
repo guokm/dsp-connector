@@ -20,6 +20,7 @@ import org.tds.enterprise.domain.applicationform.infrastructure.persistence.mapp
 import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.DataApplicationOrderEntity;
 import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.DataApplicationOrderMapper;
 import org.tds.enterprise.domain.subscription.contract.vo.UsageRecordVO;
+import org.tds.enterprise.foundation.tenant.TenantContext;
 
 /**
  * 数据申请域仓储。
@@ -52,6 +53,8 @@ public class ApplicationFormRepository {
         entity.setPurpose("通用业务分析");
         entity.setUseDuration("30天");
         entity.setTargetSystem("企业协同空间");
+        entity.setApprovalTicket("TICKET-" + applicationOrderNo.replace("APP-", ""));
+        entity.setDataScope(assetName + " 核心分析字段");
         dataApplicationItemMapper.insert(entity);
     }
 
@@ -63,6 +66,7 @@ public class ApplicationFormRepository {
         entity.setStatus(status);
         entity.setReceiptSummary(summary);
         entity.setErrorMessage(errorMessage);
+        entity.setLastSyncAt(LocalDateTime.now());
         entity.setUpdatedAt(LocalDateTime.now());
         applicationExecutionRecordMapper.insert(entity);
         return entity;
@@ -80,6 +84,7 @@ public class ApplicationFormRepository {
         entity.setStatus(status);
         entity.setReceiptSummary(summary);
         entity.setErrorMessage(errorMessage);
+        entity.setLastSyncAt(LocalDateTime.now());
         entity.setUpdatedAt(LocalDateTime.now());
         applicationExecutionRecordMapper.updateById(entity);
     }
@@ -94,7 +99,11 @@ public class ApplicationFormRepository {
                         item.getAssetName(),
                         item.getPurpose(),
                         item.getUseDuration(),
-                        item.getTargetSystem()))
+                        item.getTargetSystem(),
+                        item.getApprovalTicket(),
+                        item.getDataScope(),
+                        formatDate(item.getUseStartDate()),
+                        formatDate(item.getUseEndDate())))
                 .toList();
     }
 
@@ -106,8 +115,23 @@ public class ApplicationFormRepository {
         entity.setPurpose(command.purpose());
         entity.setUseDuration(command.useDuration());
         entity.setTargetSystem(command.targetSystem());
+        entity.setApprovalTicket(command.approvalTicket());
+        entity.setDataScope(command.dataScope());
+        entity.setUseStartDate(command.useStartDate());
+        entity.setUseEndDate(command.useEndDate());
         dataApplicationItemMapper.insert(entity);
-        return new ApplicationItemVO(entity.getItemId(), entity.getApplicationOrderNo(), entity.getAssetName(), entity.getPurpose(), entity.getUseDuration(), entity.getTargetSystem());
+        syncOrderFields(command);
+        return new ApplicationItemVO(
+                entity.getItemId(),
+                entity.getApplicationOrderNo(),
+                entity.getAssetName(),
+                entity.getPurpose(),
+                entity.getUseDuration(),
+                entity.getTargetSystem(),
+                entity.getApprovalTicket(),
+                entity.getDataScope(),
+                formatDate(entity.getUseStartDate()),
+                formatDate(entity.getUseEndDate()));
     }
 
     public ApplicationItemVO updateItem(ApplicationItemSaveDTO command) {
@@ -121,8 +145,23 @@ public class ApplicationFormRepository {
         entity.setPurpose(command.purpose());
         entity.setUseDuration(command.useDuration());
         entity.setTargetSystem(command.targetSystem());
+        entity.setApprovalTicket(command.approvalTicket());
+        entity.setDataScope(command.dataScope());
+        entity.setUseStartDate(command.useStartDate());
+        entity.setUseEndDate(command.useEndDate());
         dataApplicationItemMapper.updateById(entity);
-        return new ApplicationItemVO(entity.getItemId(), entity.getApplicationOrderNo(), entity.getAssetName(), entity.getPurpose(), entity.getUseDuration(), entity.getTargetSystem());
+        syncOrderFields(command);
+        return new ApplicationItemVO(
+                entity.getItemId(),
+                entity.getApplicationOrderNo(),
+                entity.getAssetName(),
+                entity.getPurpose(),
+                entity.getUseDuration(),
+                entity.getTargetSystem(),
+                entity.getApprovalTicket(),
+                entity.getDataScope(),
+                formatDate(entity.getUseStartDate()),
+                formatDate(entity.getUseEndDate()));
     }
 
     public void deleteItem(String itemId) {
@@ -189,25 +228,53 @@ public class ApplicationFormRepository {
                         item.getStatus(),
                         item.getReceiptSummary(),
                         item.getErrorMessage(),
+                        item.getLastSyncAt() == null ? "-" : item.getLastSyncAt().format(DISPLAY_TIME_FORMATTER),
                         item.getUpdatedAt() == null ? "-" : item.getUpdatedAt().format(DISPLAY_TIME_FORMATTER)))
                 .toList();
     }
 
-    public List<UsageRecordVO> listUsageRecords() {
+    public List<UsageRecordVO> listUsageRecords(TenantContext context) {
         var applicationExecutions = applicationExecutionRecordMapper.selectList(Wrappers.<ApplicationExecutionRecordEntity>lambdaQuery()
                 .orderByDesc(ApplicationExecutionRecordEntity::getUpdatedAt));
         return applicationExecutions.stream().map(record -> {
             var order = dataApplicationOrderMapper.selectOne(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
                     .eq(DataApplicationOrderEntity::getApplicationOrderNo, record.getApplicationOrderNo())
                     .last("limit 1"));
+            if (order == null) {
+                return null;
+            }
+            if (context != null && !context.roleCodes().contains("ROLE_PLATFORM_ADMIN") && !context.tenantId().equals(order.getTenantId())) {
+                return null;
+            }
             return new UsageRecordVO(
                     record.getExecutionId(),
                     "APPLICATION",
                     record.getApplicationOrderNo(),
-                    order == null ? "-" : order.getAssetName(),
+                    order.getAssetName(),
                     record.getStatus(),
                     record.getReceiptSummary(),
                     record.getUpdatedAt() == null ? "-" : record.getUpdatedAt().format(DISPLAY_TIME_FORMATTER));
-        }).toList();
+        }).filter(java.util.Objects::nonNull).toList();
+    }
+
+    private String formatDate(java.time.LocalDate value) {
+        return value == null ? "-" : value.toString();
+    }
+
+    /**
+     * 申请项上的审批单号、时间范围和范围说明会同步回主申请单，便于详情页聚合展示。
+     */
+    private void syncOrderFields(ApplicationItemSaveDTO command) {
+        var order = dataApplicationOrderMapper.selectOne(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                .eq(DataApplicationOrderEntity::getApplicationOrderNo, command.applicationOrderNo())
+                .last("limit 1"));
+        if (order == null) {
+            return;
+        }
+        order.setApprovalTicket(command.approvalTicket());
+        order.setUseStartDate(command.useStartDate());
+        order.setUseEndDate(command.useEndDate());
+        order.setDataScope(command.dataScope());
+        dataApplicationOrderMapper.updateById(order);
     }
 }

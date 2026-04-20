@@ -402,14 +402,13 @@ public final class TdsTypedSpaceClient {
     public CatalogResponse requestCatalog(CatalogRequest request) {
         var raw = request == null
                 ? rawClient.requestCatalog(Map.of())
-                : rawClient.requestCatalog(queryMap(
-                        "counterPartyAddress", request.counterPartyAddress(),
-                        "counterPartyId", request.counterPartyId(),
-                        "counterPartyDid", request.counterPartyDid(),
-                        "providerDid", request.providerDid(),
-                        "connectorDid", request.connectorDid(),
-                        "protocol", request.protocol(),
-                        "querySpec", request.querySpec()));
+                : rawClient.requestCatalog(
+                        request.counterPartyAddress(),
+                        firstNonBlank(request.counterPartyId(), request.counterPartyDid(), request.providerDid(), request.connectorDid()),
+                        request.querySpec() == null
+                                ? null
+                                : objectMapper.convertValue(request.querySpec(), new TypeReference<Map<String, Object>>() {
+                                }));
         return toCatalogResponse(raw);
     }
 
@@ -1009,7 +1008,18 @@ public final class TdsTypedSpaceClient {
             @JsonProperty("@id") String id,
             AssetProperties properties,
             AssetDataAddress dataAddress,
-            AssetPrivateProperties privateProperties) {
+            AssetPrivateProperties privateProperties,
+            @JsonProperty("@context") JsonLdContext context) {
+        /**
+         * 兼容已有四参调用方式，未显式传上下文时保持旧行为。
+         */
+        public AssetUpsertRequest(
+                String id,
+                AssetProperties properties,
+                AssetDataAddress dataAddress,
+                AssetPrivateProperties privateProperties) {
+            this(id, properties, dataAddress, privateProperties, null);
+        }
     }
 
     /**

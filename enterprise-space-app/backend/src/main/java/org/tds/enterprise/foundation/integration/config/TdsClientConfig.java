@@ -7,7 +7,11 @@ import org.springframework.context.annotation.Configuration;
 import org.tds.sdk.TdsTypedSpaceClient;
 
 @Configuration
-@EnableConfigurationProperties(TdsIntegrationProperties.class)
+@EnableConfigurationProperties({
+    TdsIntegrationProperties.class,
+    IntegrationRetryProperties.class,
+    CallbackProperties.class
+})
 public class TdsClientConfig {
 
     @Bean

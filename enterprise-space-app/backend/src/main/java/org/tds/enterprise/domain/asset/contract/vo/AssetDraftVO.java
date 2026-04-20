@@ -13,5 +13,6 @@ public record AssetDraftVO(
         String ownerName,
         String status,
         String creator,
+        int fieldCount,
         String updatedAt) {
 }

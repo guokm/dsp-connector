@@ -20,5 +20,6 @@ public class ApplicationExecutionRecordEntity {
     private String status;
     private String receiptSummary;
     private String errorMessage;
+    private LocalDateTime lastSyncAt;
     private LocalDateTime updatedAt;
 }

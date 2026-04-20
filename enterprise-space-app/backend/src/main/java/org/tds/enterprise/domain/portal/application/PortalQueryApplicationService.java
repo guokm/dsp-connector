@@ -22,18 +22,18 @@ public class PortalQueryApplicationService {
     }
 
     public PageResult<AssetPublishSummaryVO> listPublishOrders(PortalPageQueryDTO queryDTO) {
-        requireAuthenticated();
-        return portalRepository.pagePublishOrders(normalizePageNo(queryDTO), normalizePageSize(queryDTO));
+        var context = requireAuthenticated();
+        return portalRepository.pagePublishOrders(normalizePageNo(queryDTO), normalizePageSize(queryDTO), context);
     }
 
     public PageResult<ApplicationOrderSummaryVO> listApplications(PortalPageQueryDTO queryDTO) {
-        requireAuthenticated();
-        return portalRepository.pageApplications(normalizePageNo(queryDTO), normalizePageSize(queryDTO));
+        var context = requireAuthenticated();
+        return portalRepository.pageApplications(normalizePageNo(queryDTO), normalizePageSize(queryDTO), context);
     }
 
     public PageResult<WorkflowTaskSummaryVO> listTodoTasks(PortalPageQueryDTO queryDTO) {
         var context = requireAuthenticated();
-        return portalRepository.pageTodoTasks(normalizePageNo(queryDTO), normalizePageSize(queryDTO), context.displayName());
+        return portalRepository.pageTodoTasks(normalizePageNo(queryDTO), normalizePageSize(queryDTO), context.displayName(), context);
     }
 
     private org.tds.enterprise.foundation.tenant.TenantContext requireAuthenticated() {

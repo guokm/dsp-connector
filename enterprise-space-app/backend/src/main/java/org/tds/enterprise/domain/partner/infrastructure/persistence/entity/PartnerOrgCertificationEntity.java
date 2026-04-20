@@ -20,5 +20,7 @@ public class PartnerOrgCertificationEntity {
     private String legalPerson;
     private String certificationStatus;
     private String auditRemark;
+    private String credentialId;
+    private String issuerDid;
     private LocalDateTime updatedAt;
 }

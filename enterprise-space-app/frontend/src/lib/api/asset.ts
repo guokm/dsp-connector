@@ -1,5 +1,5 @@
 import { request } from "@/lib/request";
-import { AssetDraft, AssetPublishSummary, CatalogSyncRecord, PageResult } from "@/lib/types";
+import { AssetDraft, AssetDraftField, AssetPublishSummary, CatalogSyncRecord, PageResult } from "@/lib/types";
 
 type AssetDraftPayload = {
   draftId?: string;
@@ -9,6 +9,17 @@ type AssetDraftPayload = {
   description: string;
   deliveryMode: string;
   ownerName: string;
+};
+
+type AssetDraftFieldPayload = {
+  fieldId?: string;
+  draftId: string;
+  fieldName: string;
+  fieldType: string;
+  classificationLevel: string;
+  nullableFlag: boolean;
+  description?: string;
+  sortOrder?: number;
 };
 
 /**
@@ -85,5 +96,41 @@ export function withdrawPublishOrder(publishOrderNo: string) {
 export function republishOrder(publishOrderNo: string) {
   return request<AssetPublishSummary>(`/api/enterprise-space/assets/publish/republish?publishOrderNo=${encodeURIComponent(publishOrderNo)}`, {
     method: "POST"
+  });
+}
+
+/**
+ * 查询资产草稿字段列表。
+ */
+export function getAssetDraftFieldList(draftId: string) {
+  return request<AssetDraftField[]>(`/api/enterprise-space/asset-draft/field/list?draftId=${encodeURIComponent(draftId)}`);
+}
+
+/**
+ * 新增草稿字段。
+ */
+export function saveAssetDraftField(payload: AssetDraftFieldPayload) {
+  return request<AssetDraftField>("/api/enterprise-space/asset-draft/field/save", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 更新草稿字段。
+ */
+export function updateAssetDraftField(payload: AssetDraftFieldPayload & { fieldId: string }) {
+  return request<AssetDraftField>("/api/enterprise-space/asset-draft/field/update", {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 删除草稿字段。
+ */
+export function deleteAssetDraftField(fieldId: string) {
+  return request<null>(`/api/enterprise-space/asset-draft/field/delete?fieldId=${encodeURIComponent(fieldId)}`, {
+    method: "DELETE"
   });
 }

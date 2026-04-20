@@ -15,6 +15,7 @@ spring:
   sql:
     init:
       mode: always
+      continue-on-error: true
       schema-locations: classpath:sql/schema.sql
       data-locations: classpath:sql/init.sql
   data:
@@ -27,11 +28,30 @@ server:
   port: 8096
 
 enterprise:
+  security:
+    require-authentication: true
   integration:
     tds:
       management-base-url: http://localhost:8182/api/management
       api-key: password
       timeout-seconds: 10
+      connector-address: http://localhost:8183/api/protocol/2025-1
+      provider-did: did:tds:provider-node
+      consumer-did: did:tds:consumer-node
+      connector-did: did:tds:provider-node
+      protocol: dataspace-protocol-http:2025-1
+    retry:
+      enabled: true
+      retry-delay-seconds: 120
+      max-retry-count: 5
+      batch-size: 10
+  callback:
+    retry-delay-seconds: 300
+    max-retry-count: 3
+    simulate-example-endpoint: true
+    connect-timeout-seconds: 3
+  subscription:
+    scheduler-delay-seconds: 60
 
 springdoc:
   api-docs:

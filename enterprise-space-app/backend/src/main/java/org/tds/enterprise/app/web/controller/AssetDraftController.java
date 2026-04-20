@@ -3,6 +3,7 @@ package org.tds.enterprise.app.web.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.tds.enterprise.domain.asset.application.AssetManagementService;
+import org.tds.enterprise.domain.asset.contract.dto.AssetDraftFieldSaveDTO;
 import org.tds.enterprise.domain.asset.contract.dto.AssetDraftSaveDTO;
 import org.tds.enterprise.domain.asset.contract.dto.AssetDraftSubmitDTO;
 import org.tds.enterprise.domain.asset.contract.dto.CatalogSyncDTO;
@@ -52,6 +54,31 @@ public class AssetDraftController {
     @Operation(summary = "删除资产草稿")
     public ApiResponse<Void> delete(@RequestParam String draftId) {
         assetManagementService.deleteDraft(draftId);
+        return ApiResponse.success(null);
+    }
+
+    @GetMapping("/field/list")
+    @Operation(summary = "查询草稿字段列表")
+    public ApiResponse<?> listFields(@RequestParam String draftId) {
+        return ApiResponse.success(assetManagementService.listDraftFields(draftId));
+    }
+
+    @PostMapping("/field/save")
+    @Operation(summary = "新增草稿字段")
+    public ApiResponse<?> saveField(@Valid @RequestBody AssetDraftFieldSaveDTO command) {
+        return ApiResponse.success(assetManagementService.saveDraftField(command));
+    }
+
+    @PutMapping("/field/update")
+    @Operation(summary = "更新草稿字段")
+    public ApiResponse<?> updateField(@Valid @RequestBody AssetDraftFieldSaveDTO command) {
+        return ApiResponse.success(assetManagementService.updateDraftField(command));
+    }
+
+    @DeleteMapping("/field/delete")
+    @Operation(summary = "删除草稿字段")
+    public ApiResponse<Void> deleteField(@RequestParam String fieldId) {
+        assetManagementService.deleteDraftField(fieldId);
         return ApiResponse.success(null);
     }
 

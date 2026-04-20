@@ -15,12 +15,15 @@ public class SubscriptionTaskEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String subscriptionTaskId;
+    private String tenantId;
     private String applicationOrderNo;
     private String assetName;
     private String endpointId;
     private String scheduleExpression;
     private String status;
     private String creator;
+    private String settlementId;
+    private String rewardStatus;
     private LocalDateTime lastExecutionAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

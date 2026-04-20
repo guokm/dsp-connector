@@ -6,6 +6,7 @@ import {
   ClusterOutlined,
   DatabaseOutlined,
   FileSearchOutlined,
+  FundProjectionScreenOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
   TeamOutlined
@@ -24,6 +25,7 @@ const NAVIGATION_ICON_MAP: Record<string, ReactNode> = {
   "/tenant": <SettingOutlined />,
   "/partners": <TeamOutlined />,
   "/subscriptions": <SafetyCertificateOutlined />,
+  "/governance": <FundProjectionScreenOutlined />,
   "/audit": <AuditOutlined />
 };
 
@@ -39,6 +41,7 @@ export const NAVIGATION_TITLE_MAP: Record<string, string> = {
   "/tenant": "租户组织",
   "/partners": "伙伴接入",
   "/subscriptions": "订阅管理",
+  "/governance": "治理中心",
   "/audit": "审计中心"
 };
 

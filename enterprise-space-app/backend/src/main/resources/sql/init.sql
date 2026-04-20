@@ -15,6 +15,22 @@ insert ignore into catalog_asset_cache (
     ('asset-retail-003', '门店交易时段分布', '经营分析', '零售数据中台', 'L1-普通', '可申请', '按门店、时段和渠道统计交易峰谷分布，用于选品与排班分析。', 865, '2026-04-18 16:10:00'),
     ('asset-fraud-004', '联合风控命中画像', '风险控制', '联合风控实验室', 'L3-严格控制', '可申请', '沉淀黑名单命中、设备异常和团伙关联风险特征。', 753, '2026-04-17 11:30:00');
 
+insert ignore into catalog_asset_field (
+    field_id, asset_id, field_name, field_type, classification_level, nullable_flag, description, sort_order
+) values
+    ('field-risk-001', 'asset-risk-001', 'customer_id', 'VARCHAR(64)', 'L2-内部敏感', 0, '客户唯一标识', 1),
+    ('field-risk-002', 'asset-risk-001', 'risk_score', 'DECIMAL(10,2)', 'L2-内部敏感', 0, '综合经营风险评分', 2),
+    ('field-risk-003', 'asset-risk-001', 'risk_level', 'VARCHAR(16)', 'L2-内部敏感', 0, '风险等级标签', 3),
+    ('field-supply-001', 'asset-supply-002', 'supplier_code', 'VARCHAR(64)', 'L2-内部敏感', 0, '供应商编码', 1),
+    ('field-supply-002', 'asset-supply-002', 'payment_days', 'INT', 'L2-内部敏感', 1, '平均账期天数', 2),
+    ('field-supply-003', 'asset-supply-002', 'delay_ratio', 'DECIMAL(8,4)', 'L2-内部敏感', 1, '延期履约比例', 3),
+    ('field-retail-001', 'asset-retail-003', 'store_id', 'VARCHAR(64)', 'L1-普通', 0, '门店编号', 1),
+    ('field-retail-002', 'asset-retail-003', 'trade_hour', 'INT', 'L1-普通', 0, '交易时段', 2),
+    ('field-retail-003', 'asset-retail-003', 'trade_amount', 'DECIMAL(18,2)', 'L1-普通', 1, '交易金额', 3),
+    ('field-fraud-001', 'asset-fraud-004', 'device_fingerprint', 'VARCHAR(128)', 'L3-严格控制', 0, '设备指纹摘要', 1),
+    ('field-fraud-002', 'asset-fraud-004', 'blacklist_hit', 'BOOLEAN', 'L3-严格控制', 0, '黑名单命中标记', 2),
+    ('field-fraud-003', 'asset-fraud-004', 'group_association_score', 'DECIMAL(10,2)', 'L3-严格控制', 1, '团伙关联评分', 3);
+
 insert ignore into partner_org_info (
     partner_org_id, name, status, color, last_sync_time
 ) values
@@ -92,7 +108,8 @@ insert ignore into permission_point (
     ('MENU_TENANT', '租户组织', 'MENU', '/tenant', null, 6, 'ENABLED'),
     ('MENU_PARTNER', '伙伴接入', 'MENU', '/partners', null, 7, 'ENABLED'),
     ('MENU_SUBSCRIPTION', '订阅管理', 'MENU', '/subscriptions', null, 8, 'ENABLED'),
-    ('MENU_AUDIT', '审计中心', 'MENU', '/audit', null, 9, 'ENABLED'),
+    ('MENU_GOVERNANCE', '治理中心', 'MENU', '/governance', null, 9, 'ENABLED'),
+    ('MENU_AUDIT', '审计中心', 'MENU', '/audit', null, 10, 'ENABLED'),
     ('ACTION_WORKFLOW_APPROVE', '审批通过', 'BUTTON', null, 'MENU_APPROVAL', 101, 'ENABLED'),
     ('ACTION_WORKFLOW_REJECT', '审批驳回', 'BUTTON', null, 'MENU_APPROVAL', 102, 'ENABLED'),
     ('ACTION_WORKFLOW_RETURN', '补充材料', 'BUTTON', null, 'MENU_APPROVAL', 103, 'ENABLED'),
@@ -100,6 +117,15 @@ insert ignore into permission_point (
     ('ACTION_WORKFLOW_ADDSIGN', '加签任务', 'BUTTON', null, 'MENU_APPROVAL', 105, 'ENABLED'),
     ('ACTION_PARTNER_INVITE', '发起伙伴邀请', 'BUTTON', null, 'MENU_PARTNER', 106, 'ENABLED'),
     ('ACTION_SUBSCRIPTION_EXECUTE', '立即执行订阅', 'BUTTON', null, 'MENU_SUBSCRIPTION', 107, 'ENABLED');
+
+update role_info
+set permission_codes = concat(permission_codes, ',MENU_GOVERNANCE')
+where role_code = 'ROLE_PLATFORM_ADMIN'
+  and permission_codes not like '%MENU_GOVERNANCE%';
+
+update permission_point
+set sort_order = 10
+where permission_code = 'MENU_AUDIT';
 
 insert ignore into user_role_rel (
     user_id, role_code
@@ -113,7 +139,8 @@ insert ignore into tenant_idp_config (
     idp_code, tenant_id, display_name, idp_type, login_mode, enabled_flag, configuration_summary
 ) values
     ('idp-local-platform', 'tenant-platform', '平台本地账号', 'LOCAL', 'PASSWORD', 1, '本地账号密码登录'),
-    ('idp-oidc-platform', 'tenant-platform', '平台 OIDC', 'OIDC', 'REDIRECT', 1, '预留企业 OIDC 单点登录'),
+    ('idp-oidc-platform', 'tenant-platform', '平台 OIDC', 'OIDC', 'REDIRECT', 1, 'issuer=https://sso.example.com;clientId=enterprise-space-web;scope=openid profile'),
+    ('idp-oauth-platform', 'tenant-platform', '平台 OAuth2', 'OAUTH2', 'REDIRECT', 1, 'authorizeUrl=https://oauth.example.com/authorize;clientId=enterprise-space-web;scope=profile'),
     ('idp-ldap-platform', 'tenant-platform', '平台 LDAP', 'LDAP', 'PASSWORD', 0, '预留 LDAP 目录登录'),
     ('idp-local-partner-a', 'tenant-partner-a', '伙伴本地账号', 'LOCAL', 'PASSWORD', 1, '伙伴租户本地账号登录');
 
@@ -153,6 +180,16 @@ insert ignore into asset_draft (
 ) values
     ('draft-001', 'tenant-partner-a', '联合补货预测画像', '供应链协同', '结合库存、订单和履约预测下周补货需求。', 'API', '伙伴管理员', 'DRAFT', '伙伴管理员'),
     ('draft-002', 'tenant-platform', '区域销量趋势月报', '经营分析', '沉淀区域维度月报及趋势分析。', 'FILE', '平台管理员', 'PUBLISHED', '平台管理员');
+
+insert ignore into asset_draft_field (
+    field_id, draft_id, field_name, field_type, classification_level, nullable_flag, description, sort_order
+) values
+    ('draft-field-001', 'draft-001', 'sku_code', 'VARCHAR(64)', 'L1-普通', 0, '商品编码', 1),
+    ('draft-field-002', 'draft-001', 'predicted_replenishment_qty', 'INT', 'L2-内部敏感', 0, '预测补货数量', 2),
+    ('draft-field-003', 'draft-001', 'warehouse_pressure_level', 'VARCHAR(16)', 'L2-内部敏感', 1, '仓储压力等级', 3),
+    ('draft-field-004', 'draft-002', 'region_code', 'VARCHAR(32)', 'L1-普通', 0, '区域编码', 1),
+    ('draft-field-005', 'draft-002', 'monthly_sales_amount', 'DECIMAL(18,2)', 'L1-普通', 0, '月销量金额', 2),
+    ('draft-field-006', 'draft-002', 'month_over_month_ratio', 'DECIMAL(8,4)', 'L1-普通', 1, '环比变化比例', 3);
 
 insert ignore into asset_publish_snapshot (
     snapshot_id, publish_order_no, snapshot_content
@@ -254,3 +291,195 @@ insert ignore into notification_record (
 ) values
     ('notice-001', '平台管理员', '新的审批待办', '申请单 APP-20260419-001 已进入数据运营审批。', 0),
     ('notice-002', '伙伴管理员', '发布审批处理中', '发布单 PUB-20260419-001 正在等待平台审核。', 0);
+
+-- 回填详细设计新增字段，保证老库升级后也能继续使用。
+update asset_publish_order
+set tenant_id = case
+        when publish_order_no in ('PUB-20260419-001', 'PUB-20260416-004') then 'tenant-partner-a'
+        else 'tenant-platform'
+    end,
+    org_id = case
+        when publish_order_no in ('PUB-20260419-001', 'PUB-20260416-004') then 'org-partner-a'
+        else 'org-ops'
+    end,
+    draft_id = case
+        when publish_order_no = 'PUB-20260419-001' then 'draft-001'
+        when publish_order_no = 'PUB-20260418-002' then 'draft-002'
+        else draft_id
+    end,
+    asset_id = case
+        when publish_order_no = 'PUB-20260418-002' then 'asset-supply-002'
+        when publish_order_no = 'PUB-20260417-003' then 'asset-retail-003'
+        else asset_id
+    end,
+    policy_id = case
+        when publish_order_no = 'PUB-20260418-002' then 'policy-supply-002'
+        when publish_order_no = 'PUB-20260417-003' then 'policy-retail-003'
+        else policy_id
+    end,
+    contract_definition_ids = case
+        when publish_order_no = 'PUB-20260418-002' then '["contract-supply-002"]'
+        when publish_order_no = 'PUB-20260417-003' then '["contract-retail-003"]'
+        else contract_definition_ids
+    end,
+    integration_status = case
+        when publish_status = '已发布' then 'SUCCESS'
+        when approval_status = '驳回' then 'NOT_REQUIRED'
+        else 'PENDING'
+    end,
+    publish_error_message = case
+        when publish_order_no = 'PUB-20260416-004' then '审批驳回，未触发底座发布'
+        else publish_error_message
+    end
+where tenant_id is null
+   or org_id is null
+   or integration_status is null;
+
+update data_application_order
+set tenant_id = 'tenant-platform',
+    org_id = 'org-ops',
+    asset_id = case
+        when asset_name like '%经营评分%' then 'asset-risk-001'
+        when asset_name like '%账期表现%' then 'asset-supply-002'
+        when asset_name like '%销量%' then 'asset-retail-003'
+        when asset_name like '%风控%' then 'asset-fraud-004'
+        else asset_id
+    end,
+    execution_type = ifnull(execution_type, 'EXCHANGE'),
+    negotiation_id = case
+        when application_order_no in ('APP-20260418-002', 'APP-20260415-012', 'APP-20260416-013', 'APP-20260418-015') then concat('neg-', lower(replace(application_order_no, 'APP-', '')))
+        else negotiation_id
+    end,
+    contract_id = case
+        when application_order_no in ('APP-20260418-002', 'APP-20260415-012', 'APP-20260416-013', 'APP-20260418-015') then concat('contract-', lower(replace(application_order_no, 'APP-', '')))
+        else contract_id
+    end,
+    transfer_id = case
+        when application_order_no in ('APP-20260418-002', 'APP-20260415-012', 'APP-20260416-013', 'APP-20260418-015') then concat('transfer-', lower(replace(application_order_no, 'APP-', '')))
+        else transfer_id
+    end,
+    approval_ticket = case
+        when approval_ticket is null then concat('TICKET-', replace(application_order_no, 'APP-', ''))
+        else approval_ticket
+    end,
+    use_start_date = ifnull(use_start_date, '2026-04-01'),
+    use_end_date = ifnull(use_end_date, '2026-04-30'),
+    data_scope = ifnull(data_scope, '申请资产全量主题字段'),
+    execution_message = case
+        when execution_status = '交换成功' then '底座交换已完成'
+        when execution_status = '未执行' then '等待审批结束后执行'
+        else '等待补充材料后继续'
+    end
+where tenant_id is null
+   or execution_type is null
+   or approval_ticket is null;
+
+update data_application_item
+set approval_ticket = ifnull(approval_ticket, concat('TICKET-', replace(application_order_no, 'APP-', ''))),
+    data_scope = ifnull(data_scope, concat(asset_name, ' 核心分析字段')),
+    use_start_date = ifnull(use_start_date, '2026-04-01'),
+    use_end_date = ifnull(use_end_date, '2026-04-30')
+where approval_ticket is null
+   or data_scope is null;
+
+update application_execution_record
+set last_sync_at = ifnull(last_sync_at, updated_at)
+where last_sync_at is null;
+
+update workflow_task task
+join data_application_order app on app.application_order_no = task.order_no
+set task.tenant_id = app.tenant_id
+where task.order_no like 'APP-%'
+  and task.tenant_id is null;
+
+update workflow_task task
+join asset_publish_order publish_order on publish_order.publish_order_no = task.order_no
+set task.tenant_id = publish_order.tenant_id
+where task.order_no like 'PUB-%'
+  and task.tenant_id is null;
+
+update workflow_instance instance_table
+join data_application_order app on app.application_order_no = instance_table.business_id
+set instance_table.tenant_id = app.tenant_id
+where instance_table.business_type = 'DATA_APPLICATION'
+  and instance_table.tenant_id is null;
+
+update workflow_instance instance_table
+join asset_publish_order publish_order on publish_order.publish_order_no = instance_table.business_id
+set instance_table.tenant_id = publish_order.tenant_id
+where instance_table.business_type = 'ASSET_PUBLISH'
+  and instance_table.tenant_id is null;
+
+update subscription_endpoint
+set tenant_id = ifnull(tenant_id, 'tenant-platform'),
+    creator = ifnull(creator, '平台管理员')
+where tenant_id is null
+   or creator is null;
+
+update subscription_task task
+join data_application_order app on app.application_order_no = task.application_order_no
+set task.tenant_id = app.tenant_id
+where task.tenant_id is null;
+
+update subscription_delivery_record delivery
+join subscription_task task on task.subscription_task_id = delivery.subscription_task_id
+set delivery.tenant_id = task.tenant_id,
+    delivery.endpoint_id = task.endpoint_id
+where delivery.tenant_id is null
+   or delivery.endpoint_id is null;
+
+update subscription_callback_log callback_log
+join subscription_task task on task.subscription_task_id = callback_log.subscription_task_id
+join subscription_endpoint endpoint on endpoint.endpoint_id = callback_log.endpoint_id
+set callback_log.tenant_id = task.tenant_id,
+    callback_log.callback_url = endpoint.callback_url,
+    callback_log.updated_at = callback_log.created_at,
+    callback_log.last_retry_at = case
+        when callback_log.retry_count > 0 then callback_log.created_at
+        else callback_log.last_retry_at
+    end,
+    callback_log.next_retry_at = case
+        when callback_log.callback_status = 'FAILED' then date_add(callback_log.created_at, interval 5 minute)
+        else callback_log.next_retry_at
+    end
+where callback_log.tenant_id is null
+   or callback_log.callback_url is null;
+
+update partner_org_info
+set participant_id = case partner_org_id
+        when 'partner-org-001' then 'participant-partner-org-001'
+        else participant_id
+    end,
+    did = case partner_org_id
+        when 'partner-org-001' then 'did:tds:partner-org-001'
+        else did
+    end,
+    identity_status = case partner_org_id
+        when 'partner-org-001' then 'SYNCED'
+        when 'partner-org-002' then 'PENDING'
+        when 'partner-org-003' then 'PENDING'
+        else identity_status
+    end,
+    wallet_user_id = case partner_org_id
+        when 'partner-org-001' then 'wallet-partner-org-001'
+        else wallet_user_id
+    end,
+    wallet_status = case partner_org_id
+        when 'partner-org-001' then 'READY'
+        when 'partner-org-002' then 'PENDING'
+        when 'partner-org-003' then 'PENDING'
+        else wallet_status
+    end,
+    settlement_ratio_bps = ifnull(settlement_ratio_bps, 10000)
+where partner_org_id in ('partner-org-001', 'partner-org-002', 'partner-org-003');
+
+update partner_org_certification
+set credential_id = case partner_org_id
+        when 'partner-org-001' then 'cred-partner-org-001'
+        else credential_id
+    end,
+    issuer_did = case partner_org_id
+        when 'partner-org-001' then 'did:tds:provider-node'
+        else issuer_did
+    end
+where partner_org_id in ('partner-org-001', 'partner-org-002', 'partner-org-003');

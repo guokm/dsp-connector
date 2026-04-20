@@ -15,10 +15,15 @@ public class SubscriptionCallbackLogEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String callbackLogId;
+    private String tenantId;
     private String subscriptionTaskId;
     private String endpointId;
+    private String callbackUrl;
     private String callbackStatus;
     private Integer retryCount;
     private String responseSummary;
     private LocalDateTime createdAt;
+    private LocalDateTime lastRetryAt;
+    private LocalDateTime nextRetryAt;
+    private LocalDateTime updatedAt;
 }

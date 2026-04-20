@@ -7,7 +7,9 @@ import java.util.Optional;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 import org.tds.enterprise.domain.identity.infrastructure.persistence.entity.EmployeeUserEntity;
+import org.tds.enterprise.domain.identity.infrastructure.persistence.entity.LoginTicketEntity;
 import org.tds.enterprise.domain.identity.infrastructure.persistence.mapper.EmployeeUserMapper;
+import org.tds.enterprise.domain.identity.infrastructure.persistence.mapper.LoginTicketMapper;
 import org.tds.enterprise.domain.identity.model.EnterpriseUser;
 
 /**
@@ -16,9 +18,11 @@ import org.tds.enterprise.domain.identity.model.EnterpriseUser;
 @Repository
 public class IdentityRepository {
     private final EmployeeUserMapper employeeUserMapper;
+    private final LoginTicketMapper loginTicketMapper;
 
-    public IdentityRepository(EmployeeUserMapper employeeUserMapper) {
+    public IdentityRepository(EmployeeUserMapper employeeUserMapper, LoginTicketMapper loginTicketMapper) {
         this.employeeUserMapper = employeeUserMapper;
+        this.loginTicketMapper = loginTicketMapper;
     }
 
     public Optional<EnterpriseUser> findByLogin(String tenantCode, String username, String userType) {
@@ -37,6 +41,31 @@ public class IdentityRepository {
                 .eq(EmployeeUserEntity::getStatus, "ACTIVE")
                 .last("limit 1"));
         return Optional.ofNullable(entity).map(this::toModel);
+    }
+
+    public Optional<EnterpriseUser> findFirstByTenantAndType(String tenantId, String userType) {
+        var entity = employeeUserMapper.selectOne(Wrappers.<EmployeeUserEntity>lambdaQuery()
+                .eq(EmployeeUserEntity::getTenantId, tenantId)
+                .eq(EmployeeUserEntity::getUserType, userType)
+                .eq(EmployeeUserEntity::getStatus, "ACTIVE")
+                .orderByAsc(EmployeeUserEntity::getId)
+                .last("limit 1"));
+        return Optional.ofNullable(entity).map(this::toModel);
+    }
+
+    public LoginTicketEntity saveLoginTicket(LoginTicketEntity entity) {
+        if (entity.getId() == null) {
+            loginTicketMapper.insert(entity);
+        } else {
+            loginTicketMapper.updateById(entity);
+        }
+        return entity;
+    }
+
+    public Optional<LoginTicketEntity> findLoginTicket(String ticketNo) {
+        return Optional.ofNullable(loginTicketMapper.selectOne(Wrappers.<LoginTicketEntity>lambdaQuery()
+                .eq(LoginTicketEntity::getTicketNo, ticketNo)
+                .last("limit 1")));
     }
 
     private EnterpriseUser toModel(EmployeeUserEntity entity) {

@@ -28,6 +28,7 @@ const DEFAULT_ROUTE_ORDER = [
   "/tenant",
   "/partners",
   "/subscriptions",
+  "/governance",
   "/audit"
 ];
 

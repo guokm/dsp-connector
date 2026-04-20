@@ -9,5 +9,9 @@ public record ApplicationItemVO(
         String assetName,
         String purpose,
         String useDuration,
-        String targetSystem) {
+        String targetSystem,
+        String approvalTicket,
+        String dataScope,
+        String useStartDate,
+        String useEndDate) {
 }

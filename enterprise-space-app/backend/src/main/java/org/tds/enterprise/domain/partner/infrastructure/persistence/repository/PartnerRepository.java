@@ -17,6 +17,8 @@ import org.tds.enterprise.domain.partner.contract.dto.PartnerUserSaveDTO;
 import org.tds.enterprise.domain.partner.contract.vo.PartnerInvitationVO;
 import org.tds.enterprise.domain.partner.contract.vo.PartnerOrganizationVO;
 import org.tds.enterprise.domain.partner.contract.vo.PartnerUserVO;
+import org.tds.enterprise.foundation.integration.service.PartnerIdentitySyncResult;
+import org.tds.enterprise.foundation.integration.service.PartnerWalletSyncResult;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.entity.PartnerInvitationRecordEntity;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.entity.PartnerOrgCertificationEntity;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.entity.PartnerUserAccountEntity;
@@ -132,7 +134,10 @@ public class PartnerRepository {
         return toPartnerInvitationVO(invitation);
     }
 
-    public PartnerOrganizationVO completeCertification(PartnerCertificationDTO command) {
+    public PartnerOrganizationVO completeCertification(
+            PartnerCertificationDTO command,
+            PartnerIdentitySyncResult identityResult,
+            PartnerWalletSyncResult walletResult) {
         var certification = partnerOrgCertificationMapper.selectOne(Wrappers.<PartnerOrgCertificationEntity>lambdaQuery()
                 .eq(PartnerOrgCertificationEntity::getPartnerOrgId, command.partnerOrgId())
                 .last("limit 1"));
@@ -144,6 +149,8 @@ public class PartnerRepository {
             certification.setLegalPerson(command.legalPerson());
             certification.setCertificationStatus("APPROVED");
             certification.setAuditRemark(command.auditRemark());
+            certification.setCredentialId(identityResult == null ? null : identityResult.credentialId());
+            certification.setIssuerDid(identityResult == null ? null : identityResult.issuerDid());
             certification.setUpdatedAt(LocalDateTime.now());
             partnerOrgCertificationMapper.insert(certification);
         } else {
@@ -151,6 +158,8 @@ public class PartnerRepository {
             certification.setLegalPerson(command.legalPerson());
             certification.setCertificationStatus("APPROVED");
             certification.setAuditRemark(command.auditRemark());
+            certification.setCredentialId(identityResult == null ? certification.getCredentialId() : identityResult.credentialId());
+            certification.setIssuerDid(identityResult == null ? certification.getIssuerDid() : identityResult.issuerDid());
             certification.setUpdatedAt(LocalDateTime.now());
             partnerOrgCertificationMapper.updateById(certification);
         }
@@ -160,6 +169,12 @@ public class PartnerRepository {
                 .last("limit 1"));
         org.setStatus("身份已校验");
         org.setColor(resolveColor(org.getStatus()));
+        org.setParticipantId(identityResult == null ? org.getParticipantId() : identityResult.participantId());
+        org.setDid(identityResult == null ? org.getDid() : identityResult.did());
+        org.setIdentityStatus(identityResult == null ? org.getIdentityStatus() : identityResult.identityStatus());
+        org.setWalletUserId(walletResult == null ? org.getWalletUserId() : walletResult.walletUserId());
+        org.setWalletStatus(walletResult == null ? org.getWalletStatus() : walletResult.walletStatus());
+        org.setSettlementRatioBps(walletResult == null ? org.getSettlementRatioBps() : walletResult.settlementRatioBps());
         org.setLastSyncTime(LocalDateTime.now());
         partnerOrgInfoMapper.updateById(org);
         return toPartnerOrganizationVO(org);
@@ -228,6 +243,14 @@ public class PartnerRepository {
                         .last("limit 1")));
     }
 
+    public Optional<PartnerUserAccountEntity> findFirstByTenant(String tenantId) {
+        return Optional.ofNullable(partnerUserAccountMapper.selectOne(Wrappers.<PartnerUserAccountEntity>lambdaQuery()
+                        .eq(PartnerUserAccountEntity::getTenantId, tenantId)
+                        .eq(PartnerUserAccountEntity::getStatus, "ACTIVE")
+                        .orderByAsc(PartnerUserAccountEntity::getId)
+                        .last("limit 1")));
+    }
+
     public Optional<PartnerOrgInfoEntity> findOrganization(String partnerOrgId) {
         return Optional.ofNullable(partnerOrgInfoMapper.selectOne(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
                         .eq(PartnerOrgInfoEntity::getPartnerOrgId, partnerOrgId)
@@ -258,6 +281,14 @@ public class PartnerRepository {
                 entity.getStatus(),
                 entity.getColor(),
                 certification == null ? "DRAFT" : certification.getCertificationStatus(),
+                entity.getParticipantId(),
+                entity.getDid(),
+                entity.getIdentityStatus(),
+                certification == null ? null : certification.getCredentialId(),
+                certification == null ? null : certification.getIssuerDid(),
+                entity.getWalletUserId(),
+                entity.getWalletStatus(),
+                entity.getSettlementRatioBps(),
                 entity.getLastSyncTime() == null ? "-" : entity.getLastSyncTime().format(DISPLAY_TIME_FORMATTER));
     }
 

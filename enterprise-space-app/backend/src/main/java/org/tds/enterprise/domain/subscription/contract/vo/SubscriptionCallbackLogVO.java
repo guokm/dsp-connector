@@ -7,8 +7,10 @@ public record SubscriptionCallbackLogVO(
         String callbackLogId,
         String subscriptionTaskId,
         String endpointId,
+        String callbackUrl,
         String callbackStatus,
         Integer retryCount,
         String responseSummary,
+        String nextRetryAt,
         String createdAt) {
 }

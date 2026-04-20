@@ -211,6 +211,14 @@ export function ApplicationPage() {
               { title: "资产名称", dataIndex: "assetName", width: 180 },
               { title: "使用用途", dataIndex: "purpose", width: 200 },
               { title: "使用时效", dataIndex: "useDuration", width: 120 },
+              { title: "审批单号", dataIndex: "approvalTicket", width: 160 },
+              { title: "申请范围", dataIndex: "dataScope", width: 180 },
+              {
+                title: "时间范围",
+                key: "dateRange",
+                width: 200,
+                render: (_, record: ApplicationItem) => `${record.useStartDate || "-"} 至 ${record.useEndDate || "-"}`
+              },
               { title: "目标系统", dataIndex: "targetSystem", width: 160 },
               {
                 title: "操作",
@@ -319,6 +327,7 @@ export function ApplicationPage() {
               },
               { title: "回执摘要", dataIndex: "receiptSummary" },
               { title: "错误信息", dataIndex: "errorMessage", width: 180 },
+              { title: "最近同步", dataIndex: "lastSyncAt", width: 180 },
               { title: "更新时间", dataIndex: "updatedAt", width: 180 }
             ]}
           />
@@ -422,13 +431,24 @@ export function ApplicationPage() {
               <Descriptions column={2} size="small">
                 <Descriptions.Item label="申请单号">{detail.applicationOrderNo}</Descriptions.Item>
                 <Descriptions.Item label="资产名称">{detail.assetName}</Descriptions.Item>
+                <Descriptions.Item label="底座资产编号">{detail.assetId || "-"}</Descriptions.Item>
                 <Descriptions.Item label="申请人">{detail.applicant}</Descriptions.Item>
                 <Descriptions.Item label="更新时间">{detail.updatedAt}</Descriptions.Item>
+                <Descriptions.Item label="执行类型">{detail.executionType || "-"}</Descriptions.Item>
+                <Descriptions.Item label="审批单号">{detail.approvalTicket || "-"}</Descriptions.Item>
+                <Descriptions.Item label="申请范围">{detail.dataScope || "-"}</Descriptions.Item>
+                <Descriptions.Item label="时间范围">{`${detail.useStartDate || "-"} 至 ${detail.useEndDate || "-"}`}</Descriptions.Item>
                 <Descriptions.Item label="审批状态">
                   <Tag color={detail.approvalStatus === "已通过" ? "green" : "gold"}>{detail.approvalStatus}</Tag>
                 </Descriptions.Item>
                 <Descriptions.Item label="执行状态">
                   <Tag color={detail.executionStatus === "交换成功" ? "green" : "blue"}>{detail.executionStatus}</Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="协商编号">{detail.negotiationId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="合同编号">{detail.contractId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="传输编号">{detail.transferId || "-"}</Descriptions.Item>
+                <Descriptions.Item label="执行说明" span={2}>
+                  {detail.executionMessage || "-"}
                 </Descriptions.Item>
               </Descriptions>
             </Card>
@@ -459,6 +479,18 @@ export function ApplicationPage() {
           </Form.Item>
           <Form.Item name="targetSystem" label="目标系统" rules={[{ required: true, message: "请输入目标系统" }]}>
             <Input />
+          </Form.Item>
+          <Form.Item name="approvalTicket" label="审批单号">
+            <Input placeholder="例如：TICKET-20260419-001" />
+          </Form.Item>
+          <Form.Item name="dataScope" label="申请范围">
+            <Input placeholder="例如：经营标签核心字段" />
+          </Form.Item>
+          <Form.Item name="useStartDate" label="使用开始日期">
+            <Input placeholder="例如：2026-04-01" />
+          </Form.Item>
+          <Form.Item name="useEndDate" label="使用结束日期">
+            <Input placeholder="例如：2026-04-30" />
           </Form.Item>
         </Form>
       </Modal>

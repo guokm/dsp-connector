@@ -1,11 +1,15 @@
 import { request } from "@/lib/request";
 import {
+  IdentitySourceAuthorizeRequest,
+  IdentitySourceAuthorizeResponse,
+  IdentitySourceMockCallbackRequest,
   IdentitySource,
   LoginRequest,
   LoginResponse,
   MeProfile,
   MenuItem,
-  PermissionPoint
+  PermissionPoint,
+  RefreshTokenRequest
 } from "@/lib/types";
 
 /**
@@ -13,6 +17,16 @@ import {
  */
 export function login(data: LoginRequest) {
   return request<LoginResponse>("/api/enterprise-space/iam/login", {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+}
+
+/**
+ * 刷新访问令牌接口。
+ */
+export function refreshAccessToken(data: RefreshTokenRequest) {
+  return request<LoginResponse>("/api/enterprise-space/iam/refreshToken", {
     method: "POST",
     body: JSON.stringify(data)
   });
@@ -37,9 +51,29 @@ export function getMeProfile() {
 /**
  * 查询租户身份源列表。
  */
-export function getIdentitySources(tenantId: string) {
-  return request<IdentitySource[]>(`/api/enterprise-space/iam/idp/list?tenantId=${encodeURIComponent(tenantId)}`, {
+export function getIdentitySources(tenantCode: string) {
+  return request<IdentitySource[]>(`/api/enterprise-space/iam/idp/list?tenantCode=${encodeURIComponent(tenantCode)}`, {
     method: "POST"
+  });
+}
+
+/**
+ * 发起外部身份源授权。
+ */
+export function authorizeIdentitySource(data: IdentitySourceAuthorizeRequest) {
+  return request<IdentitySourceAuthorizeResponse>("/api/enterprise-space/iam/idp/authorize", {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+}
+
+/**
+ * 完成模拟身份源回调。
+ */
+export function completeIdentitySourceMockCallback(data: IdentitySourceMockCallbackRequest) {
+  return request<LoginResponse>("/api/enterprise-space/iam/idp/mockCallback", {
+    method: "POST",
+    body: JSON.stringify(data)
   });
 }
 

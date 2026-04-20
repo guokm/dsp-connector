@@ -7,19 +7,23 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getMeProfile } from "@/lib/api/auth";
 import {
+  deleteAssetDraftField,
   deleteAssetDraft,
   getAssetDraftList,
+  getAssetDraftFieldList,
   republishOrder,
+  saveAssetDraftField,
   saveAssetDraft,
   submitAssetPublish,
   syncCatalog,
+  updateAssetDraftField,
   updateAssetDraft,
   withdrawPublishOrder
 } from "@/lib/api/asset";
 import { createPublishOrder, getPublishOrderList } from "@/lib/api/portal";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
-import { AssetDraft, AssetPublishSummary, CatalogSyncRecord, MeProfile } from "@/lib/types";
+import { AssetDraft, AssetDraftField, AssetPublishSummary, CatalogSyncRecord, MeProfile } from "@/lib/types";
 
 type DraftFormValues = {
   draftId?: string;
@@ -31,6 +35,17 @@ type DraftFormValues = {
   ownerName: string;
 };
 
+type DraftFieldFormValues = {
+  fieldId?: string;
+  draftId: string;
+  fieldName: string;
+  fieldType: string;
+  classificationLevel: string;
+  nullableFlag: boolean;
+  description?: string;
+  sortOrder?: number;
+};
+
 /**
  * 资产发布单页面。
  */
@@ -38,6 +53,7 @@ export function PublishPage() {
   const { message } = App.useApp();
   const [orderForm] = Form.useForm<{ assetName: string }>();
   const [draftForm] = Form.useForm<DraftFormValues>();
+  const [fieldForm] = Form.useForm<DraftFieldFormValues>();
   const router = useRouter();
   const [profile, setProfile] = useState<MeProfile | null>(getProfile());
   const [publishOrders, setPublishOrders] = useState<AssetPublishSummary[]>([]);
@@ -46,9 +62,14 @@ export function PublishPage() {
   const [loading, setLoading] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const [draftOpen, setDraftOpen] = useState(false);
+  const [fieldOpen, setFieldOpen] = useState(false);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [draftSubmitting, setDraftSubmitting] = useState(false);
+  const [fieldSubmitting, setFieldSubmitting] = useState(false);
+  const [fieldLoading, setFieldLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("orders");
+  const [fieldRecords, setFieldRecords] = useState<AssetDraftField[]>([]);
+  const [selectedDraft, setSelectedDraft] = useState<AssetDraft | null>(null);
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -142,6 +163,79 @@ export function PublishPage() {
       await loadPage();
     } catch (error) {
       message.error(error instanceof Error ? error.message : "草稿删除失败");
+    }
+  }
+
+  async function handleOpenFieldModal(draft: AssetDraft) {
+    setSelectedDraft(draft);
+    setFieldOpen(true);
+    fieldForm.setFieldsValue({
+      draftId: draft.draftId,
+      nullableFlag: true,
+      classificationLevel: "L1-普通"
+    });
+    setFieldLoading(true);
+    try {
+      const fields = await getAssetDraftFieldList(draft.draftId);
+      setFieldRecords(fields);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "草稿字段加载失败");
+    } finally {
+      setFieldLoading(false);
+    }
+  }
+
+  async function handleSaveDraftField() {
+    if (!selectedDraft) {
+      return;
+    }
+    try {
+      const values = await fieldForm.validateFields();
+      setFieldSubmitting(true);
+      const payload = {
+        ...values,
+        draftId: selectedDraft.draftId
+      };
+      if (payload.fieldId) {
+        await updateAssetDraftField({ ...payload, fieldId: payload.fieldId });
+        message.success("草稿字段已更新");
+      } else {
+        await saveAssetDraftField(payload);
+        message.success("草稿字段已新增");
+      }
+      fieldForm.setFieldsValue({
+        draftId: selectedDraft.draftId,
+        fieldId: undefined,
+        fieldName: "",
+        fieldType: "",
+        classificationLevel: "L1-普通",
+        nullableFlag: true,
+        description: "",
+        sortOrder: fieldRecords.length + 1
+      });
+      const fields = await getAssetDraftFieldList(selectedDraft.draftId);
+      setFieldRecords(fields);
+      await loadPage();
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    } finally {
+      setFieldSubmitting(false);
+    }
+  }
+
+  async function handleDeleteDraftField(fieldId: string) {
+    try {
+      await deleteAssetDraftField(fieldId);
+      message.success("草稿字段已删除");
+      if (selectedDraft) {
+        const fields = await getAssetDraftFieldList(selectedDraft.draftId);
+        setFieldRecords(fields);
+      }
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "草稿字段删除失败");
     }
   }
 
@@ -289,6 +383,7 @@ export function PublishPage() {
                 { title: "主题域", dataIndex: "themeDomain", width: 120 },
                 { title: "交付方式", dataIndex: "deliveryMode", width: 120 },
                 { title: "责任人", dataIndex: "ownerName", width: 120 },
+                { title: "字段数", dataIndex: "fieldCount", width: 90 },
                 {
                   title: "状态",
                   dataIndex: "status",
@@ -318,6 +413,9 @@ export function PublishPage() {
                         }}
                       >
                         编辑
+                      </Button>
+                      <Button size="small" onClick={() => void handleOpenFieldModal(record)}>
+                        字段管理
                       </Button>
                       <Button size="small" type="primary" onClick={() => void handleSubmitDraft(record.draftId)}>
                         提交发布
@@ -448,6 +546,139 @@ export function PublishPage() {
             <Input.TextArea rows={4} placeholder="补充资产用途、字段范围和共享说明" maxLength={300} />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title={selectedDraft ? `${selectedDraft.assetName} 字段管理` : "字段管理"}
+        open={fieldOpen}
+        width={860}
+        confirmLoading={fieldSubmitting}
+        onOk={() => void handleSaveDraftField()}
+        onCancel={() => {
+          setFieldOpen(false);
+          setSelectedDraft(null);
+          setFieldRecords([]);
+          fieldForm.resetFields();
+        }}
+        okText="保存字段"
+        cancelText="关闭"
+      >
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Card
+            bordered={false}
+            style={{ borderRadius: 12, background: "#F8FAFD" }}
+            bodyStyle={{ padding: 16 }}
+          >
+            <div className="section-title">字段分级维护</div>
+            <div className="section-caption" style={{ marginTop: 4 }}>
+              按详细设计维护字段名称、类型、分级和是否可空，用于后续目录详情与发布元数据快照。
+            </div>
+            <Form
+              form={fieldForm}
+              layout="vertical"
+              style={{ marginTop: 16 }}
+              initialValues={{ nullableFlag: true, classificationLevel: "L1-普通" }}
+            >
+              <Form.Item name="fieldId" hidden>
+                <Input />
+              </Form.Item>
+              <Form.Item name="draftId" hidden>
+                <Input />
+              </Form.Item>
+              <Space align="start" size={12} wrap style={{ width: "100%" }}>
+                <Form.Item
+                  name="fieldName"
+                  label="字段名称"
+                  rules={[{ required: true, message: "请输入字段名称" }]}
+                  style={{ width: 180 }}
+                >
+                  <Input placeholder="例如 risk_score" />
+                </Form.Item>
+                <Form.Item
+                  name="fieldType"
+                  label="字段类型"
+                  rules={[{ required: true, message: "请输入字段类型" }]}
+                  style={{ width: 160 }}
+                >
+                  <Input placeholder="例如 DECIMAL(10,2)" />
+                </Form.Item>
+                <Form.Item
+                  name="classificationLevel"
+                  label="字段分级"
+                  rules={[{ required: true, message: "请选择字段分级" }]}
+                  style={{ width: 160 }}
+                >
+                  <Select
+                    options={[
+                      { label: "L1-普通", value: "L1-普通" },
+                      { label: "L2-内部敏感", value: "L2-内部敏感" },
+                      { label: "L3-严格控制", value: "L3-严格控制" }
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item name="nullableFlag" label="是否可空" style={{ width: 120 }}>
+                  <Select
+                    options={[
+                      { label: "是", value: true },
+                      { label: "否", value: false }
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item name="sortOrder" label="排序号" style={{ width: 100 }}>
+                  <Input type="number" />
+                </Form.Item>
+              </Space>
+              <Form.Item name="description" label="字段说明">
+                <Input.TextArea rows={3} placeholder="补充字段业务含义、脱敏口径或使用说明" />
+              </Form.Item>
+            </Form>
+          </Card>
+
+          <Table
+            rowKey="fieldId"
+            loading={fieldLoading}
+            pagination={false}
+            dataSource={fieldRecords}
+            columns={[
+              { title: "字段名称", dataIndex: "fieldName", width: 180 },
+              { title: "字段类型", dataIndex: "fieldType", width: 160 },
+              {
+                title: "字段分级",
+                dataIndex: "classificationLevel",
+                width: 160,
+                render: (value: string) => <Tag color={value.includes("L3") ? "red" : "blue"}>{value}</Tag>
+              },
+              {
+                title: "可空",
+                dataIndex: "nullableFlag",
+                width: 80,
+                render: (value: boolean) => (value ? "是" : "否")
+              },
+              { title: "排序", dataIndex: "sortOrder", width: 80 },
+              { title: "说明", dataIndex: "description" },
+              {
+                title: "操作",
+                key: "actions",
+                width: 140,
+                render: (_, record: AssetDraftField) => (
+                  <Space>
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        fieldForm.setFieldsValue(record);
+                      }}
+                    >
+                      编辑
+                    </Button>
+                    <Button size="small" danger onClick={() => void handleDeleteDraftField(record.fieldId)}>
+                      删除
+                    </Button>
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </Space>
       </Modal>
     </ConsoleShell>
   );

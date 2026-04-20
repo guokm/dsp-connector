@@ -31,6 +31,18 @@ public class WorkflowInstanceController {
         return ApiResponse.success(workflowApplicationService.listInstances(queryDTO));
     }
 
+    @PostMapping("/initiated/list")
+    @Operation(summary = "分页查询我发起的审批实例")
+    public ApiResponse<?> initiated(@RequestBody(required = false) PageQueryDTO queryDTO) {
+        return ApiResponse.success(workflowApplicationService.listInitiatedInstances(queryDTO));
+    }
+
+    @PostMapping("/completed/list")
+    @Operation(summary = "分页查询我处理过的审批实例")
+    public ApiResponse<?> completed(@RequestBody(required = false) PageQueryDTO queryDTO) {
+        return ApiResponse.success(workflowApplicationService.listCompletedInstances(queryDTO));
+    }
+
     @GetMapping("/getById")
     @Operation(summary = "查询审批实例动作轨迹")
     public ApiResponse<?> getById(@RequestParam String instanceId) {

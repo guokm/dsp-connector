@@ -8,18 +8,25 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
+import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionEndpointSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionTaskSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
+import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionEndpointVO;
 import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionTaskVO;
 import org.tds.enterprise.domain.subscription.contract.vo.UsageRecordVO;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.entity.SubscriptionCallbackLogEntity;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.entity.SubscriptionDeliveryRecordEntity;
+import org.tds.enterprise.domain.subscription.infrastructure.persistence.entity.SubscriptionEndpointEntity;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.entity.SubscriptionTaskEntity;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.mapper.SubscriptionCallbackLogMapper;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.mapper.SubscriptionDeliveryRecordMapper;
+import org.tds.enterprise.domain.subscription.infrastructure.persistence.mapper.SubscriptionEndpointMapper;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.mapper.SubscriptionTaskMapper;
 import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
+import org.tds.enterprise.foundation.exception.BusinessException;
+import org.tds.enterprise.foundation.tenant.DataScopeSupport;
+import org.tds.enterprise.foundation.tenant.TenantContext;
 
 /**
  * 订阅域仓储。
@@ -31,30 +38,39 @@ public class SubscriptionRepository {
     private final SubscriptionTaskMapper subscriptionTaskMapper;
     private final SubscriptionDeliveryRecordMapper subscriptionDeliveryRecordMapper;
     private final SubscriptionCallbackLogMapper subscriptionCallbackLogMapper;
+    private final SubscriptionEndpointMapper subscriptionEndpointMapper;
 
     public SubscriptionRepository(
             SubscriptionTaskMapper subscriptionTaskMapper,
             SubscriptionDeliveryRecordMapper subscriptionDeliveryRecordMapper,
-            SubscriptionCallbackLogMapper subscriptionCallbackLogMapper) {
+            SubscriptionCallbackLogMapper subscriptionCallbackLogMapper,
+            SubscriptionEndpointMapper subscriptionEndpointMapper) {
         this.subscriptionTaskMapper = subscriptionTaskMapper;
         this.subscriptionDeliveryRecordMapper = subscriptionDeliveryRecordMapper;
         this.subscriptionCallbackLogMapper = subscriptionCallbackLogMapper;
+        this.subscriptionEndpointMapper = subscriptionEndpointMapper;
     }
 
-    public PageResult<SubscriptionTaskVO> pageTasks(PageQueryDTO queryDTO) {
-        var pageNo = queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
-        var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
+    public PageResult<SubscriptionTaskVO> pageTasks(PageQueryDTO queryDTO, TenantContext context) {
+        var pageNo = normalizePageNo(queryDTO);
+        var pageSize = normalizePageSize(queryDTO);
         var page = new Page<SubscriptionTaskEntity>(pageNo, pageSize);
         var result = subscriptionTaskMapper.selectPage(page, Wrappers.<SubscriptionTaskEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), SubscriptionTaskEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), SubscriptionTaskEntity::getCreator, context.displayName())
                 .like(queryDTO != null && StringUtils.hasText(queryDTO.keyword()), SubscriptionTaskEntity::getAssetName, queryDTO.keyword())
                 .eq(queryDTO != null && StringUtils.hasText(queryDTO.status()), SubscriptionTaskEntity::getStatus, queryDTO.status())
                 .orderByDesc(SubscriptionTaskEntity::getUpdatedAt));
         return PageResult.of(result.getRecords().stream().map(this::toTaskVO).toList(), result.getTotal(), pageNo, pageSize);
     }
 
-    public SubscriptionTaskVO saveTask(SubscriptionTaskSaveDTO command, String creator) {
+    public SubscriptionTaskVO saveTask(SubscriptionTaskSaveDTO command, String creator, TenantContext context) {
+        ensureEndpointAccessible(command.endpointId(), context);
         var entity = new SubscriptionTaskEntity();
-        entity.setSubscriptionTaskId(command.subscriptionTaskId() == null || command.subscriptionTaskId().isBlank() ? "sub-" + UUID.randomUUID().toString().substring(0, 8) : command.subscriptionTaskId());
+        entity.setSubscriptionTaskId(command.subscriptionTaskId() == null || command.subscriptionTaskId().isBlank()
+                ? "sub-" + UUID.randomUUID().toString().substring(0, 8)
+                : command.subscriptionTaskId());
+        entity.setTenantId(context.tenantId());
         entity.setApplicationOrderNo(command.applicationOrderNo());
         entity.setAssetName(command.assetName());
         entity.setEndpointId(command.endpointId());
@@ -71,62 +87,211 @@ public class SubscriptionRepository {
                 .last("limit 1"));
     }
 
-    public SubscriptionTaskVO updateStatus(String subscriptionTaskId, String status) {
-        var entity = findTaskEntity(subscriptionTaskId);
+    public SubscriptionTaskEntity findTaskEntity(String subscriptionTaskId, TenantContext context) {
+        return subscriptionTaskMapper.selectOne(Wrappers.<SubscriptionTaskEntity>lambdaQuery()
+                .eq(SubscriptionTaskEntity::getSubscriptionTaskId, subscriptionTaskId)
+                .eq(DataScopeSupport.shouldFilterByTenant(context), SubscriptionTaskEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), SubscriptionTaskEntity::getCreator, context.displayName())
+                .last("limit 1"));
+    }
+
+    public SubscriptionTaskVO updateStatus(String subscriptionTaskId, String status, TenantContext context) {
+        var entity = requireTask(subscriptionTaskId, context);
         entity.setStatus(status);
         entity.setUpdatedAt(LocalDateTime.now());
         subscriptionTaskMapper.updateById(entity);
         return toTaskVO(entity);
     }
 
-    public SubscriptionCallbackLogVO executeNow(String subscriptionTaskId) {
+    public void touchTaskExecution(String subscriptionTaskId) {
         var task = findTaskEntity(subscriptionTaskId);
+        if (task == null) {
+            return;
+        }
         task.setLastExecutionAt(LocalDateTime.now());
         task.setUpdatedAt(LocalDateTime.now());
         subscriptionTaskMapper.updateById(task);
+    }
 
+    public void updateTaskSettlementResult(String subscriptionTaskId, String settlementId, String rewardStatus) {
+        var task = findTaskEntity(subscriptionTaskId);
+        if (task == null) {
+            return;
+        }
+        task.setSettlementId(settlementId);
+        task.setRewardStatus(rewardStatus);
+        task.setUpdatedAt(LocalDateTime.now());
+        subscriptionTaskMapper.updateById(task);
+    }
+
+    public SubscriptionDeliveryRecordEntity saveDeliveryRecord(
+            String subscriptionTaskId,
+            String tenantId,
+            String endpointId,
+            String deliveryStatus,
+            String payloadSummary) {
         var delivery = new SubscriptionDeliveryRecordEntity();
         delivery.setDeliveryId("delivery-" + UUID.randomUUID().toString().substring(0, 8));
         delivery.setSubscriptionTaskId(subscriptionTaskId);
-        delivery.setDeliveryStatus("SUCCESS");
-        delivery.setPayloadSummary("已执行一次订阅推送");
+        delivery.setTenantId(tenantId);
+        delivery.setEndpointId(endpointId);
+        delivery.setDeliveryStatus(deliveryStatus);
+        delivery.setPayloadSummary(payloadSummary);
         delivery.setDeliveredAt(LocalDateTime.now());
         subscriptionDeliveryRecordMapper.insert(delivery);
+        return delivery;
+    }
 
+    public SubscriptionCallbackLogVO saveCallbackLog(
+            String subscriptionTaskId,
+            String tenantId,
+            String endpointId,
+            String callbackUrl,
+            String callbackStatus,
+            int retryCount,
+            String responseSummary,
+            LocalDateTime nextRetryAt) {
         var callback = new SubscriptionCallbackLogEntity();
         callback.setCallbackLogId("callback-" + UUID.randomUUID().toString().substring(0, 8));
         callback.setSubscriptionTaskId(subscriptionTaskId);
-        callback.setEndpointId(task.getEndpointId());
-        callback.setCallbackStatus("SUCCESS");
-        callback.setRetryCount(0);
-        callback.setResponseSummary("HTTP 200");
+        callback.setTenantId(tenantId);
+        callback.setEndpointId(endpointId);
+        callback.setCallbackUrl(callbackUrl);
+        callback.setCallbackStatus(callbackStatus);
+        callback.setRetryCount(retryCount);
+        callback.setResponseSummary(responseSummary);
         callback.setCreatedAt(LocalDateTime.now());
+        callback.setUpdatedAt(LocalDateTime.now());
+        callback.setNextRetryAt(nextRetryAt);
         subscriptionCallbackLogMapper.insert(callback);
         return toCallbackVO(callback);
     }
 
-    public PageResult<SubscriptionCallbackLogVO> pageCallbackLogs(PageQueryDTO queryDTO) {
-        var pageNo = queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
-        var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
+    public PageResult<SubscriptionEndpointVO> pageEndpoints(PageQueryDTO queryDTO, TenantContext context) {
+        var pageNo = normalizePageNo(queryDTO);
+        var pageSize = normalizePageSize(queryDTO);
+        var page = new Page<SubscriptionEndpointEntity>(pageNo, pageSize);
+        var result = subscriptionEndpointMapper.selectPage(page, Wrappers.<SubscriptionEndpointEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), SubscriptionEndpointEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), SubscriptionEndpointEntity::getCreator, context.displayName())
+                .like(queryDTO != null && StringUtils.hasText(queryDTO.keyword()), SubscriptionEndpointEntity::getEndpointName, queryDTO.keyword())
+                .eq(queryDTO != null && StringUtils.hasText(queryDTO.status()), SubscriptionEndpointEntity::getStatus, queryDTO.status())
+                .orderByDesc(SubscriptionEndpointEntity::getUpdatedAt));
+        return PageResult.of(result.getRecords().stream().map(this::toEndpointVO).toList(), result.getTotal(), pageNo, pageSize);
+    }
+
+    public SubscriptionEndpointVO saveEndpoint(SubscriptionEndpointSaveDTO command, String creator, TenantContext context) {
+        var entity = new SubscriptionEndpointEntity();
+        entity.setEndpointId(command.endpointId() == null || command.endpointId().isBlank()
+                ? "endpoint-" + UUID.randomUUID().toString().substring(0, 8)
+                : command.endpointId());
+        entity.setTenantId(context.tenantId());
+        entity.setEndpointName(command.endpointName());
+        entity.setCallbackUrl(command.callbackUrl());
+        entity.setSecretKey(command.secretKey());
+        entity.setStatus(StringUtils.hasText(command.status()) ? command.status() : "ENABLED");
+        entity.setCreator(creator);
+        entity.setCreatedAt(LocalDateTime.now());
+        entity.setUpdatedAt(LocalDateTime.now());
+        subscriptionEndpointMapper.insert(entity);
+        return toEndpointVO(entity);
+    }
+
+    public SubscriptionEndpointVO updateEndpoint(SubscriptionEndpointSaveDTO command, TenantContext context) {
+        var entity = requireEndpoint(command.endpointId(), context);
+        entity.setEndpointName(command.endpointName());
+        entity.setCallbackUrl(command.callbackUrl());
+        entity.setSecretKey(command.secretKey());
+        entity.setStatus(StringUtils.hasText(command.status()) ? command.status() : entity.getStatus());
+        entity.setUpdatedAt(LocalDateTime.now());
+        subscriptionEndpointMapper.updateById(entity);
+        return toEndpointVO(entity);
+    }
+
+    public void deleteEndpoint(String endpointId, TenantContext context) {
+        var entity = requireEndpoint(endpointId, context);
+        subscriptionEndpointMapper.deleteById(entity.getId());
+    }
+
+    public SubscriptionEndpointEntity findEndpointEntity(String endpointId) {
+        return subscriptionEndpointMapper.selectOne(Wrappers.<SubscriptionEndpointEntity>lambdaQuery()
+                .eq(SubscriptionEndpointEntity::getEndpointId, endpointId)
+                .last("limit 1"));
+    }
+
+    public SubscriptionEndpointEntity findEndpointEntity(String endpointId, TenantContext context) {
+        return subscriptionEndpointMapper.selectOne(Wrappers.<SubscriptionEndpointEntity>lambdaQuery()
+                .eq(SubscriptionEndpointEntity::getEndpointId, endpointId)
+                .eq(DataScopeSupport.shouldFilterByTenant(context), SubscriptionEndpointEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), SubscriptionEndpointEntity::getCreator, context.displayName())
+                .last("limit 1"));
+    }
+
+    public PageResult<SubscriptionCallbackLogVO> pageCallbackLogs(PageQueryDTO queryDTO, TenantContext context) {
+        var pageNo = normalizePageNo(queryDTO);
+        var pageSize = normalizePageSize(queryDTO);
         var page = new Page<SubscriptionCallbackLogEntity>(pageNo, pageSize);
         var result = subscriptionCallbackLogMapper.selectPage(page, Wrappers.<SubscriptionCallbackLogEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), SubscriptionCallbackLogEntity::getTenantId, context.tenantId())
                 .orderByDesc(SubscriptionCallbackLogEntity::getCreatedAt));
         return PageResult.of(result.getRecords().stream().map(this::toCallbackVO).toList(), result.getTotal(), pageNo, pageSize);
     }
 
-    public SubscriptionCallbackLogVO retryCallback(String callbackLogId) {
-        var entity = subscriptionCallbackLogMapper.selectOne(Wrappers.<SubscriptionCallbackLogEntity>lambdaQuery()
+    public SubscriptionCallbackLogEntity findCallbackLogEntity(String callbackLogId) {
+        return subscriptionCallbackLogMapper.selectOne(Wrappers.<SubscriptionCallbackLogEntity>lambdaQuery()
                 .eq(SubscriptionCallbackLogEntity::getCallbackLogId, callbackLogId)
                 .last("limit 1"));
-        entity.setRetryCount(entity.getRetryCount() == null ? 1 : entity.getRetryCount() + 1);
-        entity.setCallbackStatus("SUCCESS");
-        entity.setResponseSummary("HTTP 200 - RETRY");
+    }
+
+    public SubscriptionCallbackLogEntity findCallbackLogEntity(String callbackLogId, TenantContext context) {
+        return subscriptionCallbackLogMapper.selectOne(Wrappers.<SubscriptionCallbackLogEntity>lambdaQuery()
+                .eq(SubscriptionCallbackLogEntity::getCallbackLogId, callbackLogId)
+                .eq(DataScopeSupport.shouldFilterByTenant(context), SubscriptionCallbackLogEntity::getTenantId, context.tenantId())
+                .last("limit 1"));
+    }
+
+    public SubscriptionCallbackLogVO updateCallbackLogResult(
+            String callbackLogId,
+            String callbackStatus,
+            String responseSummary,
+            LocalDateTime nextRetryAt,
+            boolean increaseRetryCount) {
+        var entity = findCallbackLogEntity(callbackLogId);
+        if (entity == null) {
+            throw new BusinessException("未找到待处理的回调日志");
+        }
+        entity.setCallbackStatus(callbackStatus);
+        entity.setResponseSummary(responseSummary);
+        entity.setUpdatedAt(LocalDateTime.now());
+        entity.setLastRetryAt(LocalDateTime.now());
+        entity.setNextRetryAt(nextRetryAt);
+        if (increaseRetryCount) {
+            entity.setRetryCount(entity.getRetryCount() == null ? 1 : entity.getRetryCount() + 1);
+        }
         subscriptionCallbackLogMapper.updateById(entity);
         return toCallbackVO(entity);
     }
 
-    public List<UsageRecordVO> listSubscriptionUsageRecords() {
+    public List<SubscriptionCallbackLogEntity> listDueCallbackLogs(int limit, int maxRetryCount) {
+        return subscriptionCallbackLogMapper.selectList(Wrappers.<SubscriptionCallbackLogEntity>lambdaQuery()
+                .eq(SubscriptionCallbackLogEntity::getCallbackStatus, "FAILED")
+                .lt(SubscriptionCallbackLogEntity::getRetryCount, maxRetryCount)
+                .le(SubscriptionCallbackLogEntity::getNextRetryAt, LocalDateTime.now())
+                .orderByAsc(SubscriptionCallbackLogEntity::getNextRetryAt)
+                .last("limit " + limit));
+    }
+
+    public List<SubscriptionTaskEntity> listRunnableTasks(int limit) {
+        return subscriptionTaskMapper.selectList(Wrappers.<SubscriptionTaskEntity>lambdaQuery()
+                .eq(SubscriptionTaskEntity::getStatus, "RUNNING")
+                .orderByAsc(SubscriptionTaskEntity::getLastExecutionAt)
+                .orderByAsc(SubscriptionTaskEntity::getCreatedAt)
+                .last("limit " + limit));
+    }
+
+    public List<UsageRecordVO> listSubscriptionUsageRecords(TenantContext context) {
         return subscriptionDeliveryRecordMapper.selectList(Wrappers.<SubscriptionDeliveryRecordEntity>lambdaQuery()
+                        .eq(shouldFilterByTenant(context), SubscriptionDeliveryRecordEntity::getTenantId, context.tenantId())
                         .orderByDesc(SubscriptionDeliveryRecordEntity::getDeliveredAt))
                 .stream()
                 .map(record -> new UsageRecordVO(
@@ -140,6 +305,29 @@ public class SubscriptionRepository {
                 .toList();
     }
 
+    private SubscriptionTaskEntity requireTask(String subscriptionTaskId, TenantContext context) {
+        var entity = findTaskEntity(subscriptionTaskId, context);
+        if (entity == null) {
+            throw new BusinessException("未找到订阅任务");
+        }
+        return entity;
+    }
+
+    private SubscriptionEndpointEntity requireEndpoint(String endpointId, TenantContext context) {
+        var entity = findEndpointEntity(endpointId, context);
+        if (entity == null) {
+            throw new BusinessException("未找到订阅回调端点");
+        }
+        return entity;
+    }
+
+    private void ensureEndpointAccessible(String endpointId, TenantContext context) {
+        var endpoint = requireEndpoint(endpointId, context);
+        if (!"ENABLED".equalsIgnoreCase(endpoint.getStatus())) {
+            throw new BusinessException("回调端点未启用，请先启用后再创建订阅任务");
+        }
+    }
+
     private SubscriptionTaskVO toTaskVO(SubscriptionTaskEntity entity) {
         return new SubscriptionTaskVO(
                 entity.getSubscriptionTaskId(),
@@ -149,7 +337,19 @@ public class SubscriptionRepository {
                 entity.getScheduleExpression(),
                 entity.getStatus(),
                 entity.getCreator(),
+                entity.getSettlementId(),
+                entity.getRewardStatus(),
                 entity.getLastExecutionAt() == null ? "-" : entity.getLastExecutionAt().format(DISPLAY_TIME_FORMATTER));
+    }
+
+    private SubscriptionEndpointVO toEndpointVO(SubscriptionEndpointEntity entity) {
+        return new SubscriptionEndpointVO(
+                entity.getEndpointId(),
+                entity.getEndpointName(),
+                entity.getCallbackUrl(),
+                entity.getStatus(),
+                entity.getCreator(),
+                entity.getUpdatedAt() == null ? "-" : entity.getUpdatedAt().format(DISPLAY_TIME_FORMATTER));
     }
 
     private SubscriptionCallbackLogVO toCallbackVO(SubscriptionCallbackLogEntity entity) {
@@ -157,9 +357,23 @@ public class SubscriptionRepository {
                 entity.getCallbackLogId(),
                 entity.getSubscriptionTaskId(),
                 entity.getEndpointId(),
+                entity.getCallbackUrl(),
                 entity.getCallbackStatus(),
                 entity.getRetryCount(),
                 entity.getResponseSummary(),
+                entity.getNextRetryAt() == null ? "-" : entity.getNextRetryAt().format(DISPLAY_TIME_FORMATTER),
                 entity.getCreatedAt() == null ? "-" : entity.getCreatedAt().format(DISPLAY_TIME_FORMATTER));
+    }
+
+    private int normalizePageNo(PageQueryDTO queryDTO) {
+        return queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
+    }
+
+    private int normalizePageSize(PageQueryDTO queryDTO) {
+        return queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
+    }
+
+    private boolean shouldFilterByTenant(TenantContext context) {
+        return DataScopeSupport.shouldFilterByTenant(context);
     }
 }

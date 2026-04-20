@@ -264,6 +264,34 @@ export function PartnerManagementPage() {
                 width: 140,
                 render: (value: string) => <Tag color={value === "CERTIFIED" ? "green" : "gold"}>{value}</Tag>
               },
+              {
+                title: "可信身份",
+                dataIndex: "identityStatus",
+                width: 140,
+                render: (value: string | null) => {
+                  if (!value) {
+                    return <Tag>未同步</Tag>;
+                  }
+                  return <Tag color={value === "ACTIVE" || value === "SYNCED" ? "green" : value === "FAILED" ? "red" : "gold"}>{value}</Tag>;
+                }
+              },
+              {
+                title: "钱包状态",
+                dataIndex: "walletStatus",
+                width: 140,
+                render: (value: string | null) => {
+                  if (!value) {
+                    return <Tag>未创建</Tag>;
+                  }
+                  return <Tag color={value === "READY" ? "green" : value === "FAILED" ? "red" : "gold"}>{value}</Tag>;
+                }
+              },
+              {
+                title: "主体 DID",
+                dataIndex: "did",
+                width: 240,
+                render: (value: string | null) => value || "-"
+              },
               { title: "最近同步", dataIndex: "lastSyncTime", width: 180 },
               {
                 title: "操作",
@@ -535,6 +563,22 @@ export function PartnerManagementPage() {
           certificationForm.resetFields();
         }}
       >
+        {currentOrganization ? (
+          <Card
+            size="small"
+            bordered={false}
+            style={{ marginBottom: 16, borderRadius: 12, background: "#F5F7FA", boxShadow: "none" }}
+          >
+            <div className="section-caption">认证通过后，系统会自动尝试向可信数据空间注册主体 DID 并准备钱包账号。</div>
+            <div style={{ marginTop: 8, color: "#4E5969", lineHeight: 1.8 }}>
+              当前 DID：{currentOrganization.did || "-"}
+              <br />
+              当前可信身份状态：{currentOrganization.identityStatus || "未同步"}
+              <br />
+              当前钱包状态：{currentOrganization.walletStatus || "未创建"}
+            </div>
+          </Card>
+        ) : null}
         <Form form={certificationForm} layout="vertical">
           <Form.Item name="creditCode" label="统一社会信用代码" rules={[{ required: true, message: "请输入统一社会信用代码" }]}>
             <Input />

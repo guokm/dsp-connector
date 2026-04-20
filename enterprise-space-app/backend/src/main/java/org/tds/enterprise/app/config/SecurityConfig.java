@@ -11,6 +11,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.tds.enterprise.app.web.filter.ApiAccessControlFilter;
 import org.tds.enterprise.app.web.filter.RequestContextFilter;
 
 /**
@@ -19,9 +20,11 @@ import org.tds.enterprise.app.web.filter.RequestContextFilter;
 @Configuration
 public class SecurityConfig {
     private final RequestContextFilter requestContextFilter;
+    private final ApiAccessControlFilter apiAccessControlFilter;
 
-    public SecurityConfig(RequestContextFilter requestContextFilter) {
+    public SecurityConfig(RequestContextFilter requestContextFilter, ApiAccessControlFilter apiAccessControlFilter) {
         this.requestContextFilter = requestContextFilter;
+        this.apiAccessControlFilter = apiAccessControlFilter;
     }
 
     @Bean
@@ -36,6 +39,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().permitAll())
                 .addFilterBefore(requestContextFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(apiAccessControlFilter, RequestContextFilter.class)
                 .httpBasic(httpBasic -> httpBasic.disable())
                 .formLogin(formLogin -> formLogin.disable())
                 .build();

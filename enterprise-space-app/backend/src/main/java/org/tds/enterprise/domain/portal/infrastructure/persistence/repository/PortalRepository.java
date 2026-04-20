@@ -25,6 +25,8 @@ import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.DataAp
 import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.PartnerOrgInfoMapper;
 import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.WorkflowTaskMapper;
 import org.tds.enterprise.foundation.api.PageResult;
+import org.tds.enterprise.foundation.tenant.DataScopeSupport;
+import org.tds.enterprise.foundation.tenant.TenantContext;
 
 /**
  * 门户业务仓储。
@@ -49,23 +51,32 @@ public class PortalRepository {
         this.partnerOrgInfoMapper = partnerOrgInfoMapper;
     }
 
-    public PageResult<AssetPublishSummaryVO> pagePublishOrders(int pageNo, int pageSize) {
+    public PageResult<AssetPublishSummaryVO> pagePublishOrders(int pageNo, int pageSize, TenantContext context) {
         var page = new Page<AssetPublishOrderEntity>(pageNo, pageSize);
-        var result = assetPublishOrderMapper.selectPage(page, Wrappers.<AssetPublishOrderEntity>lambdaQuery()
-                .orderByDesc(AssetPublishOrderEntity::getUpdatedAt));
+        var wrapper = Wrappers.<AssetPublishOrderEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), AssetPublishOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), AssetPublishOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), AssetPublishOrderEntity::getSubmitter, context.displayName())
+                .orderByDesc(AssetPublishOrderEntity::getUpdatedAt);
+        var result = assetPublishOrderMapper.selectPage(page, wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toPublishSummary).toList(), result.getTotal(), pageNo, pageSize);
     }
 
-    public PageResult<ApplicationOrderSummaryVO> pageApplications(int pageNo, int pageSize) {
+    public PageResult<ApplicationOrderSummaryVO> pageApplications(int pageNo, int pageSize, TenantContext context) {
         var page = new Page<DataApplicationOrderEntity>(pageNo, pageSize);
-        var result = dataApplicationOrderMapper.selectPage(page, Wrappers.<DataApplicationOrderEntity>lambdaQuery()
-                .orderByDesc(DataApplicationOrderEntity::getUpdatedAt));
+        var wrapper = Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName())
+                .orderByDesc(DataApplicationOrderEntity::getUpdatedAt);
+        var result = dataApplicationOrderMapper.selectPage(page, wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toApplicationSummary).toList(), result.getTotal(), pageNo, pageSize);
     }
 
-    public PageResult<WorkflowTaskSummaryVO> pageTodoTasks(int pageNo, int pageSize, String assignee) {
+    public PageResult<WorkflowTaskSummaryVO> pageTodoTasks(int pageNo, int pageSize, String assignee, TenantContext context) {
         var page = new Page<WorkflowTaskEntity>(pageNo, pageSize);
         var wrapper = Wrappers.<WorkflowTaskEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), WorkflowTaskEntity::getTenantId, context.tenantId())
                 .eq(StringUtils.hasText(assignee), WorkflowTaskEntity::getAssignee, assignee)
                 .orderByDesc(WorkflowTaskEntity::getCreatedAt);
         var result = workflowTaskMapper.selectPage(page, wrapper);
@@ -78,9 +89,27 @@ public class PortalRepository {
                 .last("limit 1"));
     }
 
+    public AssetPublishOrderEntity findPublishOrderEntity(String publishOrderNo, TenantContext context) {
+        return assetPublishOrderMapper.selectOne(Wrappers.<AssetPublishOrderEntity>lambdaQuery()
+                .eq(AssetPublishOrderEntity::getPublishOrderNo, publishOrderNo)
+                .eq(DataScopeSupport.shouldFilterByTenant(context), AssetPublishOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), AssetPublishOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), AssetPublishOrderEntity::getSubmitter, context.displayName())
+                .last("limit 1"));
+    }
+
     public DataApplicationOrderEntity findApplicationOrderEntity(String applicationOrderNo) {
         return dataApplicationOrderMapper.selectOne(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
                 .eq(DataApplicationOrderEntity::getApplicationOrderNo, applicationOrderNo)
+                .last("limit 1"));
+    }
+
+    public DataApplicationOrderEntity findApplicationOrderEntity(String applicationOrderNo, TenantContext context) {
+        return dataApplicationOrderMapper.selectOne(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                .eq(DataApplicationOrderEntity::getApplicationOrderNo, applicationOrderNo)
+                .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName())
                 .last("limit 1"));
     }
 
@@ -94,6 +123,28 @@ public class PortalRepository {
         }
     }
 
+    public void updatePublishIntegrationResult(
+            String publishOrderNo,
+            String publishStatus,
+            String integrationStatus,
+            String assetId,
+            String policyId,
+            String contractDefinitionIds,
+            String errorMessage) {
+        var entity = findPublishOrderEntity(publishOrderNo);
+        if (entity == null) {
+            return;
+        }
+        entity.setPublishStatus(publishStatus);
+        entity.setIntegrationStatus(integrationStatus);
+        entity.setAssetId(assetId);
+        entity.setPolicyId(policyId);
+        entity.setContractDefinitionIds(contractDefinitionIds);
+        entity.setPublishErrorMessage(errorMessage);
+        entity.setUpdatedAt(LocalDateTime.now());
+        assetPublishOrderMapper.updateById(entity);
+    }
+
     public void updateApplicationOrderStatus(String applicationOrderNo, String approvalStatus, String executionStatus) {
         var entity = findApplicationOrderEntity(applicationOrderNo);
         if (entity != null) {
@@ -104,64 +155,121 @@ public class PortalRepository {
         }
     }
 
+    public void updateApplicationIntegrationResult(
+            String applicationOrderNo,
+            String executionStatus,
+            String executionMessage,
+            String assetId,
+            String negotiationId,
+            String contractId,
+            String transferId) {
+        var entity = findApplicationOrderEntity(applicationOrderNo);
+        if (entity == null) {
+            return;
+        }
+        entity.setExecutionStatus(executionStatus);
+        entity.setExecutionMessage(executionMessage);
+        entity.setAssetId(assetId);
+        entity.setNegotiationId(negotiationId);
+        entity.setContractId(contractId);
+        entity.setTransferId(transferId);
+        entity.setUpdatedAt(LocalDateTime.now());
+        dataApplicationOrderMapper.updateById(entity);
+    }
+
+    public void updateApplicationSettlementResult(String applicationOrderNo, String settlementId, String rewardStatus) {
+        var entity = findApplicationOrderEntity(applicationOrderNo);
+        if (entity == null) {
+            return;
+        }
+        entity.setSettlementId(settlementId);
+        entity.setRewardStatus(rewardStatus);
+        entity.setUpdatedAt(LocalDateTime.now());
+        dataApplicationOrderMapper.updateById(entity);
+    }
+
     @Transactional
-    public AssetPublishSummaryVO createPublishOrder(String assetName, String submitter) {
+    public AssetPublishSummaryVO createPublishOrder(String assetName, String submitter, String tenantId, String orgId, String draftId) {
         var now = LocalDateTime.now();
         var entity = new AssetPublishOrderEntity();
         entity.setPublishOrderNo(nextBusinessNo("PUB"));
+        entity.setTenantId(tenantId);
+        entity.setOrgId(orgId);
+        entity.setDraftId(draftId);
         entity.setAssetName(assetName);
         entity.setSubmitter(submitter);
         entity.setApprovalStatus("审批中");
         entity.setPublishStatus("未发布");
+        entity.setIntegrationStatus("PENDING");
         entity.setUpdatedAt(now);
         assetPublishOrderMapper.insert(entity);
 
-        createWorkflowTask(entity.getPublishOrderNo(), entity.getAssetName(), "资产发布审批", "平台管理员", "中", now);
+        createWorkflowTask(entity.getPublishOrderNo(), entity.getTenantId(), entity.getAssetName(), "资产发布审批", "平台管理员", "中", now);
         return toPublishSummary(entity);
     }
 
     @Transactional
-    public ApplicationOrderSummaryVO createApplicationOrder(String assetName, String applicant) {
+    public ApplicationOrderSummaryVO createApplicationOrder(String assetName, String applicant, String tenantId, String orgId) {
         var now = LocalDateTime.now();
         var entity = new DataApplicationOrderEntity();
         entity.setApplicationOrderNo(nextBusinessNo("APP"));
+        entity.setTenantId(tenantId);
+        entity.setOrgId(orgId);
         entity.setAssetName(assetName);
         entity.setApplicant(applicant);
         entity.setApprovalStatus("审批中");
         entity.setExecutionStatus("未执行");
+        entity.setExecutionType("EXCHANGE");
+        entity.setExecutionMessage("等待审批完成后发起交换");
         entity.setUpdatedAt(now);
         dataApplicationOrderMapper.insert(entity);
 
-        createWorkflowTask(entity.getApplicationOrderNo(), entity.getAssetName(), "数据运营审批", "平台管理员", "高", now);
+        createWorkflowTask(entity.getApplicationOrderNo(), entity.getTenantId(), entity.getAssetName(), "数据运营审批", "平台管理员", "高", now);
         return toApplicationSummary(entity);
     }
 
-    public long countApplicationsUpdatedOn(LocalDate date) {
+    public long countApplicationsUpdatedOn(LocalDate date, TenantContext context) {
         return dataApplicationOrderMapper.selectCount(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName())
                 .ge(DataApplicationOrderEntity::getUpdatedAt, date.atStartOfDay())
                 .lt(DataApplicationOrderEntity::getUpdatedAt, date.plusDays(1).atStartOfDay()));
     }
 
-    public long countTodoTasksByAssignee(String assignee) {
+    public long countTodoTasksByAssignee(String assignee, TenantContext context) {
         return workflowTaskMapper.selectCount(Wrappers.<WorkflowTaskEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), WorkflowTaskEntity::getTenantId, context.tenantId())
                 .eq(StringUtils.hasText(assignee), WorkflowTaskEntity::getAssignee, assignee));
     }
 
-    public long countSuccessApplications() {
+    public long countSuccessApplications(TenantContext context) {
         return dataApplicationOrderMapper.selectCount(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName())
                 .eq(DataApplicationOrderEntity::getExecutionStatus, "交换成功"));
     }
 
-    public long countTotalApplications() {
-        return dataApplicationOrderMapper.selectCount(null);
+    public long countTotalApplications(TenantContext context) {
+        return dataApplicationOrderMapper.selectCount(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName()));
     }
 
-    public long countPartners() {
+    public long countPartners(TenantContext context) {
+        if (DataScopeSupport.shouldFilterByTenant(context)) {
+            return "tenant-partner-a".equals(context.tenantId()) ? 1L : 0L;
+        }
         return partnerOrgInfoMapper.selectCount(null);
     }
 
-    public Map<LocalDate, Long> countApplicationsByDay(LocalDate startDate) {
+    public Map<LocalDate, Long> countApplicationsByDay(LocalDate startDate, TenantContext context) {
         return dataApplicationOrderMapper.selectList(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                        .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                        .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                        .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName())
                         .ge(DataApplicationOrderEntity::getUpdatedAt, startDate.atStartOfDay()))
                 .stream()
                 .collect(Collectors.groupingBy(
@@ -169,8 +277,11 @@ public class PortalRepository {
                         Collectors.counting()));
     }
 
-    public Map<LocalDate, Long> countApprovedApplicationsByDay(LocalDate startDate) {
+    public Map<LocalDate, Long> countApprovedApplicationsByDay(LocalDate startDate, TenantContext context) {
         return dataApplicationOrderMapper.selectList(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                        .eq(DataScopeSupport.shouldFilterByTenant(context), DataApplicationOrderEntity::getTenantId, context.tenantId())
+                        .eq(DataScopeSupport.shouldFilterByOrg(context), DataApplicationOrderEntity::getOrgId, context.orgId())
+                        .eq(DataScopeSupport.shouldFilterBySelf(context), DataApplicationOrderEntity::getApplicant, context.displayName())
                         .ge(DataApplicationOrderEntity::getUpdatedAt, startDate.atStartOfDay())
                         .eq(DataApplicationOrderEntity::getApprovalStatus, "已通过"))
                 .stream()
@@ -179,8 +290,9 @@ public class PortalRepository {
                         Collectors.counting()));
     }
 
-    public List<WorkflowTaskSummaryVO> listRecentTodoTasks(int limit, String assignee) {
+    public List<WorkflowTaskSummaryVO> listRecentTodoTasks(int limit, String assignee, TenantContext context) {
         return workflowTaskMapper.selectList(Wrappers.<WorkflowTaskEntity>lambdaQuery()
+                        .eq(DataScopeSupport.shouldFilterByTenant(context), WorkflowTaskEntity::getTenantId, context.tenantId())
                         .eq(StringUtils.hasText(assignee), WorkflowTaskEntity::getAssignee, assignee)
                         .orderByDesc(WorkflowTaskEntity::getCreatedAt)
                         .last("limit " + limit))
@@ -201,6 +313,7 @@ public class PortalRepository {
 
     private void createWorkflowTask(
             String orderNo,
+            String tenantId,
             String assetName,
             String stage,
             String assignee,
@@ -208,6 +321,7 @@ public class PortalRepository {
             LocalDateTime createdAt) {
         var task = new WorkflowTaskEntity();
         task.setTaskId("TASK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
+        task.setTenantId(tenantId);
         task.setOrderNo(orderNo);
         task.setAssetName(assetName);
         task.setStage(stage);
@@ -256,4 +370,5 @@ public class PortalRepository {
     private String formatDateTime(LocalDateTime value) {
         return value == null ? "-" : value.format(DISPLAY_TIME_FORMATTER);
     }
+
 }

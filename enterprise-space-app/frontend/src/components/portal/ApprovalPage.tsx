@@ -1,11 +1,17 @@
 "use client";
 
-import { App, Button, Card, Drawer, Form, Input, Modal, Space, Table, Tag, Timeline } from "antd";
+import { App, Button, Card, Drawer, Form, Input, Modal, Space, Table, Tabs, Tag, Timeline } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getMePermissions, getMeProfile } from "@/lib/api/auth";
 import { getApprovalTodoList } from "@/lib/api/portal";
-import { executeWorkflowAction, getWorkflowInstanceDetail, getWorkflowInstanceList } from "@/lib/api/workflow";
+import {
+  executeWorkflowAction,
+  getWorkflowCompletedList,
+  getWorkflowInitiatedList,
+  getWorkflowInstanceDetail,
+  getWorkflowInstanceList
+} from "@/lib/api/workflow";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
 import { MeProfile, PermissionPoint, WorkflowActionRecord, WorkflowInstance, WorkflowTaskSummary } from "@/lib/types";
@@ -38,7 +44,9 @@ export function ApprovalPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<MeProfile | null>(getProfile());
   const [records, setRecords] = useState<WorkflowTaskSummary[]>([]);
-  const [instances, setInstances] = useState<WorkflowInstance[]>([]);
+  const [allInstances, setAllInstances] = useState<WorkflowInstance[]>([]);
+  const [initiatedInstances, setInitiatedInstances] = useState<WorkflowInstance[]>([]);
+  const [completedInstances, setCompletedInstances] = useState<WorkflowInstance[]>([]);
   const [permissions, setPermissions] = useState<PermissionPoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -65,16 +73,20 @@ export function ApprovalPage() {
   async function loadPage() {
     setLoading(true);
     try {
-      const [currentProfile, todoPage, instancePage, currentPermissions] = await Promise.all([
+      const [currentProfile, todoPage, instancePage, initiatedPage, completedPage, currentPermissions] = await Promise.all([
         getMeProfile(),
         getApprovalTodoList(),
         getWorkflowInstanceList(),
+        getWorkflowInitiatedList(),
+        getWorkflowCompletedList(),
         getMePermissions()
       ]);
       setProfile(currentProfile);
       saveProfile(currentProfile);
       setRecords(todoPage.records);
-      setInstances(instancePage.records);
+      setAllInstances(instancePage.records);
+      setInitiatedInstances(initiatedPage.records);
+      setCompletedInstances(completedPage.records);
       setPermissions(currentPermissions);
     } catch (error) {
       clearSession();
@@ -131,6 +143,45 @@ export function ApprovalPage() {
     } finally {
       setDetailLoading(false);
     }
+  }
+
+  function renderInstanceTable(dataSource: WorkflowInstance[]) {
+    return (
+      <Table
+        rowKey="instanceId"
+        loading={loading}
+        pagination={false}
+        dataSource={dataSource}
+        columns={[
+          { title: "实例编号", dataIndex: "instanceId", width: 180 },
+          { title: "业务类型", dataIndex: "businessType", width: 140 },
+          { title: "业务单号", dataIndex: "businessId", width: 180 },
+          { title: "模板编码", dataIndex: "templateCode", width: 160 },
+          { title: "当前阶段", dataIndex: "currentStage", width: 120 },
+          {
+            title: "状态",
+            dataIndex: "status",
+            width: 120,
+            render: (value: string) => {
+              const color = value === "APPROVED" ? "green" : value === "REJECTED" ? "red" : "blue";
+              return <Tag color={color}>{value}</Tag>;
+            }
+          },
+          { title: "发起人", dataIndex: "initiator", width: 120 },
+          { title: "开始时间", dataIndex: "startedAt", width: 160 },
+          {
+            title: "查看",
+            key: "view",
+            width: 100,
+            render: (_, record: WorkflowInstance) => (
+              <Button type="link" onClick={() => void handleViewDetail(record)}>
+                轨迹
+              </Button>
+            )
+          }
+        ]}
+      />
+    );
   }
 
   return (
@@ -198,40 +249,21 @@ export function ApprovalPage() {
 
         <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
           <div style={{ marginBottom: 16 }}>
-            <div className="section-title">审批实例</div>
-            <div className="section-caption">查看发布单、申请单的当前阶段和完整处理轨迹。</div>
+            <div className="section-title">审批实例视图</div>
+            <div className="section-caption">支持全量、我发起、已办记录三个视角查看审批实例和处理轨迹。</div>
           </div>
-          <Table
-            rowKey="instanceId"
-            loading={loading}
-            pagination={false}
-            dataSource={instances}
-            columns={[
-              { title: "实例编号", dataIndex: "instanceId", width: 180 },
-              { title: "业务类型", dataIndex: "businessType", width: 140 },
-              { title: "业务单号", dataIndex: "businessId", width: 180 },
-              { title: "模板编码", dataIndex: "templateCode", width: 160 },
-              { title: "当前阶段", dataIndex: "currentStage", width: 120 },
+          <Tabs
+            items={[
+              { key: "all", label: `全部实例 (${allInstances.length})`, children: renderInstanceTable(allInstances) },
               {
-                title: "状态",
-                dataIndex: "status",
-                width: 120,
-                render: (value: string) => {
-                  const color = value === "APPROVED" ? "green" : value === "REJECTED" ? "red" : "blue";
-                  return <Tag color={color}>{value}</Tag>;
-                }
+                key: "initiated",
+                label: `我发起 (${initiatedInstances.length})`,
+                children: renderInstanceTable(initiatedInstances)
               },
-              { title: "发起人", dataIndex: "initiator", width: 120 },
-              { title: "开始时间", dataIndex: "startedAt", width: 160 },
               {
-                title: "查看",
-                key: "view",
-                width: 100,
-                render: (_, record: WorkflowInstance) => (
-                  <Button type="link" onClick={() => void handleViewDetail(record)}>
-                    轨迹
-                  </Button>
-                )
+                key: "completed",
+                label: `已办记录 (${completedInstances.length})`,
+                children: renderInstanceTable(completedInstances)
               }
             ]}
           />

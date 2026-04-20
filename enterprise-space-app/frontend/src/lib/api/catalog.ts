@@ -1,5 +1,5 @@
 import { request } from "@/lib/request";
-import { CatalogAsset, PageResult } from "@/lib/types";
+import { CatalogAsset, CatalogDetail, PageResult } from "@/lib/types";
 
 export type CatalogQuery = {
   pageNo: number;
@@ -17,4 +17,11 @@ export function getCatalogList(query: CatalogQuery) {
     method: "POST",
     body: JSON.stringify(query)
   });
+}
+
+/**
+ * 查询目录详情。
+ */
+export function getCatalogDetail(assetId: string) {
+  return request<CatalogDetail>(`/api/enterprise-space/catalog/detail?assetId=${encodeURIComponent(assetId)}`);
 }

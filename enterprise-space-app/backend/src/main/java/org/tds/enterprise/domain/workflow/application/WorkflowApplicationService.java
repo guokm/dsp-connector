@@ -9,6 +9,7 @@ import org.tds.enterprise.domain.workflow.infrastructure.persistence.repository.
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.foundation.exception.UnauthorizedException;
+import org.tds.enterprise.foundation.integration.service.BusinessIntegrationOrchestrator;
 import org.tds.enterprise.foundation.tenant.TenantContextHolder;
 
 /**
@@ -20,23 +21,44 @@ public class WorkflowApplicationService {
     private final PortalRepository portalRepository;
     private final ApplicationFormRepository applicationFormRepository;
     private final AuditTrailService auditTrailService;
+    private final BusinessIntegrationOrchestrator businessIntegrationOrchestrator;
 
     public WorkflowApplicationService(
             WorkflowRepository workflowRepository,
             PortalRepository portalRepository,
             ApplicationFormRepository applicationFormRepository,
-            AuditTrailService auditTrailService) {
+            AuditTrailService auditTrailService,
+            BusinessIntegrationOrchestrator businessIntegrationOrchestrator) {
         this.workflowRepository = workflowRepository;
         this.portalRepository = portalRepository;
         this.applicationFormRepository = applicationFormRepository;
         this.auditTrailService = auditTrailService;
+        this.businessIntegrationOrchestrator = businessIntegrationOrchestrator;
     }
 
     public Object listInstances(PageQueryDTO queryDTO) {
-        return workflowRepository.pageInstances(queryDTO);
+        return workflowRepository.pageInstances(queryDTO, requireAuthenticated());
+    }
+
+    public Object listInitiatedInstances(PageQueryDTO queryDTO) {
+        var context = requireAuthenticated();
+        return workflowRepository.pageInitiatedInstances(queryDTO, context, context.displayName());
+    }
+
+    public Object listCompletedInstances(PageQueryDTO queryDTO) {
+        var context = requireAuthenticated();
+        return workflowRepository.pageCompletedInstances(queryDTO, context, context.displayName());
     }
 
     public Object getInstanceDetail(String instanceId) {
+        var context = requireAuthenticated();
+        var instance = workflowRepository.findInstance(instanceId);
+        if (instance == null) {
+            throw new BusinessException("未找到审批实例");
+        }
+        if (!context.roleCodes().contains("ROLE_PLATFORM_ADMIN") && !context.tenantId().equals(instance.getTenantId())) {
+            throw new UnauthorizedException("暂无权限查看该审批实例");
+        }
         return workflowRepository.listActions(instanceId);
     }
 
@@ -50,17 +72,26 @@ public class WorkflowApplicationService {
         workflowRepository.saveAction(instance.getInstanceId(), task.getTaskId(), "APPROVE", context.displayName(), command.comment(), command.targetAssignee());
 
         if (task.getOrderNo().startsWith("PUB-")) {
-            portalRepository.updatePublishOrderStatus(task.getOrderNo(), "已通过", "已发布");
+            portalRepository.updatePublishOrderStatus(task.getOrderNo(), "已通过", "发布中");
             workflowRepository.deleteTask(task.getTaskId());
             workflowRepository.updateInstanceStage(instance.getInstanceId(), "完成", "APPROVED");
-            auditTrailService.recordOperation("ASSET_PUBLISH", task.getOrderNo(), "审批通过", context.displayName(), "SUCCESS", "资产发布审批已通过");
-            auditTrailService.notifyUser(context.displayName(), "资产发布审批完成", "发布单 %s 已审批通过。".formatted(task.getOrderNo()));
+            var order = portalRepository.findPublishOrderEntity(task.getOrderNo());
+            var result = businessIntegrationOrchestrator.publishApprovedOrder(order, context);
+            auditTrailService.recordOperation("ASSET_PUBLISH", task.getOrderNo(), "审批通过", context.displayName(), "SUCCESS", result.summary());
+            auditTrailService.notifyUser(context.displayName(), "资产发布审批完成", "发布单 %s 已审批通过，%s。".formatted(task.getOrderNo(), result.summary()));
+            auditTrailService.notifyUser(order.getSubmitter(), "资产发布结果更新", "发布单 %s %s。".formatted(task.getOrderNo(), result.summary()));
             return;
         }
 
         if ("数据运营审批".equals(task.getStage())) {
             workflowRepository.deleteTask(task.getTaskId());
-            workflowRepository.createTask(task.getOrderNo(), task.getAssetName(), "合规审批", command.targetAssignee() == null || command.targetAssignee().isBlank() ? "平台管理员" : command.targetAssignee(), "中");
+            workflowRepository.createTask(
+                    task.getOrderNo(),
+                    task.getTenantId(),
+                    task.getAssetName(),
+                    "合规审批",
+                    command.targetAssignee() == null || command.targetAssignee().isBlank() ? "平台管理员" : command.targetAssignee(),
+                    "中");
             workflowRepository.updateInstanceStage(instance.getInstanceId(), "合规审批", "IN_PROGRESS");
             portalRepository.updateApplicationOrderStatus(task.getOrderNo(), "审批中", "未执行");
             auditTrailService.recordOperation("DATA_APPLICATION", task.getOrderNo(), "一级审批通过", context.displayName(), "SUCCESS", "申请单已流转至合规审批");
@@ -70,10 +101,12 @@ public class WorkflowApplicationService {
 
         workflowRepository.deleteTask(task.getTaskId());
         workflowRepository.updateInstanceStage(instance.getInstanceId(), "完成", "APPROVED");
-        portalRepository.updateApplicationOrderStatus(task.getOrderNo(), "已通过", "交换成功");
-        applicationFormRepository.updateExecutionRecord(task.getOrderNo(), "SUCCESS", "审批通过后已完成交换", null);
-        auditTrailService.recordOperation("DATA_APPLICATION", task.getOrderNo(), "终审通过", context.displayName(), "SUCCESS", "申请单已审批通过并完成交换");
-        auditTrailService.notifyUser(context.displayName(), "申请交换成功", "申请单 %s 已审批通过并完成交换。".formatted(task.getOrderNo()));
+        portalRepository.updateApplicationOrderStatus(task.getOrderNo(), "已通过", "交换中");
+        var order = portalRepository.findApplicationOrderEntity(task.getOrderNo());
+        var result = businessIntegrationOrchestrator.startApprovedExchange(order, context);
+        auditTrailService.recordOperation("DATA_APPLICATION", task.getOrderNo(), "终审通过", context.displayName(), "SUCCESS", result.summary());
+        auditTrailService.notifyUser(context.displayName(), "申请执行状态更新", "申请单 %s 已审批通过，%s。".formatted(task.getOrderNo(), result.summary()));
+        auditTrailService.notifyUser(order.getApplicant(), "申请执行状态更新", "申请单 %s %s。".formatted(task.getOrderNo(), result.summary()));
     }
 
     public void reject(WorkflowActionDTO command) {
@@ -95,7 +128,7 @@ public class WorkflowApplicationService {
                     ? portalRepository.findPublishOrderEntity(task.getOrderNo()).getSubmitter()
                     : portalRepository.findApplicationOrderEntity(task.getOrderNo()).getApplicant();
         }
-        workflowRepository.createTask(task.getOrderNo(), task.getAssetName(), "补充材料", assignee, "中");
+        workflowRepository.createTask(task.getOrderNo(), task.getTenantId(), task.getAssetName(), "补充材料", assignee, "中");
         workflowRepository.updateInstanceStage(instance.getInstanceId(), "补充材料", "IN_PROGRESS");
         if (task.getOrderNo().startsWith("PUB-")) {
             portalRepository.updatePublishOrderStatus(task.getOrderNo(), "补充材料中", "未发布");
@@ -126,7 +159,7 @@ public class WorkflowApplicationService {
             throw new BusinessException("未找到待处理任务");
         }
         var instance = ensureInstance(task.getOrderNo(), context.displayName());
-        workflowRepository.createTask(task.getOrderNo(), task.getAssetName(), "加签审批", command.targetAssignee(), "中");
+        workflowRepository.createTask(task.getOrderNo(), task.getTenantId(), task.getAssetName(), "加签审批", command.targetAssignee(), "中");
         workflowRepository.saveAction(instance.getInstanceId(), task.getTaskId(), "ADD_SIGN", context.displayName(), command.comment(), command.targetAssignee());
         auditTrailService.recordOperation("WORKFLOW", task.getOrderNo(), "加签任务", context.displayName(), "SUCCESS", "已加签给 " + command.targetAssignee());
         auditTrailService.notifyUser(command.targetAssignee(), "新的加签任务", "任务 %s 已加签给你。".formatted(task.getTaskId()));
@@ -168,7 +201,10 @@ public class WorkflowApplicationService {
                 businessId,
                 businessId.startsWith("PUB-") ? "WF-ASSET-PUBLISH" : "WF-DATA-APPLICATION",
                 "审批中",
-                operatorName);
+                operatorName,
+                businessId.startsWith("PUB-")
+                        ? portalRepository.findPublishOrderEntity(businessId).getTenantId()
+                        : portalRepository.findApplicationOrderEntity(businessId).getTenantId());
     }
 
     private org.tds.enterprise.foundation.tenant.TenantContext requireAuthenticated() {

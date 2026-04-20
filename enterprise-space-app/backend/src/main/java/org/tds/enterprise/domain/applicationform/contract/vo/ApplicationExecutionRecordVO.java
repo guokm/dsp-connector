@@ -10,5 +10,6 @@ public record ApplicationExecutionRecordVO(
         String status,
         String receiptSummary,
         String errorMessage,
+        String lastSyncAt,
         String updatedAt) {
 }

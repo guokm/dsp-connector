@@ -19,5 +19,7 @@ public record LoginDTO(
         String password,
         @Schema(description = "用户类型", example = "INTERNAL")
         @NotBlank(message = "不能为空")
-        String userType) {
+        String userType,
+        @Schema(description = "身份源编码，走 LDAP 或本地身份源时可显式传入", example = "idp-local-platform")
+        String idpCode) {
 }

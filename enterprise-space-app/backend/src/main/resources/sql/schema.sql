@@ -35,6 +35,33 @@ create table if not exists catalog_asset_cache (
     unique key uk_catalog_asset_cache_asset_id (asset_id)
 ) comment='目录缓存表';
 
+create table if not exists catalog_asset_field (
+    id bigint primary key auto_increment comment '主键',
+    field_id varchar(64) not null comment '字段编号',
+    asset_id varchar(64) not null comment '资产编号',
+    field_name varchar(128) not null comment '字段名称',
+    field_type varchar(64) not null comment '字段类型',
+    classification_level varchar(64) not null comment '字段分级',
+    nullable_flag tinyint not null default 1 comment '是否可空',
+    description varchar(512) null comment '字段说明',
+    sort_order int not null default 0 comment '排序号',
+    unique key uk_catalog_asset_field_field_id (field_id),
+    key idx_catalog_asset_field_asset_id (asset_id)
+) comment='目录字段明细表';
+
+create table if not exists catalog_asset_policy_cache (
+    id bigint primary key auto_increment comment '主键',
+    policy_id varchar(64) not null comment '策略缓存编号',
+    asset_id varchar(64) not null comment '资产编号',
+    policy_name varchar(128) not null comment '策略名称',
+    policy_value varchar(255) not null comment '策略值',
+    policy_description varchar(512) null comment '策略说明',
+    policy_raw text null comment '底座原始策略片段',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_catalog_asset_policy_cache_policy_id (policy_id),
+    key idx_catalog_asset_policy_cache_asset_id (asset_id)
+) comment='目录策略缓存表';
+
 create table if not exists partner_org_info (
     id bigint primary key auto_increment comment '主键',
     partner_org_id varchar(64) not null comment '伙伴机构编号',
@@ -93,6 +120,42 @@ create table if not exists user_session_token (
     created_at datetime not null default current_timestamp comment '创建时间',
     unique key uk_user_session_token_token (token)
 ) comment='用户会话表';
+
+create table if not exists user_refresh_token (
+    id bigint primary key auto_increment comment '主键',
+    refresh_token varchar(128) not null comment '刷新令牌',
+    access_token varchar(128) not null comment '关联访问令牌',
+    user_id varchar(64) not null comment '用户编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    org_id varchar(64) not null comment '组织编号',
+    user_type varchar(32) not null comment '用户类型',
+    role_codes varchar(255) not null comment '角色编码集合',
+    idp_code varchar(64) null comment '身份源编码',
+    expire_at datetime not null comment '过期时间',
+    revoked_at datetime null comment '吊销时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_user_refresh_token_token (refresh_token),
+    key idx_user_refresh_token_access_token (access_token)
+) comment='刷新令牌表';
+
+create table if not exists login_ticket (
+    id bigint primary key auto_increment comment '主键',
+    ticket_no varchar(64) not null comment '登录票据',
+    tenant_id varchar(64) not null comment '租户编号',
+    tenant_code varchar(64) not null comment '租户编码',
+    idp_code varchar(64) not null comment '身份源编码',
+    idp_type varchar(32) not null comment '身份源类型',
+    user_type varchar(32) not null comment '用户类型',
+    redirect_uri varchar(255) null comment '回调地址',
+    external_user_code varchar(128) null comment '外部用户编码',
+    display_name varchar(128) null comment '外部展示名称',
+    org_id varchar(64) null comment '组织编号',
+    status varchar(32) not null comment '票据状态',
+    expire_at datetime not null comment '过期时间',
+    used_at datetime null comment '使用时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_login_ticket_ticket_no (ticket_no)
+) comment='登录票据表';
 
 create table if not exists integration_audit_log (
     id bigint primary key auto_increment comment '主键',
@@ -209,6 +272,24 @@ create table if not exists partner_org_certification (
     unique key uk_partner_org_certification_certification_id (certification_id)
 ) comment='伙伴机构认证表';
 
+create table if not exists wallet_settlement_record (
+    id bigint primary key auto_increment comment '主键',
+    settlement_record_id varchar(64) not null comment '结算台账编号',
+    business_type varchar(32) not null comment '业务类型',
+    business_id varchar(64) not null comment '业务编号',
+    partner_org_id varchar(64) not null comment '伙伴机构编号',
+    wallet_user_id varchar(64) null comment '钱包用户编号',
+    settlement_id varchar(64) null comment '底座结算编号',
+    settlement_status varchar(32) not null comment '结算状态',
+    reward_status varchar(32) null comment '奖励状态',
+    amount decimal(18,2) null comment '结算金额',
+    currency varchar(16) null comment '币种',
+    error_message varchar(255) null comment '错误信息',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_wallet_settlement_record_settlement_record_id (settlement_record_id)
+) comment='钱包结算台账表';
+
 create table if not exists partner_invitation_record (
     id bigint primary key auto_increment comment '主键',
     invitation_code varchar(64) not null comment '邀请编号',
@@ -264,6 +345,20 @@ create table if not exists asset_draft (
     updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
     unique key uk_asset_draft_draft_id (draft_id)
 ) comment='资产草稿表';
+
+create table if not exists asset_draft_field (
+    id bigint primary key auto_increment comment '主键',
+    field_id varchar(64) not null comment '字段编号',
+    draft_id varchar(64) not null comment '草稿编号',
+    field_name varchar(128) not null comment '字段名称',
+    field_type varchar(64) not null comment '字段类型',
+    classification_level varchar(64) not null comment '字段分级',
+    nullable_flag tinyint not null default 1 comment '是否可空',
+    description varchar(512) null comment '字段说明',
+    sort_order int not null default 0 comment '排序号',
+    unique key uk_asset_draft_field_field_id (field_id),
+    key idx_asset_draft_field_draft_id (draft_id)
+) comment='资产草稿字段表';
 
 create table if not exists asset_publish_snapshot (
     id bigint primary key auto_increment comment '主键',
@@ -437,3 +532,94 @@ create table if not exists notification_record (
     created_at datetime not null default current_timestamp comment '创建时间',
     unique key uk_notification_record_notification_id (notification_id)
 ) comment='通知记录表';
+
+create table if not exists integration_retry_task (
+    id bigint primary key auto_increment comment '主键',
+    retry_task_id varchar(64) not null comment '补偿任务编号',
+    task_type varchar(64) not null comment '任务类型',
+    business_type varchar(64) not null comment '业务类型',
+    business_id varchar(64) not null comment '业务编号',
+    request_payload text null comment '请求快照',
+    task_status varchar(32) not null comment '任务状态',
+    retry_count int not null default 0 comment '重试次数',
+    max_retry_count int not null default 5 comment '最大重试次数',
+    next_retry_at datetime null comment '下次重试时间',
+    last_error_message varchar(512) null comment '最近错误',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_integration_retry_task_retry_task_id (retry_task_id),
+    key idx_integration_retry_task_business (task_type, business_id),
+    key idx_integration_retry_task_status (task_status, next_retry_at)
+) comment='集成补偿任务表';
+
+create table if not exists integration_state_snapshot (
+    id bigint primary key auto_increment comment '主键',
+    snapshot_id varchar(64) not null comment '状态快照编号',
+    business_type varchar(64) not null comment '业务类型',
+    business_id varchar(64) not null comment '业务编号',
+    snapshot_type varchar(64) not null comment '快照类型',
+    snapshot_content text not null comment '快照内容',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_integration_state_snapshot_snapshot_id (snapshot_id)
+) comment='集成状态快照表';
+
+-- 为已经创建过的表补齐详细设计需要的扩展字段，避免老库重复启动时缺列。
+alter table asset_publish_order add column tenant_id varchar(64) null comment '租户编号';
+alter table asset_publish_order add column org_id varchar(64) null comment '组织编号';
+alter table asset_publish_order add column draft_id varchar(64) null comment '草稿编号';
+alter table asset_publish_order add column asset_id varchar(128) null comment '底座资产编号';
+alter table asset_publish_order add column policy_id varchar(128) null comment '底座策略编号';
+alter table asset_publish_order add column contract_definition_ids text null comment '底座合同定义编号集合';
+alter table asset_publish_order add column integration_status varchar(32) null comment '底座集成状态';
+alter table asset_publish_order add column publish_error_message varchar(512) null comment '发布失败说明';
+
+alter table data_application_order add column tenant_id varchar(64) null comment '租户编号';
+alter table data_application_order add column org_id varchar(64) null comment '组织编号';
+alter table data_application_order add column asset_id varchar(128) null comment '底座资产编号';
+alter table data_application_order add column execution_type varchar(32) null comment '执行类型';
+alter table data_application_order add column negotiation_id varchar(128) null comment '合同协商编号';
+alter table data_application_order add column contract_id varchar(128) null comment '合同编号';
+alter table data_application_order add column transfer_id varchar(128) null comment '传输编号';
+alter table data_application_order add column subscription_task_id varchar(64) null comment '订阅任务编号';
+alter table data_application_order add column settlement_id varchar(64) null comment '结算编号';
+alter table data_application_order add column reward_status varchar(32) null comment '奖励状态';
+alter table data_application_order add column approval_ticket varchar(128) null comment '审批单号';
+alter table data_application_order add column use_start_date date null comment '使用开始日期';
+alter table data_application_order add column use_end_date date null comment '使用结束日期';
+alter table data_application_order add column data_scope varchar(255) null comment '申请范围';
+alter table data_application_order add column execution_message varchar(512) null comment '执行说明';
+
+alter table data_application_item add column approval_ticket varchar(128) null comment '审批单号';
+alter table data_application_item add column data_scope varchar(255) null comment '申请范围';
+alter table data_application_item add column use_start_date date null comment '使用开始日期';
+alter table data_application_item add column use_end_date date null comment '使用结束日期';
+
+alter table application_execution_record add column last_sync_at datetime null comment '最近同步时间';
+
+alter table workflow_task add column tenant_id varchar(64) null comment '租户编号';
+alter table workflow_instance add column tenant_id varchar(64) null comment '租户编号';
+
+alter table subscription_endpoint add column tenant_id varchar(64) null comment '租户编号';
+alter table subscription_endpoint add column creator varchar(64) null comment '创建人';
+alter table subscription_endpoint add column updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间';
+
+alter table subscription_task add column tenant_id varchar(64) null comment '租户编号';
+alter table subscription_task add column settlement_id varchar(64) null comment '结算编号';
+alter table subscription_task add column reward_status varchar(32) null comment '奖励状态';
+
+alter table subscription_delivery_record add column tenant_id varchar(64) null comment '租户编号';
+alter table subscription_delivery_record add column endpoint_id varchar(64) null comment '端点编号';
+
+alter table subscription_callback_log add column tenant_id varchar(64) null comment '租户编号';
+alter table subscription_callback_log add column callback_url varchar(255) null comment '回调地址';
+alter table subscription_callback_log add column last_retry_at datetime null comment '最近重试时间';
+alter table subscription_callback_log add column next_retry_at datetime null comment '下次重试时间';
+alter table subscription_callback_log add column updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间';
+alter table partner_org_info add column participant_id varchar(64) null comment '可信空间参与方编号';
+alter table partner_org_info add column did varchar(128) null comment '可信身份 DID';
+alter table partner_org_info add column identity_status varchar(32) null comment '可信身份同步状态';
+alter table partner_org_info add column wallet_user_id varchar(64) null comment '钱包用户编号';
+alter table partner_org_info add column wallet_status varchar(32) null comment '钱包状态';
+alter table partner_org_info add column settlement_ratio_bps int null comment '默认结算分账比例';
+alter table partner_org_certification add column credential_id varchar(128) null comment '凭证编号';
+alter table partner_org_certification add column issuer_did varchar(128) null comment '签发方 DID';

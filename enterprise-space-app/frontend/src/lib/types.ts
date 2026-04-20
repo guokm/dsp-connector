@@ -27,6 +27,7 @@ export type LoginRequest = {
   username: string;
   password: string;
   userType: "INTERNAL" | "PARTNER";
+  idpCode?: string;
 };
 
 /**
@@ -34,13 +35,57 @@ export type LoginRequest = {
  */
 export type LoginResponse = {
   accessToken: string;
+  refreshToken: string;
   userId: string;
   displayName: string;
   tenantId: string;
   orgId: string;
   userType: string;
   roleCodes: string[];
+  idpCode: string | null;
   redirectPath: string;
+};
+
+/**
+ * 刷新令牌请求参数。
+ */
+export type RefreshTokenRequest = {
+  refreshToken: string;
+};
+
+/**
+ * 身份源授权请求参数。
+ */
+export type IdentitySourceAuthorizeRequest = {
+  tenantCode: string;
+  idpCode: string;
+  userType: "INTERNAL" | "PARTNER";
+  redirectUri?: string;
+};
+
+/**
+ * 身份源授权响应结果。
+ */
+export type IdentitySourceAuthorizeResponse = {
+  ticketNo: string;
+  tenantId: string;
+  idpCode: string;
+  idpType: string;
+  loginMode: string;
+  displayName: string;
+  callbackPath: string;
+  mockExternalUserCode: string;
+  mockDisplayName: string;
+  expireAt: string;
+};
+
+/**
+ * 身份源模拟回调请求参数。
+ */
+export type IdentitySourceMockCallbackRequest = {
+  ticketNo: string;
+  externalUserCode?: string;
+  displayName?: string;
 };
 
 /**
@@ -134,6 +179,35 @@ export type CatalogAsset = {
 };
 
 /**
+ * 目录字段信息。
+ */
+export type CatalogField = {
+  fieldId: string;
+  fieldName: string;
+  fieldType: string;
+  classificationLevel: string;
+  nullableFlag: boolean;
+  description: string;
+};
+
+/**
+ * 目录策略视图。
+ */
+export type CatalogPolicyView = {
+  policyName: string;
+  policyValue: string;
+  policyDescription: string;
+};
+
+/**
+ * 目录详情信息。
+ */
+export type CatalogDetail = CatalogAsset & {
+  fields: CatalogField[];
+  policyViews: CatalogPolicyView[];
+};
+
+/**
  * 资产发布摘要。
  */
 export type AssetPublishSummary = {
@@ -167,6 +241,10 @@ export type ApplicationItem = {
   purpose: string;
   useDuration: string;
   targetSystem: string;
+  approvalTicket: string | null;
+  dataScope: string | null;
+  useStartDate: string;
+  useEndDate: string;
 };
 
 /**
@@ -191,6 +269,7 @@ export type ApplicationExecutionRecord = {
   status: string;
   receiptSummary: string;
   errorMessage: string | null;
+  lastSyncAt: string;
   updatedAt: string;
 };
 
@@ -199,10 +278,20 @@ export type ApplicationExecutionRecord = {
  */
 export type ApplicationDetail = {
   applicationOrderNo: string;
+  assetId: string | null;
   assetName: string;
   applicant: string;
   approvalStatus: string;
   executionStatus: string;
+  executionType: string | null;
+  negotiationId: string | null;
+  contractId: string | null;
+  transferId: string | null;
+  approvalTicket: string | null;
+  useStartDate: string;
+  useEndDate: string;
+  dataScope: string | null;
+  executionMessage: string | null;
   updatedAt: string;
   items: ApplicationItem[];
   attachments: ApplicationAttachment[];
@@ -284,6 +373,14 @@ export type PartnerOrganization = {
   status: string;
   color: string;
   certificationStatus: string;
+  participantId: string | null;
+  did: string | null;
+  identityStatus: string | null;
+  credentialId: string | null;
+  issuerDid: string | null;
+  walletUserId: string | null;
+  walletStatus: string | null;
+  settlementRatioBps: number | null;
   lastSyncTime: string;
 };
 
@@ -326,7 +423,22 @@ export type AssetDraft = {
   ownerName: string;
   status: string;
   creator: string;
+  fieldCount: number;
   updatedAt: string;
+};
+
+/**
+ * 资产草稿字段。
+ */
+export type AssetDraftField = {
+  fieldId: string;
+  draftId: string;
+  fieldName: string;
+  fieldType: string;
+  classificationLevel: string;
+  nullableFlag: boolean;
+  description: string;
+  sortOrder: number;
 };
 
 /**
@@ -394,7 +506,21 @@ export type SubscriptionTask = {
   scheduleExpression: string;
   status: string;
   creator: string;
+  settlementId: string | null;
+  rewardStatus: string | null;
   lastExecutionAt: string;
+};
+
+/**
+ * 订阅回调端点。
+ */
+export type SubscriptionEndpoint = {
+  endpointId: string;
+  endpointName: string;
+  callbackUrl: string;
+  status: string;
+  creator: string;
+  updatedAt: string;
 };
 
 /**
@@ -404,9 +530,11 @@ export type SubscriptionCallbackLog = {
   callbackLogId: string;
   subscriptionTaskId: string;
   endpointId: string;
+  callbackUrl: string;
   callbackStatus: string;
   retryCount: number;
   responseSummary: string;
+  nextRetryAt: string;
   createdAt: string;
 };
 
@@ -420,6 +548,40 @@ export type UsageRecord = {
   assetName: string;
   status: string;
   summary: string;
+  updatedAt: string;
+};
+
+/**
+ * 集成补偿任务。
+ */
+export type IntegrationRetryTask = {
+  retryTaskId: string;
+  taskType: string;
+  businessType: string;
+  businessId: string;
+  taskStatus: string;
+  retryCount: number;
+  maxRetryCount: number;
+  nextRetryAt: string;
+  lastErrorMessage: string | null;
+  updatedAt: string;
+};
+
+/**
+ * 钱包结算台账。
+ */
+export type WalletSettlementRecord = {
+  settlementRecordId: string;
+  businessType: string;
+  businessId: string;
+  partnerOrgId: string;
+  walletUserId: string | null;
+  settlementId: string | null;
+  settlementStatus: string;
+  rewardStatus: string | null;
+  amount: number | null;
+  currency: string;
+  errorMessage: string | null;
   updatedAt: string;
 };
 

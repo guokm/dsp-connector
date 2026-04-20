@@ -12,6 +12,26 @@ export function getWorkflowInstanceList() {
 }
 
 /**
+ * 查询我发起的审批实例。
+ */
+export function getWorkflowInitiatedList() {
+  return request<PageResult<WorkflowInstance>>("/api/enterprise-space/workflow-instance/initiated/list", {
+    method: "POST",
+    body: JSON.stringify({})
+  });
+}
+
+/**
+ * 查询我处理过的审批实例。
+ */
+export function getWorkflowCompletedList() {
+  return request<PageResult<WorkflowInstance>>("/api/enterprise-space/workflow-instance/completed/list", {
+    method: "POST",
+    body: JSON.stringify({})
+  });
+}
+
+/**
  * 查询审批实例动作轨迹。
  */
 export function getWorkflowInstanceDetail(instanceId: string) {

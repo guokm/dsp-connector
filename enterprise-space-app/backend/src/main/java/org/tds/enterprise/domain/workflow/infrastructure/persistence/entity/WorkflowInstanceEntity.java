@@ -15,6 +15,7 @@ public class WorkflowInstanceEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String instanceId;
+    private String tenantId;
     private String businessType;
     private String businessId;
     private String templateCode;

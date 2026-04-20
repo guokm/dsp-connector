@@ -15,7 +15,9 @@ public class SubscriptionDeliveryRecordEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String deliveryId;
+    private String tenantId;
     private String subscriptionTaskId;
+    private String endpointId;
     private String deliveryStatus;
     private String payloadSummary;
     private LocalDateTime deliveredAt;

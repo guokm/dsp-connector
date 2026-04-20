@@ -9,5 +9,13 @@ public record PartnerOrganizationVO(
         String status,
         String color,
         String certificationStatus,
+        String participantId,
+        String did,
+        String identityStatus,
+        String credentialId,
+        String issuerDid,
+        String walletUserId,
+        String walletStatus,
+        Integer settlementRatioBps,
         String lastSyncTime) {
 }

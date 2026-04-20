@@ -103,7 +103,20 @@ public class TenantManagementService {
     }
 
     public List<?> listIdentitySourcesByTenant(String tenantId) {
-        return tenantRepository.listIdentitySourcesByTenant(tenantId);
+        var resolvedTenantId = tenantRepository.findTenantIdByCodeOrId(tenantId).orElse(tenantId);
+        return tenantRepository.listIdentitySourcesByTenant(resolvedTenantId);
+    }
+
+    public Object getIdentitySource(String tenantCodeOrId, String idpCode) {
+        return tenantRepository.findIdentitySourceByCode(tenantCodeOrId, idpCode).orElse(null);
+    }
+
+    public String resolveTenantId(String tenantCodeOrId) {
+        return tenantRepository.findTenantIdByCodeOrId(tenantCodeOrId).orElse(null);
+    }
+
+    public String resolveTenantCode(String tenantId) {
+        return tenantRepository.findTenantCodeById(tenantId).orElse(tenantId);
     }
 
     public Object saveIdentitySource(IdentitySourceSaveDTO command) {

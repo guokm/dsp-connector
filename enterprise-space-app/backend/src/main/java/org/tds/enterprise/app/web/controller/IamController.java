@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.tds.enterprise.domain.identity.application.IdentityApplicationService;
+import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceAuthorizeDTO;
+import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceMockCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.LoginDTO;
+import org.tds.enterprise.domain.identity.contract.dto.RefreshTokenRequestDTO;
 import org.tds.enterprise.foundation.api.ApiResponse;
 
 /**
@@ -42,17 +45,28 @@ public class IamController {
     }
 
     @PostMapping("/refreshToken")
-    @Operation(summary = "刷新会话", description = "基于当前 Bearer Token 刷新应用会话")
-    public ApiResponse<?> refreshToken(@RequestHeader(name = "Authorization", required = false) String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return ApiResponse.failure("401", "缺少 Bearer Token");
-        }
-        return ApiResponse.success(identityApplicationService.refreshToken(authorization.substring("Bearer ".length()).trim()));
+    @Operation(summary = "刷新会话", description = "基于独立刷新令牌轮换访问令牌")
+    public ApiResponse<?> refreshToken(@Valid @RequestBody RefreshTokenRequestDTO requestDTO) {
+        return ApiResponse.success(identityApplicationService.refreshToken(requestDTO));
     }
 
     @PostMapping("/idp/list")
     @Operation(summary = "查询租户身份源列表")
-    public ApiResponse<?> idpList(@RequestParam String tenantId) {
-        return ApiResponse.success(identityApplicationService.listIdentitySources(tenantId));
+    public ApiResponse<?> idpList(
+            @RequestParam(required = false) String tenantId,
+            @RequestParam(required = false) String tenantCode) {
+        return ApiResponse.success(identityApplicationService.listIdentitySources(tenantCode == null || tenantCode.isBlank() ? tenantId : tenantCode));
+    }
+
+    @PostMapping("/idp/authorize")
+    @Operation(summary = "发起身份源授权", description = "为 OIDC / OAuth2 等跳转登录模式创建一次性登录票据")
+    public ApiResponse<?> authorizeIdp(@Valid @RequestBody IdentitySourceAuthorizeDTO command) {
+        return ApiResponse.success(identityApplicationService.authorizeIdentitySource(command));
+    }
+
+    @PostMapping("/idp/mockCallback")
+    @Operation(summary = "模拟身份源回调", description = "演示环境下根据登录票据完成外部身份源登录")
+    public ApiResponse<?> mockCallback(@Valid @RequestBody IdentitySourceMockCallbackDTO command) {
+        return ApiResponse.success(identityApplicationService.completeIdentitySourceMockCallback(command));
     }
 }

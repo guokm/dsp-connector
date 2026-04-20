@@ -2,16 +2,17 @@
 
 import {
   ArrowRightOutlined,
+  LinkOutlined,
   LockOutlined,
   SafetyCertificateOutlined,
   TeamOutlined,
   UserOutlined
 } from "@ant-design/icons";
-import { App, Button, Card, Checkbox, Col, Form, Input, Row, Segmented, Space, Spin, Tag, Typography } from "antd";
+import { App, Button, Card, Checkbox, Col, Form, Input, Radio, Row, Segmented, Space, Spin, Tag, Typography } from "antd";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getIdentitySources, login } from "@/lib/api/auth";
+import { authorizeIdentitySource, getIdentitySources, login } from "@/lib/api/auth";
 import { saveSession } from "@/lib/session";
 import { IdentitySource } from "@/lib/types";
 
@@ -53,9 +54,19 @@ export function LoginPage() {
   const [identitySources, setIdentitySources] = useState<IdentitySource[]>([]);
   const [identityLoading, setIdentityLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [redirectSubmittingIdp, setRedirectSubmittingIdp] = useState<string | null>(null);
+  const [selectedPasswordIdp, setSelectedPasswordIdp] = useState<string | undefined>();
   const submitLabel = useMemo(
     () => (mode === "internal" ? "进入员工工作台" : "进入伙伴工作台"),
     [mode]
+  );
+  const passwordIdentitySources = useMemo(
+    () => identitySources.filter((item) => item.enabledFlag && item.loginMode === "PASSWORD"),
+    [identitySources]
+  );
+  const redirectIdentitySources = useMemo(
+    () => identitySources.filter((item) => item.enabledFlag && item.loginMode === "REDIRECT"),
+    [identitySources]
   );
 
   useEffect(() => {
@@ -70,17 +81,23 @@ export function LoginPage() {
   useEffect(() => {
     if (!tenantCode) {
       setIdentitySources([]);
+      setSelectedPasswordIdp(undefined);
       return;
     }
     void loadIdentitySources(tenantCode);
   }, [tenantCode]);
+
+  useEffect(() => {
+    setSelectedPasswordIdp(passwordIdentitySources[0]?.idpCode);
+  }, [passwordIdentitySources]);
 
   async function handleSubmit(values: LoginFormValues) {
     setSubmitting(true);
     try {
       const session = await login({
         ...values,
-        userType: mode === "internal" ? "INTERNAL" : "PARTNER"
+        userType: mode === "internal" ? "INTERNAL" : "PARTNER",
+        idpCode: selectedPasswordIdp
       });
       saveSession(session);
       message.success(`欢迎回来，${session.displayName}`);
@@ -89,6 +106,32 @@ export function LoginPage() {
       message.error(error instanceof Error ? error.message : "登录失败，请稍后重试");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleIdentitySourceLogin(identitySource: IdentitySource) {
+    if (!tenantCode) {
+      message.warning("请先输入租户编码");
+      return;
+    }
+    setRedirectSubmittingIdp(identitySource.idpCode);
+    try {
+      const ticket = await authorizeIdentitySource({
+        tenantCode,
+        idpCode: identitySource.idpCode,
+        userType: mode === "internal" ? "INTERNAL" : "PARTNER",
+        redirectUri: "/home"
+      });
+      const search = new URLSearchParams({
+        ticketNo: ticket.ticketNo,
+        externalUserCode: ticket.mockExternalUserCode,
+        displayName: ticket.mockDisplayName
+      });
+      router.push(`${ticket.callbackPath}?${search.toString()}`);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "身份源登录发起失败");
+    } finally {
+      setRedirectSubmittingIdp(null);
     }
   }
 
@@ -303,7 +346,7 @@ export function LoginPage() {
             >
               <div style={{ fontWeight: 600, color: "#1D2129" }}>统一身份入口</div>
               <div className="section-caption" style={{ marginTop: 4 }}>
-                当前租户已配置的身份源会显示在这里，当前阶段先走本地账号联调。
+                当前租户已配置的身份源会显示在这里，支持账号密码模式和外部跳转模式。
               </div>
               <div style={{ marginTop: 10 }}>
                 {identityLoading ? (
@@ -312,7 +355,7 @@ export function LoginPage() {
                   <Space size={[8, 8]} wrap>
                     {identitySources.map((item) => (
                       <Tag key={item.idpCode} color={item.enabledFlag ? "blue" : "default"}>
-                        {item.displayName} / {item.idpType}
+                        {item.displayName} / {item.idpType} / {item.loginMode}
                       </Tag>
                     ))}
                   </Space>
@@ -323,6 +366,22 @@ export function LoginPage() {
                 )}
               </div>
             </div>
+            {passwordIdentitySources.length > 0 ? (
+              <Form.Item label="账号密码身份源">
+                <Radio.Group
+                  value={selectedPasswordIdp}
+                  onChange={(event) => setSelectedPasswordIdp(event.target.value)}
+                >
+                  <Space direction="vertical">
+                    {passwordIdentitySources.map((item) => (
+                      <Radio key={item.idpCode} value={item.idpCode}>
+                        {item.displayName} / {item.idpType}
+                      </Radio>
+                    ))}
+                  </Space>
+                </Radio.Group>
+              </Form.Item>
+            ) : null}
             <Form.Item label={mode === "internal" ? "员工账号" : "伙伴账号"} name="username" rules={[{ required: true, message: "请输入登录账号" }]}>
               <Input prefix={<UserOutlined />} placeholder="请输入账号" />
             </Form.Item>
@@ -358,6 +417,36 @@ export function LoginPage() {
             <Button block size="large" style={{ marginTop: 12 }} href="http://localhost:8096/swagger-ui.html" target="_blank">
               查看身份与接口调试入口
             </Button>
+
+            {redirectIdentitySources.length > 0 ? (
+              <div
+                style={{
+                  marginTop: 16,
+                  paddingTop: 16,
+                  borderTop: "1px solid #E5E6EB"
+                }}
+              >
+                <div style={{ fontWeight: 600, color: "#1D2129" }}>外部身份源登录</div>
+                <div className="section-caption" style={{ marginTop: 4 }}>
+                  OIDC / OAuth2 等跳转型身份源会在演示环境走一条模拟回调链路。
+                </div>
+                <Space direction="vertical" size={12} style={{ marginTop: 12, width: "100%" }}>
+                  {redirectIdentitySources.map((item) => (
+                    <Button
+                      key={item.idpCode}
+                      block
+                      icon={<LinkOutlined />}
+                      loading={redirectSubmittingIdp === item.idpCode}
+                      onClick={() => {
+                        void handleIdentitySourceLogin(item);
+                      }}
+                    >
+                      通过 {item.displayName} 登录
+                    </Button>
+                  ))}
+                </Space>
+              </div>
+            ) : null}
           </Form>
 
           <Card

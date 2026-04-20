@@ -11,5 +11,7 @@ public record SubscriptionTaskVO(
         String scheduleExpression,
         String status,
         String creator,
+        String settlementId,
+        String rewardStatus,
         String lastExecutionAt) {
 }

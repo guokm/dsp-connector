@@ -3,76 +3,37 @@ package org.tds.enterprise.domain.portal.infrastructure.persistence.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import lombok.Data;
 
 /**
  * 数据申请单实体。
  */
+@Data
 @TableName("data_application_order")
 public class DataApplicationOrderEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
-
     private String applicationOrderNo;
+    private String tenantId;
+    private String orgId;
+    private String assetId;
     private String assetName;
     private String applicant;
     private String approvalStatus;
     private String executionStatus;
+    private String executionType;
+    private String negotiationId;
+    private String contractId;
+    private String transferId;
+    private String subscriptionTaskId;
+    private String settlementId;
+    private String rewardStatus;
+    private String approvalTicket;
+    private LocalDate useStartDate;
+    private LocalDate useEndDate;
+    private String dataScope;
+    private String executionMessage;
     private LocalDateTime updatedAt;
-
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public String getApplicationOrderNo() {
-        return applicationOrderNo;
-    }
-
-    public void setApplicationOrderNo(String applicationOrderNo) {
-        this.applicationOrderNo = applicationOrderNo;
-    }
-
-    public String getAssetName() {
-        return assetName;
-    }
-
-    public void setAssetName(String assetName) {
-        this.assetName = assetName;
-    }
-
-    public String getApplicant() {
-        return applicant;
-    }
-
-    public void setApplicant(String applicant) {
-        this.applicant = applicant;
-    }
-
-    public String getApprovalStatus() {
-        return approvalStatus;
-    }
-
-    public void setApprovalStatus(String approvalStatus) {
-        this.approvalStatus = approvalStatus;
-    }
-
-    public String getExecutionStatus() {
-        return executionStatus;
-    }
-
-    public void setExecutionStatus(String executionStatus) {
-        this.executionStatus = executionStatus;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
-    }
-
-    public void setUpdatedAt(LocalDateTime updatedAt) {
-        this.updatedAt = updatedAt;
-    }
 }

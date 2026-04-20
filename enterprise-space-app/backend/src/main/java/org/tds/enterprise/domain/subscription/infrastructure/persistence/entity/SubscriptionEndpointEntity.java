@@ -15,9 +15,12 @@ public class SubscriptionEndpointEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String endpointId;
+    private String tenantId;
     private String endpointName;
     private String callbackUrl;
     private String secretKey;
     private String status;
+    private String creator;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

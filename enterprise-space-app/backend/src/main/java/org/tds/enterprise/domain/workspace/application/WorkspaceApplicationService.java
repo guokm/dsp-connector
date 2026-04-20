@@ -40,11 +40,11 @@ public class WorkspaceApplicationService {
             throw new UnauthorizedException("请先登录后再访问首页工作台");
         }
         var today = LocalDate.now();
-        var todayApplicationCount = portalRepository.countApplicationsUpdatedOn(today);
-        var todoCount = portalRepository.countTodoTasksByAssignee(context.displayName());
-        var successCount = portalRepository.countSuccessApplications();
-        var totalApplicationCount = portalRepository.countTotalApplications();
-        var partnerCount = portalRepository.countPartners();
+        var todayApplicationCount = portalRepository.countApplicationsUpdatedOn(today, context);
+        var todoCount = portalRepository.countTodoTasksByAssignee(context.displayName(), context);
+        var successCount = portalRepository.countSuccessApplications(context);
+        var totalApplicationCount = portalRepository.countTotalApplications(context);
+        var partnerCount = portalRepository.countPartners(context);
 
         return new WorkspaceDashboardVO(
                 "欢迎回来，%s。当前租户的申请、审批与交换状态已经为你准备好。".formatted(context.displayName()),
@@ -55,7 +55,7 @@ public class WorkspaceApplicationService {
                         new WorkspaceDashboardVO.MetricCardVO("活跃伙伴", portalRepository.formatNumber(partnerCount), "已接入伙伴机构总数", "#0958D9")),
                 buildTrendItems(today),
                 buildThemeDistributions(),
-                portalRepository.listRecentTodoTasks(5, context.displayName()).stream()
+                portalRepository.listRecentTodoTasks(5, context.displayName(), context).stream()
                         .map(item -> new WorkspaceDashboardVO.TodoItemVO(item.taskId(), item.orderNo(), item.assetName(), item.stage(), item.assignee(), item.priority()))
                         .toList(),
                 catalogRepository.listTopHotAssets(3).stream()
@@ -86,8 +86,9 @@ public class WorkspaceApplicationService {
 
     private List<WorkspaceDashboardVO.TrendItemVO> buildTrendItems(LocalDate today) {
         var startDate = today.minusDays(6);
-        var requestTrend = portalRepository.countApplicationsByDay(startDate);
-        var approvedTrend = portalRepository.countApprovedApplicationsByDay(startDate);
+        var context = TenantContextHolder.getOrDefault();
+        var requestTrend = portalRepository.countApplicationsByDay(startDate, context);
+        var approvedTrend = portalRepository.countApprovedApplicationsByDay(startDate, context);
         var items = new ArrayList<WorkspaceDashboardVO.TrendItemVO>();
         for (int offset = 0; offset < 7; offset++) {
             var day = startDate.plusDays(offset);

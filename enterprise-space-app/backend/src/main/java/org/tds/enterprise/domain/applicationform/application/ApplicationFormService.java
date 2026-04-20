@@ -30,16 +30,27 @@ public class ApplicationFormService {
     }
 
     public ApplicationDetailVO getDetail(String applicationOrderNo) {
-        var order = portalRepository.findApplicationOrderEntity(applicationOrderNo);
+        var context = requireAuthenticated();
+        var order = portalRepository.findApplicationOrderEntity(applicationOrderNo, context);
         if (order == null) {
             throw new BusinessException("未找到申请单详情");
         }
         return new ApplicationDetailVO(
                 order.getApplicationOrderNo(),
+                order.getAssetId(),
                 order.getAssetName(),
                 order.getApplicant(),
                 order.getApprovalStatus(),
                 order.getExecutionStatus(),
+                order.getExecutionType(),
+                order.getNegotiationId(),
+                order.getContractId(),
+                order.getTransferId(),
+                order.getApprovalTicket(),
+                order.getUseStartDate() == null ? "-" : order.getUseStartDate().toString(),
+                order.getUseEndDate() == null ? "-" : order.getUseEndDate().toString(),
+                order.getDataScope(),
+                order.getExecutionMessage(),
                 order.getUpdatedAt() == null ? "-" : order.getUpdatedAt().toString(),
                 applicationFormRepository.listItems(applicationOrderNo),
                 applicationFormRepository.listAttachments(applicationOrderNo),

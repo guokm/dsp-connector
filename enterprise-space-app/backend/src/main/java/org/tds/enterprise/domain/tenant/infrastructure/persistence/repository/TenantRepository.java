@@ -279,6 +279,40 @@ public class TenantRepository {
                 .toList();
     }
 
+    public Optional<String> findTenantIdByCodeOrId(String tenantCodeOrId) {
+        if (!StringUtils.hasText(tenantCodeOrId)) {
+            return Optional.empty();
+        }
+        var entity = tenantInfoMapper.selectOne(Wrappers.<TenantInfoEntity>lambdaQuery()
+                .and(wrapper -> wrapper.eq(TenantInfoEntity::getTenantId, tenantCodeOrId)
+                        .or()
+                        .eq(TenantInfoEntity::getTenantCode, tenantCodeOrId))
+                .last("limit 1"));
+        return Optional.ofNullable(entity).map(TenantInfoEntity::getTenantId);
+    }
+
+    public Optional<String> findTenantCodeById(String tenantId) {
+        if (!StringUtils.hasText(tenantId)) {
+            return Optional.empty();
+        }
+        var entity = tenantInfoMapper.selectOne(Wrappers.<TenantInfoEntity>lambdaQuery()
+                .eq(TenantInfoEntity::getTenantId, tenantId)
+                .last("limit 1"));
+        return Optional.ofNullable(entity).map(TenantInfoEntity::getTenantCode);
+    }
+
+    public Optional<IdentitySourceVO> findIdentitySourceByCode(String tenantCodeOrId, String idpCode) {
+        var tenantId = findTenantIdByCodeOrId(tenantCodeOrId).orElse(null);
+        if (!StringUtils.hasText(tenantId) || !StringUtils.hasText(idpCode)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(tenantIdpConfigMapper.selectOne(Wrappers.<TenantIdpConfigEntity>lambdaQuery()
+                        .eq(TenantIdpConfigEntity::getTenantId, tenantId)
+                        .eq(TenantIdpConfigEntity::getIdpCode, idpCode)
+                        .last("limit 1")))
+                .map(this::toIdentitySourceVO);
+    }
+
     public IdentitySourceVO saveIdentitySource(IdentitySourceSaveDTO command) {
         var entity = new TenantIdpConfigEntity();
         entity.setIdpCode(command.idpCode() == null || command.idpCode().isBlank() ? "idp-" + UUID.randomUUID().toString().substring(0, 8) : command.idpCode());

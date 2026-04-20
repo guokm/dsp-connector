@@ -3,6 +3,7 @@ package org.tds.enterprise.domain.applicationform.infrastructure.persistence.ent
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDate;
 import lombok.Data;
 
 /**
@@ -19,4 +20,8 @@ public class DataApplicationItemEntity {
     private String purpose;
     private String useDuration;
     private String targetSystem;
+    private String approvalTicket;
+    private String dataScope;
+    private LocalDate useStartDate;
+    private LocalDate useEndDate;
 }
