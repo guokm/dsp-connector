@@ -166,6 +166,70 @@ textarea {
   font-size: 20px;
 }
 
+.health-mini-card {
+  min-height: 96px;
+  padding: 16px;
+  border: 1px solid rgba(229, 230, 235, 0.9);
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(180deg, rgba(22, 119, 255, 0.04), transparent),
+    #fff;
+}
+
+.health-mini-card span {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--text-weak);
+  font-size: 12px;
+}
+
+.health-mini-card strong {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+}
+
+.health-counter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.health-counter-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid rgba(229, 230, 235, 0.85);
+  border-radius: var(--radius-control);
+  background: #fafcff;
+}
+
+.health-counter-item span {
+  color: var(--text-secondary);
+}
+
+.health-counter-item strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.health-recommendation {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid rgba(22, 119, 255, 0.12);
+  border-radius: var(--radius-control);
+  background: #f7fbff;
+  color: var(--text-secondary);
+}
+
+.health-recommendation svg {
+  margin-top: 2px;
+  color: var(--brand-primary);
+}
+
 @media (max-width: 960px) {
   .login-shell {
     grid-template-columns: 1fr;
@@ -179,5 +243,9 @@ textarea {
 
   .governance-hero {
     flex-direction: column;
+  }
+
+  .health-counter-grid {
+    grid-template-columns: 1fr;
   }
 }

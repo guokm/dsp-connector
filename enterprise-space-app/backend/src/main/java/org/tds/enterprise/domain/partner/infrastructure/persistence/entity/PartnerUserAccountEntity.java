@@ -19,6 +19,10 @@ public class PartnerUserAccountEntity {
     private String tenantId;
     private String username;
     private String password;
+    private String passwordAlgorithm;
+    private Integer failedLoginCount;
+    private LocalDateTime lockedUntil;
+    private LocalDateTime passwordUpdatedAt;
     private String displayName;
     private String roleCodes;
     private String status;

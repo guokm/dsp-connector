@@ -9,7 +9,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.tds.enterprise.domain.subscription.application.SubscriptionManagementService;
 import org.tds.enterprise.domain.subscription.contract.dto.CallbackRetryDTO;
+import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
 import org.tds.enterprise.foundation.api.ApiResponse;
+import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 
 /**
@@ -27,13 +29,13 @@ public class CallbackLogController {
 
     @PostMapping("/list")
     @Operation(summary = "分页查询回调日志")
-    public ApiResponse<?> list(@RequestBody(required = false) PageQueryDTO queryDTO) {
+    public ApiResponse<PageResult<SubscriptionCallbackLogVO>> list(@RequestBody(required = false) PageQueryDTO queryDTO) {
         return ApiResponse.success(subscriptionManagementService.listCallbackLogs(queryDTO));
     }
 
     @PostMapping("/retry")
     @Operation(summary = "重试回调")
-    public ApiResponse<?> retry(@Valid @RequestBody CallbackRetryDTO command) {
+    public ApiResponse<SubscriptionCallbackLogVO> retry(@Valid @RequestBody CallbackRetryDTO command) {
         return ApiResponse.success(subscriptionManagementService.retryCallback(command));
     }
 }

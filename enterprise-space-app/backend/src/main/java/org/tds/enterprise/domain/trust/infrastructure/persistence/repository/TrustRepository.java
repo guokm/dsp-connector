@@ -278,6 +278,9 @@ public class TrustRepository {
                 entity.getAudience(),
                 entity.getScope(),
                 entity.getTokenFingerprint(),
+                entity.getDcpProofId(),
+                entity.getDcpProofStatus(),
+                entity.getDcpProofSummary(),
                 entity.getStatus(),
                 format(entity.getIssuedAt()),
                 format(entity.getExpiresAt()));

@@ -4,8 +4,15 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,7 +57,12 @@ public class SubscriptionCallbackDispatcher {
             throw new org.tds.enterprise.foundation.exception.BusinessException("未找到订阅回调端点");
         }
         subscriptionRepository.touchTaskExecution(subscriptionTaskId);
-        var deliveryResult = dispatch(endpoint.getCallbackUrl(), endpoint.getSecretKey(), buildPayload(task.getApplicationOrderNo(), task.getAssetName(), task.getSubscriptionTaskId()));
+        var deliveryResult = dispatch(
+                endpoint.getCallbackUrl(),
+                endpoint.getSecretKey(),
+                buildPayload(task.getApplicationOrderNo(), task.getAssetName(), task.getSubscriptionTaskId()),
+                null,
+                null);
         var deliveryRecord = subscriptionRepository.saveDeliveryRecord(
                 task.getSubscriptionTaskId(),
                 task.getTenantId(),
@@ -68,6 +80,11 @@ public class SubscriptionCallbackDispatcher {
                 deliveryResult.success() ? "SUCCESS" : "FAILED",
                 0,
                 deliveryResult.summary(),
+                deliveryResult.eventId(),
+                deliveryResult.idempotencyKey(),
+                deliveryResult.signatureAlgorithm(),
+                deliveryResult.signatureValue(),
+                deliveryResult.requestHeadersSummary(),
                 deliveryResult.success() ? null : LocalDateTime.now().plusSeconds(callbackProperties.getRetryDelaySeconds()));
     }
 
@@ -85,11 +102,21 @@ public class SubscriptionCallbackDispatcher {
                 task == null ? "-" : task.getApplicationOrderNo(),
                 task == null ? "-" : task.getAssetName(),
                 callbackLog.getSubscriptionTaskId());
-        var deliveryResult = dispatch(endpoint.getCallbackUrl(), endpoint.getSecretKey(), payload);
+        var deliveryResult = dispatch(
+                endpoint.getCallbackUrl(),
+                endpoint.getSecretKey(),
+                payload,
+                callbackLog.getEventId(),
+                callbackLog.getIdempotencyKey());
         return subscriptionRepository.updateCallbackLogResult(
                 callbackLogId,
                 deliveryResult.success() ? "SUCCESS" : "FAILED",
                 deliveryResult.summary(),
+                deliveryResult.eventId(),
+                deliveryResult.idempotencyKey(),
+                deliveryResult.signatureAlgorithm(),
+                deliveryResult.signatureValue(),
+                deliveryResult.requestHeadersSummary(),
                 deliveryResult.success() ? null : LocalDateTime.now().plusSeconds(callbackProperties.getRetryDelaySeconds()),
                 true);
     }
@@ -109,28 +136,37 @@ public class SubscriptionCallbackDispatcher {
         }
     }
 
-    private CallbackDispatchResult dispatch(String callbackUrl, String secretKey, String payload) {
+    private CallbackDispatchResult dispatch(
+            String callbackUrl,
+            String secretKey,
+            String payload,
+            String existingEventId,
+            String existingIdempotencyKey) {
+        var trace = buildTrace(secretKey, payload, existingEventId, existingIdempotencyKey);
         if (!StringUtils.hasText(callbackUrl)) {
-            return new CallbackDispatchResult(false, "回调地址为空");
+            return result(false, "回调地址为空", trace);
         }
         if (shouldSimulate(callbackUrl)) {
-            return new CallbackDispatchResult(true, "SIMULATED HTTP 200");
+            return result(true, summarize("SIMULATED HTTP 200", trace), trace);
         }
         try {
             var requestBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(callbackUrl))
                     .timeout(Duration.ofSeconds(callbackProperties.getConnectTimeoutSeconds()))
-                    .header("Content-Type", "application/json");
-            if (StringUtils.hasText(secretKey)) {
-                requestBuilder.header("X-Callback-Secret", secretKey);
-            }
+                    .header("Content-Type", "application/json")
+                    .header("X-TDS-Callback-Event-Id", trace.eventId())
+                    .header("X-TDS-Callback-Timestamp", trace.timestamp())
+                    .header("X-TDS-Callback-Idempotency-Key", trace.idempotencyKey())
+                    .header("X-TDS-Callback-Signature-Algorithm", trace.signatureAlgorithm())
+                    .header("X-TDS-Callback-Signature", trace.signatureValue())
+                    .header("X-TDS-Source", "enterprise-space-app");
             var response = httpClient.send(
                     requestBuilder.POST(HttpRequest.BodyPublishers.ofString(payload)).build(),
                     HttpResponse.BodyHandlers.ofString());
-            var summary = "HTTP %s".formatted(response.statusCode());
-            return new CallbackDispatchResult(response.statusCode() >= 200 && response.statusCode() < 300, summary);
+            var summary = summarize("HTTP %s".formatted(response.statusCode()), trace);
+            return result(response.statusCode() >= 200 && response.statusCode() < 300, summary, trace);
         } catch (Exception exception) {
-            return new CallbackDispatchResult(false, shorten(exception.getMessage()));
+            return result(false, summarize(shorten(exception.getMessage()), trace), trace);
         }
     }
 
@@ -144,6 +180,63 @@ public class SubscriptionCallbackDispatcher {
                 """.formatted(applicationOrderNo, assetName, subscriptionTaskId, LocalDateTime.now());
     }
 
+    private CallbackTrace buildTrace(String secretKey, String payload, String existingEventId, String existingIdempotencyKey) {
+        var eventId = StringUtils.hasText(existingEventId) ? existingEventId : "event-" + UUID.randomUUID().toString().substring(0, 8);
+        var idempotencyKey = StringUtils.hasText(existingIdempotencyKey) ? existingIdempotencyKey : "sub-callback-" + sha256Hex(payload).substring(0, 24);
+        var timestamp = String.valueOf(Instant.now().toEpochMilli());
+        var algorithm = StringUtils.hasText(secretKey) ? "HMAC-SHA256" : "NONE";
+        var signature = StringUtils.hasText(secretKey)
+                ? hmacSha256(secretKey, "%s\n%s\n%s\n%s".formatted(eventId, timestamp, idempotencyKey, payload))
+                : "";
+        return new CallbackTrace(
+                eventId,
+                timestamp,
+                idempotencyKey,
+                algorithm,
+                signature,
+                headersSummary(eventId, timestamp, idempotencyKey, algorithm, signature));
+    }
+
+    private String hmacSha256(String secretKey, String signingContent) {
+        try {
+            var mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(signingContent.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception exception) {
+            throw new org.tds.enterprise.foundation.exception.BusinessException("回调签名生成失败");
+        }
+    }
+
+    private String sha256Hex(String content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception exception) {
+            throw new org.tds.enterprise.foundation.exception.BusinessException("回调幂等键生成失败");
+        }
+    }
+
+    private String headersSummary(String eventId, String timestamp, String idempotencyKey, String algorithm, String signature) {
+        // 摘要只保留可排障字段和签名前缀，避免在列表页暴露过长的完整请求头。
+        var maskedSignature = StringUtils.hasText(signature) ? signature.substring(0, Math.min(signature.length(), 16)) + "..." : "-";
+        return "eventId=%s; timestamp=%s; idempotencyKey=%s; algorithm=%s; signature=%s"
+                .formatted(eventId, timestamp, idempotencyKey, algorithm, maskedSignature);
+    }
+
+    private String summarize(String status, CallbackTrace trace) {
+        return shorten("%s; eventId=%s; idempotencyKey=%s".formatted(status, trace.eventId(), trace.idempotencyKey()));
+    }
+
+    private CallbackDispatchResult result(boolean success, String summary, CallbackTrace trace) {
+        return new CallbackDispatchResult(
+                success,
+                summary,
+                trace.eventId(),
+                trace.idempotencyKey(),
+                trace.signatureAlgorithm(),
+                trace.signatureValue(),
+                trace.requestHeadersSummary());
+    }
+
     private String shorten(String message) {
         if (!StringUtils.hasText(message)) {
             return "回调发送失败";
@@ -151,6 +244,22 @@ public class SubscriptionCallbackDispatcher {
         return message.length() > 200 ? message.substring(0, 200) : message;
     }
 
-    private record CallbackDispatchResult(boolean success, String summary) {
+    private record CallbackDispatchResult(
+            boolean success,
+            String summary,
+            String eventId,
+            String idempotencyKey,
+            String signatureAlgorithm,
+            String signatureValue,
+            String requestHeadersSummary) {
+    }
+
+    private record CallbackTrace(
+            String eventId,
+            String timestamp,
+            String idempotencyKey,
+            String signatureAlgorithm,
+            String signatureValue,
+            String requestHeadersSummary) {
     }
 }

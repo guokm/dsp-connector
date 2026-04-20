@@ -1,0 +1,15 @@
+# 本地联调运行时镜像：复用宿主机已经打好的 Connector fat jar，避免 Docker 内重复拉 Maven 依赖。
+# 使用方式：
+#   mvn -q -DskipTests package -f edc-connector/pom.xml
+#   docker build -f edc-connector/Dockerfile.runtime -t tds-edc-connector:local edc-connector
+FROM eclipse-temurin:21-jre
+
+WORKDIR /app
+
+COPY launchers/connector/target/connector-1.0.0-SNAPSHOT.jar app.jar
+COPY launchers/connector/config.properties config.properties
+COPY launchers/connector/conf conf
+
+EXPOSE 8181 8182 8183
+
+ENTRYPOINT ["java", "-Dedc.fs.config=config.properties", "-jar", "app.jar"]

@@ -9,6 +9,7 @@ import {
   LoginResponse,
   MeProfile,
   MenuItem,
+  MfaChallenge,
   PermissionPoint,
   RefreshTokenRequest
 } from "@/lib/types";
@@ -18,6 +19,20 @@ import {
  */
 export function login(data: LoginRequest) {
   return request<LoginResponse>("/api/enterprise-space/iam/login", {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+}
+
+/**
+ * 创建 MFA 校验挑战。
+ */
+export function createMfaChallenge(data: {
+  tenantCode: string;
+  username: string;
+  userType: "INTERNAL" | "PARTNER";
+}) {
+  return request<MfaChallenge>("/api/enterprise-space/iam/mfa/challenge", {
     method: "POST",
     body: JSON.stringify(data)
   });

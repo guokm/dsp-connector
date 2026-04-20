@@ -22,6 +22,11 @@ public class SubscriptionCallbackLogEntity {
     private String callbackStatus;
     private Integer retryCount;
     private String responseSummary;
+    private String eventId;
+    private String idempotencyKey;
+    private String signatureAlgorithm;
+    private String signatureValue;
+    private String requestHeadersSummary;
     private LocalDateTime createdAt;
     private LocalDateTime lastRetryAt;
     private LocalDateTime nextRetryAt;

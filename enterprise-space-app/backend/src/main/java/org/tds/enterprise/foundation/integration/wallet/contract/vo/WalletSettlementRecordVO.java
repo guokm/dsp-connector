@@ -16,6 +16,10 @@ public record WalletSettlementRecordVO(
         String rewardStatus,
         BigDecimal amount,
         String currency,
+        String billPeriod,
+        String reconciliationStatus,
+        String reconciliationMessage,
+        String reconciledAt,
         String errorMessage,
         String updatedAt) {
 }

@@ -27,11 +27,41 @@ spring:
 server:
   port: 8096
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    # Redis 在当前一期实现中是加速缓存，代码已支持不可用时回落 MySQL；
+    # 标准 Actuator 健康不把它作为硬失败，详细可用性由 /api/functional-checks 展示为 WARN。
+    redis:
+      enabled: false
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: enterprise-space-app-backend
+    description: 企业统一身份与内外部协同门户后端
+    java: 21
+    spring-boot: 3.4.7
+
 enterprise:
   security:
     require-authentication: true
     # 写请求幂等窗口，客户端带 X-Idempotency-Key 时生效。
     idempotency-ttl-seconds: 600
+    # 登录失败锁定策略：兼容演示环境，同时为生产 IAM 留出强制口径。
+    max-failed-login-attempts: 5
+    account-lock-minutes: 15
+    mfa-required: false
   integration:
     tds:
       management-base-url: http://localhost:8182/api/management

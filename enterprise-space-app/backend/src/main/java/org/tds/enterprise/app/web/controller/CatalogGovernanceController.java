@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.tds.enterprise.domain.catalog.application.CatalogGovernanceService;
+import org.tds.enterprise.domain.catalog.contract.dto.CatalogExecutionGovernanceDTO;
 import org.tds.enterprise.domain.catalog.contract.dto.CatalogGovernanceActionDTO;
 import org.tds.enterprise.domain.catalog.contract.dto.CatalogTemplateSaveDTO;
 import org.tds.enterprise.foundation.api.ApiResponse;
@@ -49,6 +50,18 @@ public class CatalogGovernanceController {
     @Operation(summary = "查询目录治理记录")
     public ApiResponse<?> listRecords(@RequestBody(required = false) PageQueryDTO queryDTO) {
         return ApiResponse.success(catalogGovernanceService.listRecords(queryDTO));
+    }
+
+    @PostMapping("/execution-rule/save")
+    @Operation(summary = "保存数据执行治理规则")
+    public ApiResponse<?> saveExecutionRule(@Valid @RequestBody CatalogExecutionGovernanceDTO command) {
+        return ApiResponse.success(catalogGovernanceService.updateExecutionGovernance(command));
+    }
+
+    @PostMapping("/quality/check")
+    @Operation(summary = "执行资产质量检查")
+    public ApiResponse<?> runQualityCheck(@RequestParam String assetId) {
+        return ApiResponse.success(catalogGovernanceService.runQualityCheck(assetId));
     }
 
     @PostMapping("/template/list")

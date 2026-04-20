@@ -17,6 +17,13 @@ public record CatalogAssetVO(
         String applyStatus,
         String governanceStatus,
         String governanceMessage,
+        String maskingStrategy,
+        Boolean watermarkEnabled,
+        String lineageSummary,
+        String qualityRuleSummary,
+        String qualityStatus,
+        Integer qualityScore,
+        String qualityCheckedAt,
         String description,
         String updatedAt) {
 }

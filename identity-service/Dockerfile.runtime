@@ -1,0 +1,15 @@
+# 本地联调运行镜像。
+# 使用前先在仓库根目录执行：
+#   mvn -q -DskipTests package -f identity-service/pom.xml
+# 这样可以复用宿主机 Maven 缓存，避免 Docker 构建阶段重复下载依赖。
+FROM eclipse-temurin:21-jre
+
+WORKDIR /app
+
+# 复制本地已经打好的 Spring Boot 可执行 jar。
+COPY target/identity-service-1.0.0-SNAPSHOT.jar app.jar
+
+EXPOSE 8092
+
+# 通过环境变量注入数据库、链上身份和服务端口配置。
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

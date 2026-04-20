@@ -32,13 +32,22 @@ public class AuditTrailRepository {
         this.notificationRecordMapper = notificationRecordMapper;
     }
 
-    public void saveLoginAudit(String tenantId, String username, String userType, boolean success, String errorMessage) {
+    public void saveLoginAudit(
+            String tenantId,
+            String username,
+            String userType,
+            boolean success,
+            String failureReasonCode,
+            String errorMessage,
+            LocalDateTime lockedUntil) {
         var entity = new LoginAuditLogEntity();
         entity.setTenantId(tenantId);
         entity.setUsername(username);
         entity.setUserType(userType);
         entity.setSuccessFlag(success);
+        entity.setFailureReasonCode(failureReasonCode);
         entity.setErrorMessage(errorMessage);
+        entity.setLockedUntil(lockedUntil);
         entity.setCreatedAt(LocalDateTime.now());
         loginAuditLogMapper.insert(entity);
     }

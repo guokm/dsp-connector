@@ -19,11 +19,14 @@ public class IntegrationRetryTaskEntity {
     private String businessType;
     private String businessId;
     private String requestPayload;
+    private String outboxEventId;
     private String taskStatus;
     private Integer retryCount;
     private Integer maxRetryCount;
     private LocalDateTime nextRetryAt;
     private String lastErrorMessage;
+    private String deadLetterReason;
+    private LocalDateTime deadLetterAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

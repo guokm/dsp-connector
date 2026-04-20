@@ -7,7 +7,9 @@ import org.tds.enterprise.domain.audit.application.AuditTrailService;
 import org.tds.enterprise.domain.subscription.contract.dto.CallbackRetryDTO;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionEndpointSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionTaskSaveDTO;
+import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.repository.SubscriptionRepository;
+import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.exception.UnauthorizedException;
 import org.tds.enterprise.foundation.tenant.TenantContextHolder;
@@ -44,7 +46,7 @@ public class SubscriptionManagementService {
         return task;
     }
 
-    public Object executeNow(String subscriptionTaskId) {
+    public SubscriptionCallbackLogVO executeNow(String subscriptionTaskId) {
         var context = requireAuthenticated();
         if (subscriptionRepository.findTaskEntity(subscriptionTaskId, context) == null) {
             throw new org.tds.enterprise.foundation.exception.BusinessException("未找到订阅任务");
@@ -68,11 +70,11 @@ public class SubscriptionManagementService {
         return task;
     }
 
-    public Object listCallbackLogs(PageQueryDTO queryDTO) {
+    public PageResult<SubscriptionCallbackLogVO> listCallbackLogs(PageQueryDTO queryDTO) {
         return subscriptionRepository.pageCallbackLogs(queryDTO, requireAuthenticated());
     }
 
-    public Object retryCallback(CallbackRetryDTO command) {
+    public SubscriptionCallbackLogVO retryCallback(CallbackRetryDTO command) {
         var context = requireAuthenticated();
         if (subscriptionRepository.findCallbackLogEntity(command.callbackLogId(), context) == null) {
             throw new org.tds.enterprise.foundation.exception.BusinessException("未找到回调日志");

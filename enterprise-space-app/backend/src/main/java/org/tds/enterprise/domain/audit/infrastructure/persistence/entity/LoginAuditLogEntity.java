@@ -18,6 +18,8 @@ public class LoginAuditLogEntity {
     private String username;
     private String userType;
     private Boolean successFlag;
+    private String failureReasonCode;
     private String errorMessage;
+    private LocalDateTime lockedUntil;
     private LocalDateTime createdAt;
 }

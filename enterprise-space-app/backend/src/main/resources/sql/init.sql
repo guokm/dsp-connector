@@ -445,6 +445,18 @@ set approval_ticket = ifnull(approval_ticket, concat('TICKET-', replace(applicat
 where approval_ticket is null
    or data_scope is null;
 
+update employee_user
+set password_algorithm = ifnull(password_algorithm, 'LEGACY_PLAIN'),
+    failed_login_count = ifnull(failed_login_count, 0)
+where password_algorithm is null
+   or failed_login_count is null;
+
+update partner_user_account
+set password_algorithm = ifnull(password_algorithm, 'LEGACY_PLAIN'),
+    failed_login_count = ifnull(failed_login_count, 0)
+where password_algorithm is null
+   or failed_login_count is null;
+
 update application_execution_record
 set last_sync_at = ifnull(last_sync_at, updated_at)
 where last_sync_at is null;
@@ -496,6 +508,27 @@ join subscription_task task on task.subscription_task_id = callback_log.subscrip
 join subscription_endpoint endpoint on endpoint.endpoint_id = callback_log.endpoint_id
 set callback_log.tenant_id = task.tenant_id,
     callback_log.callback_url = endpoint.callback_url,
+    callback_log.event_id = case
+        when callback_log.event_id is null or callback_log.signature_algorithm = 'LEGACY-SEED'
+            then concat('event-', left(sha2(callback_log.callback_log_id, 256), 8))
+        else callback_log.event_id
+    end,
+    callback_log.idempotency_key = case
+        when callback_log.idempotency_key is null or callback_log.signature_algorithm = 'LEGACY-SEED'
+            then concat('sub-callback-', left(sha2(concat(callback_log.callback_log_id, ':', callback_log.subscription_task_id), 256), 24))
+        else callback_log.idempotency_key
+    end,
+    callback_log.signature_algorithm = ifnull(callback_log.signature_algorithm, 'LEGACY-SEED'),
+    callback_log.signature_value = case
+        when callback_log.signature_value is null or callback_log.signature_algorithm = 'LEGACY-SEED'
+            then left(sha2(concat(callback_log.callback_log_id, ':', ifnull(endpoint.secret_key, '')), 256), 64)
+        else callback_log.signature_value
+    end,
+    callback_log.request_headers_summary = case
+        when callback_log.request_headers_summary is null or callback_log.signature_algorithm = 'LEGACY-SEED'
+            then concat('eventId=', concat('event-', left(sha2(callback_log.callback_log_id, 256), 8)), '; idempotencyKey=', concat('sub-callback-', left(sha2(concat(callback_log.callback_log_id, ':', callback_log.subscription_task_id), 256), 24)), '; algorithm=LEGACY-SEED')
+        else callback_log.request_headers_summary
+    end,
     callback_log.updated_at = callback_log.created_at,
     callback_log.last_retry_at = case
         when callback_log.retry_count > 0 then callback_log.created_at
@@ -506,7 +539,10 @@ set callback_log.tenant_id = task.tenant_id,
         else callback_log.next_retry_at
     end
 where callback_log.tenant_id is null
-   or callback_log.callback_url is null;
+   or callback_log.callback_url is null
+   or callback_log.event_id is null
+   or callback_log.idempotency_key is null
+   or callback_log.signature_algorithm = 'LEGACY-SEED';
 
 update partner_org_info
 set participant_id = case partner_org_id
@@ -561,3 +597,90 @@ insert ignore into trusted_identity_credential (
      'did:tds:partner-org-001', 'did:tds:provider-node', 'TDS Identity Issuer',
      'PartnerOrganizationCredential', 'JWT_VC', 'ACTIVE', 'init-hash-partner-org-001',
      '2026-04-20T00:00:00', '2027-04-20T00:00:00', 'VALID', '初始化伙伴可信身份凭证');
+
+-- 回填数据执行治理、质量检查和血缘摘要，保证目录资产从“能看”升级到“能管、能验、能追溯”。
+update catalog_asset_cache
+set masking_strategy = case
+        when sensitivity_level like '%L3%' then ifnull(masking_strategy, 'MASK_STRICT')
+        when sensitivity_level like '%L2%' then ifnull(masking_strategy, 'MASK_SENSITIVE')
+        else ifnull(masking_strategy, 'NONE')
+    end,
+    watermark_enabled = case
+        when watermark_enabled is null or watermark_enabled = 0 then 1
+        else watermark_enabled
+    end,
+    lineage_summary = ifnull(lineage_summary, concat(provider_name, ' -> 企业协同空间 -> 业务申请/订阅执行')),
+    quality_rule_summary = ifnull(quality_rule_summary, '字段完整率>=95%;敏感字段需脱敏;交换结果需水印追踪'),
+    quality_status = ifnull(quality_status, 'PASS'),
+    quality_score = ifnull(quality_score, case when sensitivity_level like '%L3%' then 90 else 96 end),
+    quality_checked_at = ifnull(quality_checked_at, now()),
+    governance_message = ifnull(governance_message, '生产基线治理规则已初始化')
+where asset_id is not null;
+
+insert ignore into sts_access_grant (
+    grant_id, partner_org_id, credential_id, subject_did, audience, scope,
+    token_hash, token_fingerprint, dcp_proof_id, dcp_proof_status, dcp_proof_summary,
+    status, issued_at, expires_at
+) values
+    ('grant-demo-001', 'partner-org-001', 'cred-partner-org-001', 'did:tds:partner-org-001',
+     'tds-catalog-api', 'catalog:read application:create',
+     left(sha2('grant-demo-001-token', 256), 128), left(sha2('grant-demo-001-token', 256), 16),
+     'dcp-demo-001', 'BOUND', 'credential=cred-partner-org-001;subjectDid=did:tds:partner-org-001;audience=tds-catalog-api',
+     'ACTIVE', now(), date_add(now(), interval 1 hour));
+
+update sts_access_grant
+set dcp_proof_id = ifnull(dcp_proof_id, concat('dcp-', left(sha2(concat(credential_id, ':', grant_id), 256), 12))),
+    dcp_proof_status = ifnull(dcp_proof_status, 'BOUND'),
+    dcp_proof_summary = ifnull(dcp_proof_summary, concat('credential=', credential_id, ';subjectDid=', subject_did, ';audience=', audience))
+where grant_id is not null;
+
+insert ignore into wallet_settlement_record (
+    settlement_record_id, business_type, business_id, partner_org_id, wallet_user_id,
+    settlement_id, settlement_status, reward_status, amount, currency,
+    bill_period, reconciliation_status, reconciliation_message, reconciled_at, error_message
+) values
+    ('settle-demo-001', 'SUBSCRIPTION', 'sub-001', 'partner-org-001', 'wallet-partner-org-001',
+     'wallet-settle-001', 'SETTLED', 'REWARDED', 1200.00, 'POINT',
+     date_format(now(), '%Y%m'), 'MATCHED', '初始化台账与钱包状态一致', now(), null),
+    ('settle-demo-002', 'APPLICATION_EXCHANGE', 'APP-20260418-015', 'partner-org-001', 'wallet-partner-org-001',
+     'wallet-settle-002', 'FAILED', 'PENDING_RETRY', 300.00, 'POINT',
+     date_format(now(), '%Y%m'), 'EXCEPTION', '初始化异常样例，用于对账复核演示', now(), '钱包奖励接口返回超时');
+
+update wallet_settlement_record
+set bill_period = ifnull(bill_period, date_format(ifnull(updated_at, now()), '%Y%m')),
+    reconciliation_status = ifnull(reconciliation_status, case
+        when settlement_status in ('SETTLED', 'SUCCESS', 'RECORDED') then 'MATCHED'
+        else 'EXCEPTION'
+    end),
+    reconciliation_message = ifnull(reconciliation_message, case
+        when settlement_status in ('SETTLED', 'SUCCESS', 'RECORDED') then '本地台账与钱包状态一致'
+        else concat('结算状态异常，需人工复核：', ifnull(error_message, '-'))
+    end),
+    reconciled_at = ifnull(reconciled_at, updated_at)
+where settlement_record_id is not null;
+
+insert ignore into integration_retry_task (
+    retry_task_id, task_type, business_type, business_id, request_payload,
+    outbox_event_id, task_status, retry_count, max_retry_count, next_retry_at,
+    last_error_message, dead_letter_reason, dead_letter_at
+) values
+    ('retry-demo-001', 'WALLET_SETTLEMENT_REWARD', 'SUBSCRIPTION', 'sub-002',
+     '{"subscriptionTaskId":"sub-002","action":"reward"}',
+     'outbox-demo-001', 'PENDING', 1, 5, date_add(now(), interval 2 minute),
+     '示例：钱包奖励回调暂不可达', null, null),
+    ('retry-demo-002', 'CATALOG_SYNC_TO_TDS', 'CATALOG_ASSET', 'asset-fraud-004',
+     '{"assetId":"asset-fraud-004","action":"syncPolicy"}',
+     'outbox-demo-002', 'GAVE_UP', 5, 5, null,
+     '示例：底座策略发布连续失败', '底座策略发布连续失败，已进入死信队列', now());
+
+update integration_retry_task
+set outbox_event_id = ifnull(outbox_event_id, concat('outbox-', left(sha2(retry_task_id, 256), 12))),
+    dead_letter_reason = case
+        when task_status = 'GAVE_UP' then ifnull(dead_letter_reason, last_error_message)
+        else dead_letter_reason
+    end,
+    dead_letter_at = case
+        when task_status = 'GAVE_UP' then ifnull(dead_letter_at, updated_at)
+        else dead_letter_at
+    end
+where retry_task_id is not null;

@@ -3,14 +3,23 @@ import {
   CatalogAsset,
   CatalogGovernanceRecord,
   CatalogTemplate,
+  FunctionalChecks,
   IntegrationRetryTask,
   PageResult,
   StsAccessGrant,
   StsToken,
   TrustedCredential,
   TrustedIssuer,
-  WalletSettlementRecord
+  WalletSettlementRecord,
+  WalletSettlementSummary
 } from "@/lib/types";
+
+/**
+ * 查询企业应用聚合功能检查。
+ */
+export function getFunctionalChecks() {
+  return request<FunctionalChecks>("/api/enterprise-space/ops/functional-checks");
+}
 
 /**
  * 查询集成补偿任务。
@@ -39,6 +48,24 @@ export function getWalletSettlementList(payload: { status?: string; keyword?: st
   return request<PageResult<WalletSettlementRecord>>("/api/enterprise-space/wallet-settlement/list", {
     method: "POST",
     body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
+  });
+}
+
+/**
+ * 查询钱包结算对账摘要。
+ */
+export function getWalletSettlementSummary() {
+  return request<WalletSettlementSummary>("/api/enterprise-space/wallet-settlement/summary", {
+    method: "POST"
+  });
+}
+
+/**
+ * 执行钱包结算全量对账。
+ */
+export function reconcileWalletSettlements() {
+  return request<WalletSettlementSummary>("/api/enterprise-space/wallet-settlement/reconcileAll", {
+    method: "POST"
   });
 }
 
@@ -160,6 +187,33 @@ export function restoreCatalogAsset(payload: { assetId: string; reason?: string 
     method: "POST",
     body: JSON.stringify(payload)
   });
+}
+
+/**
+ * 保存数据执行治理规则。
+ */
+export function saveCatalogExecutionRule(payload: {
+  assetId: string;
+  maskingStrategy?: string;
+  watermarkEnabled?: boolean;
+  lineageSummary?: string;
+  qualityRuleSummary?: string;
+  reason?: string;
+}) {
+  return request<CatalogAsset>("/api/enterprise-space/catalog-governance/execution-rule/save", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 执行目录资产质量检查。
+ */
+export function runCatalogQualityCheck(assetId: string) {
+  return request<CatalogAsset>(
+    `/api/enterprise-space/catalog-governance/quality/check?assetId=${encodeURIComponent(assetId)}`,
+    { method: "POST" }
+  );
 }
 
 /**

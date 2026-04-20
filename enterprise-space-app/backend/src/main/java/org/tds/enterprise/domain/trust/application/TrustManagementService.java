@@ -248,6 +248,9 @@ public class TrustManagementService {
         entity.setScope(resolveText(command.scope(), "tds:read"));
         entity.setTokenHash(tokenHash);
         entity.setTokenFingerprint(tokenHash.substring(0, 12));
+        entity.setDcpProofId("dcp-" + sha256(credential.getCredentialId() + ":" + entity.getGrantId()).substring(0, 12));
+        entity.setDcpProofStatus("BOUND");
+        entity.setDcpProofSummary("credential=%s;subjectDid=%s;audience=%s".formatted(credential.getCredentialId(), credential.getDid(), command.audience()));
         entity.setStatus("ACTIVE");
         entity.setIssuedAt(issuedAt);
         entity.setExpiresAt(expiresAt);

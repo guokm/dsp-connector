@@ -28,4 +28,16 @@ public class WalletSettlementController {
     public ApiResponse<?> list(@RequestBody(required = false) PageQueryDTO queryDTO) {
         return ApiResponse.success(walletSettlementManagementService.list(queryDTO));
     }
+
+    @Operation(summary = "查询钱包结算对账摘要")
+    @PostMapping("/summary")
+    public ApiResponse<?> summary() {
+        return ApiResponse.success(walletSettlementManagementService.summary());
+    }
+
+    @Operation(summary = "执行钱包结算批量对账")
+    @PostMapping("/reconcileAll")
+    public ApiResponse<?> reconcileAll() {
+        return ApiResponse.success(walletSettlementManagementService.reconcileAll());
+    }
 }

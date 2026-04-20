@@ -178,6 +178,11 @@ public class SubscriptionRepository {
             String callbackStatus,
             int retryCount,
             String responseSummary,
+            String eventId,
+            String idempotencyKey,
+            String signatureAlgorithm,
+            String signatureValue,
+            String requestHeadersSummary,
             LocalDateTime nextRetryAt) {
         var callback = new SubscriptionCallbackLogEntity();
         callback.setCallbackLogId("callback-" + UUID.randomUUID().toString().substring(0, 8));
@@ -188,6 +193,11 @@ public class SubscriptionRepository {
         callback.setCallbackStatus(callbackStatus);
         callback.setRetryCount(retryCount);
         callback.setResponseSummary(responseSummary);
+        callback.setEventId(eventId);
+        callback.setIdempotencyKey(idempotencyKey);
+        callback.setSignatureAlgorithm(signatureAlgorithm);
+        callback.setSignatureValue(signatureValue);
+        callback.setRequestHeadersSummary(requestHeadersSummary);
         callback.setCreatedAt(LocalDateTime.now());
         callback.setUpdatedAt(LocalDateTime.now());
         callback.setNextRetryAt(nextRetryAt);
@@ -282,6 +292,11 @@ public class SubscriptionRepository {
             String callbackLogId,
             String callbackStatus,
             String responseSummary,
+            String eventId,
+            String idempotencyKey,
+            String signatureAlgorithm,
+            String signatureValue,
+            String requestHeadersSummary,
             LocalDateTime nextRetryAt,
             boolean increaseRetryCount) {
         var entity = findCallbackLogEntity(callbackLogId);
@@ -290,6 +305,11 @@ public class SubscriptionRepository {
         }
         entity.setCallbackStatus(callbackStatus);
         entity.setResponseSummary(responseSummary);
+        entity.setEventId(eventId);
+        entity.setIdempotencyKey(idempotencyKey);
+        entity.setSignatureAlgorithm(signatureAlgorithm);
+        entity.setSignatureValue(signatureValue);
+        entity.setRequestHeadersSummary(requestHeadersSummary);
         entity.setUpdatedAt(LocalDateTime.now());
         entity.setLastRetryAt(LocalDateTime.now());
         entity.setNextRetryAt(nextRetryAt);
@@ -418,6 +438,11 @@ public class SubscriptionRepository {
                 entity.getCallbackStatus(),
                 entity.getRetryCount(),
                 entity.getResponseSummary(),
+                entity.getEventId(),
+                entity.getIdempotencyKey(),
+                entity.getSignatureAlgorithm(),
+                entity.getSignatureValue(),
+                entity.getRequestHeadersSummary(),
                 entity.getNextRetryAt() == null ? "-" : entity.getNextRetryAt().format(DISPLAY_TIME_FORMATTER),
                 entity.getCreatedAt() == null ? "-" : entity.getCreatedAt().format(DISPLAY_TIME_FORMATTER));
     }

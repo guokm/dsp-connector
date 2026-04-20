@@ -22,6 +22,9 @@ public class StsAccessGrantEntity {
     private String scope;
     private String tokenHash;
     private String tokenFingerprint;
+    private String dcpProofId;
+    private String dcpProofStatus;
+    private String dcpProofSummary;
     private String status;
     private LocalDateTime issuedAt;
     private LocalDateTime expiresAt;

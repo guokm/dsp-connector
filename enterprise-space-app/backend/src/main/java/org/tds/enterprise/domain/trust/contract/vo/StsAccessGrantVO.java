@@ -11,6 +11,9 @@ public record StsAccessGrantVO(
         String audience,
         String scope,
         String tokenFingerprint,
+        String dcpProofId,
+        String dcpProofStatus,
+        String dcpProofSummary,
         String status,
         String issuedAt,
         String expiresAt) {

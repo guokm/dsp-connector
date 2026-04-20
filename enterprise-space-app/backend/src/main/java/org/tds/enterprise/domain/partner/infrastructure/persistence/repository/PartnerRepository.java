@@ -29,6 +29,7 @@ import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.Partne
 import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.PartnerOrgInfoMapper;
 import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
+import org.tds.enterprise.foundation.security.PasswordSecurityService;
 import org.tds.enterprise.foundation.support.CodeListHelper;
 
 /**
@@ -37,21 +38,25 @@ import org.tds.enterprise.foundation.support.CodeListHelper;
 @Repository
 public class PartnerRepository {
     private static final DateTimeFormatter DISPLAY_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter SQL_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final PartnerOrgInfoMapper partnerOrgInfoMapper;
     private final PartnerOrgCertificationMapper partnerOrgCertificationMapper;
     private final PartnerInvitationRecordMapper partnerInvitationRecordMapper;
     private final PartnerUserAccountMapper partnerUserAccountMapper;
+    private final PasswordSecurityService passwordSecurityService;
 
     public PartnerRepository(
             PartnerOrgInfoMapper partnerOrgInfoMapper,
             PartnerOrgCertificationMapper partnerOrgCertificationMapper,
             PartnerInvitationRecordMapper partnerInvitationRecordMapper,
-            PartnerUserAccountMapper partnerUserAccountMapper) {
+            PartnerUserAccountMapper partnerUserAccountMapper,
+            PasswordSecurityService passwordSecurityService) {
         this.partnerOrgInfoMapper = partnerOrgInfoMapper;
         this.partnerOrgCertificationMapper = partnerOrgCertificationMapper;
         this.partnerInvitationRecordMapper = partnerInvitationRecordMapper;
         this.partnerUserAccountMapper = partnerUserAccountMapper;
+        this.passwordSecurityService = passwordSecurityService;
     }
 
     public PageResult<PartnerOrganizationVO> pageOrganizations(PageQueryDTO queryDTO) {
@@ -126,7 +131,7 @@ public class PartnerRepository {
         partnerUser.setPartnerOrgId(invitation.getPartnerOrgId());
         partnerUser.setTenantId("tenant-partner-a");
         partnerUser.setUsername(command.username());
-        partnerUser.setPassword(command.password());
+        applyPassword(partnerUser, command.password());
         partnerUser.setDisplayName(command.displayName());
         partnerUser.setRoleCodes("ROLE_PARTNER_ADMIN");
         partnerUser.setStatus("ACTIVE");
@@ -194,7 +199,7 @@ public class PartnerRepository {
         entity.setPartnerOrgId(command.partnerOrgId());
         entity.setTenantId(command.tenantId());
         entity.setUsername(command.username());
-        entity.setPassword(command.password());
+        applyPassword(entity, command.password());
         entity.setDisplayName(command.displayName());
         entity.setRoleCodes(CodeListHelper.join(command.roleCodes()));
         entity.setStatus("ACTIVE");
@@ -209,7 +214,7 @@ public class PartnerRepository {
         entity.setPartnerOrgId(command.partnerOrgId());
         entity.setTenantId(command.tenantId());
         entity.setUsername(command.username());
-        entity.setPassword(command.password());
+        applyPassword(entity, command.password());
         entity.setDisplayName(command.displayName());
         entity.setRoleCodes(CodeListHelper.join(command.roleCodes()));
         partnerUserAccountMapper.updateById(entity);
@@ -224,8 +229,34 @@ public class PartnerRepository {
         var entity = partnerUserAccountMapper.selectOne(Wrappers.<PartnerUserAccountEntity>lambdaQuery()
                 .eq(PartnerUserAccountEntity::getPartnerUserId, partnerUserId)
                 .last("limit 1"));
-        entity.setPassword(password);
+        applyPassword(entity, password);
         partnerUserAccountMapper.updateById(entity);
+    }
+
+    public void recordPartnerLoginSuccess(PartnerUserAccountEntity entity, String upgradedPasswordHash) {
+        var now = LocalDateTime.now();
+        if (StringUtils.hasText(upgradedPasswordHash)) {
+            entity.setPassword(upgradedPasswordHash);
+            entity.setPasswordAlgorithm("BCRYPT");
+            entity.setPasswordUpdatedAt(now);
+        }
+        entity.setFailedLoginCount(0);
+        entity.setLockedUntil(null);
+        entity.setUpdatedAt(now);
+        partnerUserAccountMapper.updateById(entity);
+    }
+
+    public LocalDateTime recordPartnerLoginFailure(PartnerUserAccountEntity entity, int maxFailedAttempts, int lockMinutes) {
+        var lockUntil = LocalDateTime.now().plusMinutes(lockMinutes);
+        // 失败次数用数据库原子自增，避免并发登录失败时丢计数。
+        partnerUserAccountMapper.update(null, Wrappers.<PartnerUserAccountEntity>lambdaUpdate()
+                .setSql("locked_until = case when ifnull(failed_login_count, 0) + 1 >= %d then '%s' else locked_until end"
+                        .formatted(maxFailedAttempts, lockUntil.format(SQL_TIME_FORMATTER)))
+                .setSql("failed_login_count = ifnull(failed_login_count, 0) + 1")
+                .set(PartnerUserAccountEntity::getUpdatedAt, LocalDateTime.now())
+                .eq(PartnerUserAccountEntity::getId, entity.getId()));
+        var refreshed = partnerUserAccountMapper.selectById(entity.getId());
+        return refreshed == null ? null : refreshed.getLockedUntil();
     }
 
     public Optional<PartnerUserAccountEntity> findByLogin(String tenantId, String username) {
@@ -261,6 +292,15 @@ public class PartnerRepository {
         var pageNo = queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
         var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
         return new Page<>(pageNo, pageSize);
+    }
+
+    private void applyPassword(PartnerUserAccountEntity entity, String password) {
+        var storedPassword = passwordSecurityService.normalizeForStorage(password);
+        entity.setPassword(storedPassword.value());
+        entity.setPasswordAlgorithm(storedPassword.algorithm());
+        entity.setPasswordUpdatedAt(LocalDateTime.now());
+        entity.setFailedLoginCount(0);
+        entity.setLockedUntil(null);
     }
 
     private boolean hasKeyword(PageQueryDTO queryDTO) {

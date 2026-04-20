@@ -215,6 +215,13 @@ public class CatalogRepository {
                 defaultValue(entity.getApplyStatus(), defaultApplyStatus(entity.getStatus())),
                 defaultValue(entity.getGovernanceStatus(), "ACTIVE"),
                 defaultValue(entity.getGovernanceMessage(), "-"),
+                defaultValue(entity.getMaskingStrategy(), "NONE"),
+                Boolean.TRUE.equals(entity.getWatermarkEnabled()),
+                defaultValue(entity.getLineageSummary(), "-"),
+                defaultValue(entity.getQualityRuleSummary(), "-"),
+                defaultValue(entity.getQualityStatus(), "UNCHECKED"),
+                entity.getQualityScore(),
+                formatDateTime(entity.getQualityCheckedAt()),
                 entity.getDescription(),
                 formatDateTime(entity.getUpdatedAt()));
     }
@@ -254,6 +261,84 @@ public class CatalogRepository {
         record.setOperator(operator);
         record.setOperatedAt(now);
         catalogGovernanceRecordMapper.insert(record);
+        return toCatalogAsset(asset);
+    }
+
+    private void saveGovernanceRecord(
+            CatalogAssetEntity asset,
+            String operation,
+            String fromStatus,
+            String toStatus,
+            String reason,
+            String operator) {
+        var record = new CatalogGovernanceRecordEntity();
+        record.setRecordId("gov-" + UUID.randomUUID().toString().substring(0, 8));
+        record.setAssetId(asset.getAssetId());
+        record.setAssetName(asset.getAssetName());
+        record.setOperation(operation);
+        record.setFromStatus(fromStatus);
+        record.setToStatus(toStatus);
+        record.setReason(defaultValue(reason, "-"));
+        record.setOperator(operator);
+        record.setOperatedAt(LocalDateTime.now());
+        catalogGovernanceRecordMapper.insert(record);
+    }
+
+    public CatalogAssetVO updateExecutionGovernance(
+            String assetId,
+            String maskingStrategy,
+            Boolean watermarkEnabled,
+            String lineageSummary,
+            String qualityRuleSummary,
+            String reason,
+            String operator) {
+        var asset = catalogAssetMapper.selectOne(Wrappers.<CatalogAssetEntity>lambdaQuery()
+                .eq(CatalogAssetEntity::getAssetId, assetId)
+                .last("limit 1"));
+        if (asset == null) {
+            throw new BusinessException("未找到待治理的目录资产");
+        }
+        var now = LocalDateTime.now();
+        asset.setMaskingStrategy(defaultValue(maskingStrategy, defaultValue(asset.getMaskingStrategy(), "NONE")));
+        asset.setWatermarkEnabled(Boolean.TRUE.equals(watermarkEnabled));
+        asset.setLineageSummary(defaultValue(lineageSummary, asset.getLineageSummary()));
+        asset.setQualityRuleSummary(defaultValue(qualityRuleSummary, asset.getQualityRuleSummary()));
+        asset.setGovernanceMessage(defaultValue(reason, "已更新数据执行治理规则"));
+        asset.setLastGovernedBy(operator);
+        asset.setLastGovernedAt(now);
+        asset.setUpdatedAt(now);
+        catalogAssetMapper.updateById(asset);
+        saveGovernanceRecord(asset, "更新执行治理", defaultValue(asset.getGovernanceStatus(), "ACTIVE"), defaultValue(asset.getGovernanceStatus(), "ACTIVE"), reason, operator);
+        return toCatalogAsset(asset);
+    }
+
+    public CatalogAssetVO runQualityCheck(String assetId, String operator) {
+        var asset = catalogAssetMapper.selectOne(Wrappers.<CatalogAssetEntity>lambdaQuery()
+                .eq(CatalogAssetEntity::getAssetId, assetId)
+                .last("limit 1"));
+        if (asset == null) {
+            throw new BusinessException("未找到待检查的目录资产");
+        }
+        var score = 100;
+        if (!StringUtils.hasText(asset.getQualityRuleSummary())) {
+            score -= 15;
+        }
+        if (StringUtils.hasText(asset.getSensitivityLevel()) && asset.getSensitivityLevel().contains("L3") && !StringUtils.hasText(asset.getMaskingStrategy())) {
+            score -= 20;
+        }
+        if (!Boolean.TRUE.equals(asset.getWatermarkEnabled())) {
+            score -= 10;
+        }
+        score = Math.max(score, 0);
+        var now = LocalDateTime.now();
+        asset.setQualityScore(score);
+        asset.setQualityStatus(score >= 85 ? "PASS" : score >= 60 ? "WARN" : "FAIL");
+        asset.setQualityCheckedAt(now);
+        asset.setLastGovernedBy(operator);
+        asset.setLastGovernedAt(now);
+        asset.setUpdatedAt(now);
+        catalogAssetMapper.updateById(asset);
+        saveGovernanceRecord(asset, "执行质量检查", defaultValue(asset.getGovernanceStatus(), "ACTIVE"), defaultValue(asset.getGovernanceStatus(), "ACTIVE"), "质量评分：" + score, operator);
         return toCatalogAsset(asset);
     }
 

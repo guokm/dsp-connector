@@ -299,6 +299,15 @@ export function SubscriptionPage() {
               { title: "订阅任务编号", dataIndex: "subscriptionTaskId", width: 180 },
               { title: "端点编号", dataIndex: "endpointId", width: 160 },
               { title: "回调地址", dataIndex: "callbackUrl", width: 240 },
+              { title: "事件编号", dataIndex: "eventId", width: 150, render: (value: string) => value || "-" },
+              { title: "幂等键", dataIndex: "idempotencyKey", width: 240, ellipsis: true, render: (value: string) => value || "-" },
+              {
+                title: "签名算法",
+                dataIndex: "signatureAlgorithm",
+                width: 140,
+                render: (value: string) => <Tag color={value === "HMAC-SHA256" ? "blue" : "default"}>{value || "-"}</Tag>
+              },
+              { title: "签名摘要", dataIndex: "signatureValue", width: 180, ellipsis: true, render: (value: string) => value || "-" },
               {
                 title: "回调状态",
                 dataIndex: "callbackStatus",
@@ -307,6 +316,7 @@ export function SubscriptionPage() {
               },
               { title: "重试次数", dataIndex: "retryCount", width: 100 },
               { title: "响应摘要", dataIndex: "responseSummary" },
+              { title: "请求头摘要", dataIndex: "requestHeadersSummary", width: 280, ellipsis: true, render: (value: string) => value || "-" },
               { title: "下次重试", dataIndex: "nextRetryAt", width: 180 },
               { title: "创建时间", dataIndex: "createdAt", width: 180 },
               {

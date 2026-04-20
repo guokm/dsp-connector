@@ -1,18 +1,25 @@
 package org.tds.enterprise.domain.identity.application;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.tds.enterprise.domain.audit.application.AuditTrailService;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceAuthorizeDTO;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceMockCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.LoginDTO;
+import org.tds.enterprise.domain.identity.contract.dto.MfaChallengeDTO;
 import org.tds.enterprise.domain.identity.contract.dto.RefreshTokenRequestDTO;
 import org.tds.enterprise.domain.identity.contract.vo.IdentitySourceAuthorizeVO;
 import org.tds.enterprise.domain.identity.contract.vo.LoginVO;
 import org.tds.enterprise.domain.identity.contract.vo.MenuItemVO;
+import org.tds.enterprise.domain.identity.contract.vo.MfaChallengeVO;
 import org.tds.enterprise.domain.identity.contract.vo.MeProfileVO;
 import org.tds.enterprise.domain.identity.contract.vo.PermissionPointVO;
 import org.tds.enterprise.domain.identity.contract.vo.RefreshTokenVO;
@@ -20,17 +27,21 @@ import org.tds.enterprise.domain.identity.integration.ExternalIdentityProfile;
 import org.tds.enterprise.domain.identity.integration.LdapIdentityProviderClient;
 import org.tds.enterprise.domain.identity.integration.OAuthIdentityProviderClient;
 import org.tds.enterprise.domain.identity.infrastructure.persistence.entity.LoginTicketEntity;
+import org.tds.enterprise.domain.identity.infrastructure.persistence.entity.EmployeeUserEntity;
 import org.tds.enterprise.domain.identity.model.EnterpriseUser;
+import org.tds.enterprise.domain.partner.infrastructure.persistence.entity.PartnerUserAccountEntity;
 import org.tds.enterprise.domain.identity.infrastructure.persistence.repository.IdentityRepository;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.repository.PartnerRepository;
 import org.tds.enterprise.domain.tenant.application.TenantManagementService;
 import org.tds.enterprise.domain.tenant.contract.vo.IdentitySourceVO;
 import org.tds.enterprise.domain.tenant.infrastructure.persistence.repository.TenantRepository;
+import org.tds.enterprise.foundation.exception.AccountLoginException;
 import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.foundation.exception.UnauthorizedException;
 import org.tds.enterprise.foundation.security.EnterpriseRefreshTokenStore;
 import org.tds.enterprise.foundation.security.EnterpriseSession;
 import org.tds.enterprise.foundation.security.EnterpriseSessionStore;
+import org.tds.enterprise.foundation.security.PasswordSecurityService;
 import org.tds.enterprise.foundation.security.RefreshTokenSession;
 import org.tds.enterprise.foundation.support.CodeListHelper;
 import org.tds.enterprise.foundation.tenant.TenantContextHolder;
@@ -41,6 +52,7 @@ import org.tds.enterprise.foundation.tenant.TenantContextHolder;
 @Service
 public class IdentityApplicationService {
     private static final String DEFAULT_REDIRECT_PATH = "/home";
+    private static final DateTimeFormatter LOCK_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final IdentityRepository identityRepository;
     private final TenantRepository tenantRepository;
@@ -51,6 +63,11 @@ public class IdentityApplicationService {
     private final EnterpriseRefreshTokenStore refreshTokenStore;
     private final OAuthIdentityProviderClient oauthIdentityProviderClient;
     private final LdapIdentityProviderClient ldapIdentityProviderClient;
+    private final PasswordSecurityService passwordSecurityService;
+    private final JdbcTemplate jdbcTemplate;
+    private final int maxFailedLoginAttempts;
+    private final int accountLockMinutes;
+    private final boolean mfaRequired;
 
     public IdentityApplicationService(
             IdentityRepository identityRepository,
@@ -61,7 +78,12 @@ public class IdentityApplicationService {
             EnterpriseSessionStore sessionStore,
             EnterpriseRefreshTokenStore refreshTokenStore,
             OAuthIdentityProviderClient oauthIdentityProviderClient,
-            LdapIdentityProviderClient ldapIdentityProviderClient) {
+            LdapIdentityProviderClient ldapIdentityProviderClient,
+            PasswordSecurityService passwordSecurityService,
+            JdbcTemplate jdbcTemplate,
+            @Value("${enterprise.security.max-failed-login-attempts:5}") int maxFailedLoginAttempts,
+            @Value("${enterprise.security.account-lock-minutes:15}") int accountLockMinutes,
+            @Value("${enterprise.security.mfa-required:false}") boolean mfaRequired) {
         this.identityRepository = identityRepository;
         this.tenantRepository = tenantRepository;
         this.partnerRepository = partnerRepository;
@@ -71,6 +93,11 @@ public class IdentityApplicationService {
         this.refreshTokenStore = refreshTokenStore;
         this.oauthIdentityProviderClient = oauthIdentityProviderClient;
         this.ldapIdentityProviderClient = ldapIdentityProviderClient;
+        this.passwordSecurityService = passwordSecurityService;
+        this.jdbcTemplate = jdbcTemplate;
+        this.maxFailedLoginAttempts = maxFailedLoginAttempts;
+        this.accountLockMinutes = accountLockMinutes;
+        this.mfaRequired = mfaRequired;
     }
 
     public LoginVO login(LoginDTO loginDTO) {
@@ -89,10 +116,9 @@ public class IdentityApplicationService {
 
             if ("PARTNER".equalsIgnoreCase(loginDTO.userType())) {
                 var partnerUser = partnerRepository.findByLogin(loginDTO.tenantCode(), loginDTO.username())
-                        .orElseThrow(() -> new BusinessException("账号、租户或用户类型不正确"));
-                if (!partnerUser.getPassword().equals(loginDTO.password())) {
-                    throw new BusinessException("登录密码不正确");
-                }
+                        .orElseThrow(() -> new AccountLoginException("账号、租户或用户类型不正确", "BAD_CREDENTIALS", null));
+                validatePartnerPassword(partnerUser, loginDTO.password());
+                validateMfaIfRequired(loginDTO);
                 auditTrailService.recordLogin(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType(), true, null);
                 var session = issuePartnerSession(
                         partnerUser.getPartnerUserId(),
@@ -107,19 +133,129 @@ public class IdentityApplicationService {
                 return session;
             }
 
-            var user = identityRepository.findByLogin(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType())
-                    .orElseThrow(() -> new BusinessException("账号、租户或用户类型不正确"));
-            if (!user.password().equals(loginDTO.password())) {
-                throw new BusinessException("登录密码不正确");
-            }
+            var userEntity = identityRepository.findLoginEntity(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType())
+                    .orElseThrow(() -> new AccountLoginException("账号、租户或用户类型不正确", "BAD_CREDENTIALS", null));
+            validateInternalPassword(userEntity, loginDTO.password());
+            validateMfaIfRequired(loginDTO);
             auditTrailService.recordLogin(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType(), true, null);
+            var user = identityRepository.toModel(userEntity);
             var session = issueInternalSession(user, identitySource == null ? null : identitySource.idpCode(), DEFAULT_REDIRECT_PATH);
             recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), "企业账号登录");
             return session;
         } catch (RuntimeException exception) {
-            auditTrailService.recordLogin(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType(), false, exception.getMessage());
+            auditTrailService.recordLogin(
+                    loginDTO.tenantCode(),
+                    loginDTO.username(),
+                    loginDTO.userType(),
+                    false,
+                    resolveFailureReason(exception),
+                    exception.getMessage(),
+                    resolveLockedUntil(exception));
             throw exception;
         }
+    }
+
+    public MfaChallengeVO createMfaChallenge(MfaChallengeDTO command) {
+        var challengeId = "mfa-" + UUID.randomUUID().toString().substring(0, 8);
+        var code = "%06d".formatted(ThreadLocalRandom.current().nextInt(0, 1_000_000));
+        var expireAt = LocalDateTime.now().plusMinutes(5);
+        jdbcTemplate.update("""
+                insert into iam_mfa_challenge (
+                    challenge_id, tenant_id, username, user_type, delivery_channel, masked_target, verification_code, challenge_status, expire_at, created_at
+                ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                challengeId,
+                command.tenantCode(),
+                command.username(),
+                command.userType(),
+                "DEMO_CODE",
+                maskUsername(command.username()),
+                code,
+                "CREATED",
+                expireAt,
+                LocalDateTime.now());
+        return new MfaChallengeVO(challengeId, "DEMO_CODE", maskUsername(command.username()), code, expireAt.toString());
+    }
+
+    private void validateMfaIfRequired(LoginDTO loginDTO) {
+        if (!mfaRequired) {
+            return;
+        }
+        if (!StringUtils.hasText(loginDTO.mfaChallengeId()) || !StringUtils.hasText(loginDTO.mfaCode())) {
+            var challenge = createMfaChallenge(new MfaChallengeDTO(loginDTO.tenantCode(), loginDTO.username(), loginDTO.userType()));
+            throw new BusinessException("需要完成 MFA 校验，挑战编号：" + challenge.challengeId());
+        }
+        var updated = jdbcTemplate.update("""
+                update iam_mfa_challenge
+                set challenge_status = 'VERIFIED', verified_at = ?
+                where challenge_id = ?
+                  and tenant_id = ?
+                  and username = ?
+                  and user_type = ?
+                  and verification_code = ?
+                  and challenge_status = 'CREATED'
+                  and expire_at > ?
+                """,
+                LocalDateTime.now(),
+                loginDTO.mfaChallengeId(),
+                loginDTO.tenantCode(),
+                loginDTO.username(),
+                loginDTO.userType(),
+                loginDTO.mfaCode(),
+                LocalDateTime.now());
+        if (updated <= 0) {
+            throw new AccountLoginException("MFA 验证码无效或已过期", "MFA_FAILED", null);
+        }
+    }
+
+    private String maskUsername(String username) {
+        if (!StringUtils.hasText(username) || username.length() <= 2) {
+            return "***";
+        }
+        return username.charAt(0) + "***" + username.charAt(username.length() - 1);
+    }
+
+    private void validateInternalPassword(EmployeeUserEntity user, String rawPassword) {
+        assertAccountNotLocked(user.getLockedUntil());
+        var verification = passwordSecurityService.verify(rawPassword, user.getPassword());
+        if (!verification.matched()) {
+            var lockedUntil = identityRepository.recordLoginFailure(user, maxFailedLoginAttempts, accountLockMinutes);
+            throw badCredentials(lockedUntil);
+        }
+        var upgradedPasswordHash = verification.needsUpgrade() ? passwordSecurityService.encode(rawPassword) : null;
+        identityRepository.recordLoginSuccess(user, upgradedPasswordHash);
+    }
+
+    private void validatePartnerPassword(PartnerUserAccountEntity user, String rawPassword) {
+        assertAccountNotLocked(user.getLockedUntil());
+        var verification = passwordSecurityService.verify(rawPassword, user.getPassword());
+        if (!verification.matched()) {
+            var lockedUntil = partnerRepository.recordPartnerLoginFailure(user, maxFailedLoginAttempts, accountLockMinutes);
+            throw badCredentials(lockedUntil);
+        }
+        var upgradedPasswordHash = verification.needsUpgrade() ? passwordSecurityService.encode(rawPassword) : null;
+        partnerRepository.recordPartnerLoginSuccess(user, upgradedPasswordHash);
+    }
+
+    private void assertAccountNotLocked(LocalDateTime lockedUntil) {
+        if (lockedUntil != null && lockedUntil.isAfter(LocalDateTime.now())) {
+            throw new AccountLoginException("账号已锁定，请于 %s 后再试".formatted(lockedUntil.format(LOCK_TIME_FORMATTER)), "ACCOUNT_LOCKED", lockedUntil);
+        }
+    }
+
+    private AccountLoginException badCredentials(LocalDateTime lockedUntil) {
+        if (lockedUntil != null && lockedUntil.isAfter(LocalDateTime.now())) {
+            return new AccountLoginException("登录失败次数过多，账号已锁定至 %s".formatted(lockedUntil.format(LOCK_TIME_FORMATTER)), "ACCOUNT_LOCKED", lockedUntil);
+        }
+        return new AccountLoginException("登录密码不正确", "BAD_CREDENTIALS", null);
+    }
+
+    private String resolveFailureReason(RuntimeException exception) {
+        return exception instanceof AccountLoginException loginException ? loginException.reasonCode() : "LOGIN_ERROR";
+    }
+
+    private LocalDateTime resolveLockedUntil(RuntimeException exception) {
+        return exception instanceof AccountLoginException loginException ? loginException.lockedUntil() : null;
     }
 
     public void logout(String token) {

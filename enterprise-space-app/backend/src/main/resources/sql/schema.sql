@@ -9,7 +9,11 @@ create table if not exists employee_user (
     org_id varchar(64) not null comment '组织编号',
     org_name varchar(128) not null comment '组织名称',
     username varchar(64) not null comment '登录账号',
-    password varchar(128) not null comment '登录密码',
+    password varchar(128) not null comment '登录密码哈希',
+    password_algorithm varchar(32) not null default 'LEGACY_PLAIN' comment '密码算法',
+    failed_login_count int not null default 0 comment '连续失败登录次数',
+    locked_until datetime null comment '账号锁定截止时间',
+    password_updated_at datetime null comment '密码更新时间',
     display_name varchar(64) not null comment '展示名称',
     user_type varchar(32) not null comment '用户类型',
     title varchar(64) not null comment '岗位名称',
@@ -35,6 +39,13 @@ create table if not exists catalog_asset_cache (
     governance_message varchar(512) null comment '治理说明',
     last_governed_by varchar(64) null comment '最近治理人',
     last_governed_at datetime null comment '最近治理时间',
+    masking_strategy varchar(64) null comment '脱敏策略',
+    watermark_enabled tinyint(1) not null default 0 comment '是否启用水印',
+    lineage_summary varchar(512) null comment '血缘摘要',
+    quality_rule_summary varchar(512) null comment '质量规则摘要',
+    quality_status varchar(32) null comment '质量检查状态',
+    quality_score int null comment '质量评分',
+    quality_checked_at datetime null comment '质量检查时间',
     description varchar(512) not null comment '资产说明',
     heat int not null default 0 comment '热度值',
     updated_at datetime not null comment '更新时间',
@@ -368,6 +379,9 @@ create table if not exists sts_access_grant (
     scope varchar(255) not null comment '访问范围',
     token_hash varchar(128) not null comment '令牌哈希',
     token_fingerprint varchar(32) not null comment '令牌指纹',
+    dcp_proof_id varchar(64) null comment 'DCP 证明编号',
+    dcp_proof_status varchar(32) null comment 'DCP 证明状态',
+    dcp_proof_summary varchar(512) null comment 'DCP 证明摘要',
     status varchar(32) not null comment '授权状态',
     issued_at datetime not null comment '签发时间',
     expires_at datetime not null comment '过期时间',
@@ -388,6 +402,10 @@ create table if not exists wallet_settlement_record (
     reward_status varchar(32) null comment '奖励状态',
     amount decimal(18,2) null comment '结算金额',
     currency varchar(16) null comment '币种',
+    bill_period varchar(16) null comment '账期',
+    reconciliation_status varchar(32) null comment '对账状态',
+    reconciliation_message varchar(512) null comment '对账说明',
+    reconciled_at datetime null comment '对账时间',
     error_message varchar(255) null comment '错误信息',
     created_at datetime not null default current_timestamp comment '创建时间',
     updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
@@ -413,7 +431,11 @@ create table if not exists partner_user_account (
     partner_org_id varchar(64) not null comment '伙伴机构编号',
     tenant_id varchar(64) not null comment '租户编号',
     username varchar(64) not null comment '登录账号',
-    password varchar(128) not null comment '登录密码',
+    password varchar(128) not null comment '登录密码哈希',
+    password_algorithm varchar(32) not null default 'LEGACY_PLAIN' comment '密码算法',
+    failed_login_count int not null default 0 comment '连续失败登录次数',
+    locked_until datetime null comment '账号锁定截止时间',
+    password_updated_at datetime null comment '密码更新时间',
     display_name varchar(64) not null comment '展示名称',
     role_codes varchar(255) not null comment '角色编码集合',
     status varchar(32) not null default 'ACTIVE' comment '状态',
@@ -599,6 +621,11 @@ create table if not exists subscription_callback_log (
     callback_status varchar(32) not null comment '回调状态',
     retry_count int not null default 0 comment '重试次数',
     response_summary varchar(255) null comment '响应摘要',
+    event_id varchar(64) null comment '回调事件编号',
+    idempotency_key varchar(128) null comment '回调幂等键',
+    signature_algorithm varchar(32) null comment '签名算法',
+    signature_value varchar(128) null comment '签名摘要',
+    request_headers_summary varchar(512) null comment '请求头摘要',
     created_at datetime not null default current_timestamp comment '创建时间',
     unique key uk_subscription_callback_log_callback_log_id (callback_log_id)
 ) comment='订阅回调日志表';
@@ -609,9 +636,28 @@ create table if not exists login_audit_log (
     username varchar(64) not null comment '账号',
     user_type varchar(32) not null comment '用户类型',
     success_flag tinyint(1) not null comment '是否成功',
+    failure_reason_code varchar(64) null comment '失败原因编码',
     error_message varchar(255) null comment '错误信息',
+    locked_until datetime null comment '锁定截止时间',
     created_at datetime not null default current_timestamp comment '创建时间'
 ) comment='登录审计日志表';
+
+create table if not exists iam_mfa_challenge (
+    id bigint primary key auto_increment comment '主键',
+    challenge_id varchar(64) not null comment 'MFA 挑战编号',
+    tenant_id varchar(64) not null comment '租户编号',
+    username varchar(64) not null comment '登录账号',
+    user_type varchar(32) not null comment '用户类型',
+    delivery_channel varchar(32) not null comment '投递渠道',
+    masked_target varchar(128) null comment '脱敏目标',
+    verification_code varchar(16) not null comment '验证码',
+    challenge_status varchar(32) not null comment '挑战状态',
+    expire_at datetime not null comment '过期时间',
+    verified_at datetime null comment '验证时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_iam_mfa_challenge_challenge_id (challenge_id),
+    key idx_iam_mfa_challenge_login (tenant_id, username, user_type, challenge_status)
+) comment='MFA 登录挑战表';
 
 create table if not exists operation_audit_log (
     id bigint primary key auto_increment comment '主键',
@@ -644,11 +690,14 @@ create table if not exists integration_retry_task (
     business_type varchar(64) not null comment '业务类型',
     business_id varchar(64) not null comment '业务编号',
     request_payload text null comment '请求快照',
+    outbox_event_id varchar(64) null comment 'Outbox 事件编号',
     task_status varchar(32) not null comment '任务状态',
     retry_count int not null default 0 comment '重试次数',
     max_retry_count int not null default 5 comment '最大重试次数',
     next_retry_at datetime null comment '下次重试时间',
     last_error_message varchar(512) null comment '最近错误',
+    dead_letter_reason varchar(512) null comment '死信原因',
+    dead_letter_at datetime null comment '死信时间',
     created_at datetime not null default current_timestamp comment '创建时间',
     updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
     unique key uk_integration_retry_task_retry_task_id (retry_task_id),
@@ -687,6 +736,13 @@ alter table catalog_asset_cache add column governance_status varchar(32) null co
 alter table catalog_asset_cache add column governance_message varchar(512) null comment '治理说明';
 alter table catalog_asset_cache add column last_governed_by varchar(64) null comment '最近治理人';
 alter table catalog_asset_cache add column last_governed_at datetime null comment '最近治理时间';
+alter table catalog_asset_cache add column masking_strategy varchar(64) null comment '脱敏策略';
+alter table catalog_asset_cache add column watermark_enabled tinyint(1) not null default 0 comment '是否启用水印';
+alter table catalog_asset_cache add column lineage_summary varchar(512) null comment '血缘摘要';
+alter table catalog_asset_cache add column quality_rule_summary varchar(512) null comment '质量规则摘要';
+alter table catalog_asset_cache add column quality_status varchar(32) null comment '质量检查状态';
+alter table catalog_asset_cache add column quality_score int null comment '质量评分';
+alter table catalog_asset_cache add column quality_checked_at datetime null comment '质量检查时间';
 
 alter table data_application_order add column tenant_id varchar(64) null comment '租户编号';
 alter table data_application_order add column org_id varchar(64) null comment '组织编号';
@@ -714,6 +770,19 @@ alter table data_application_item add column data_scope varchar(255) null commen
 alter table data_application_item add column use_start_date date null comment '使用开始日期';
 alter table data_application_item add column use_end_date date null comment '使用结束日期';
 
+alter table employee_user add column password_algorithm varchar(32) not null default 'LEGACY_PLAIN' comment '密码算法';
+alter table employee_user add column failed_login_count int not null default 0 comment '连续失败登录次数';
+alter table employee_user add column locked_until datetime null comment '账号锁定截止时间';
+alter table employee_user add column password_updated_at datetime null comment '密码更新时间';
+
+alter table partner_user_account add column password_algorithm varchar(32) not null default 'LEGACY_PLAIN' comment '密码算法';
+alter table partner_user_account add column failed_login_count int not null default 0 comment '连续失败登录次数';
+alter table partner_user_account add column locked_until datetime null comment '账号锁定截止时间';
+alter table partner_user_account add column password_updated_at datetime null comment '密码更新时间';
+
+alter table login_audit_log add column failure_reason_code varchar(64) null comment '失败原因编码';
+alter table login_audit_log add column locked_until datetime null comment '锁定截止时间';
+
 alter table application_execution_record add column last_sync_at datetime null comment '最近同步时间';
 
 alter table workflow_task add column tenant_id varchar(64) null comment '租户编号';
@@ -735,6 +804,21 @@ alter table subscription_callback_log add column callback_url varchar(255) null 
 alter table subscription_callback_log add column last_retry_at datetime null comment '最近重试时间';
 alter table subscription_callback_log add column next_retry_at datetime null comment '下次重试时间';
 alter table subscription_callback_log add column updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间';
+alter table subscription_callback_log add column event_id varchar(64) null comment '回调事件编号';
+alter table subscription_callback_log add column idempotency_key varchar(128) null comment '回调幂等键';
+alter table subscription_callback_log add column signature_algorithm varchar(32) null comment '签名算法';
+alter table subscription_callback_log add column signature_value varchar(128) null comment '签名摘要';
+alter table subscription_callback_log add column request_headers_summary varchar(512) null comment '请求头摘要';
+alter table sts_access_grant add column dcp_proof_id varchar(64) null comment 'DCP 证明编号';
+alter table sts_access_grant add column dcp_proof_status varchar(32) null comment 'DCP 证明状态';
+alter table sts_access_grant add column dcp_proof_summary varchar(512) null comment 'DCP 证明摘要';
+alter table wallet_settlement_record add column bill_period varchar(16) null comment '账期';
+alter table wallet_settlement_record add column reconciliation_status varchar(32) null comment '对账状态';
+alter table wallet_settlement_record add column reconciliation_message varchar(512) null comment '对账说明';
+alter table wallet_settlement_record add column reconciled_at datetime null comment '对账时间';
+alter table integration_retry_task add column outbox_event_id varchar(64) null comment 'Outbox 事件编号';
+alter table integration_retry_task add column dead_letter_reason varchar(512) null comment '死信原因';
+alter table integration_retry_task add column dead_letter_at datetime null comment '死信时间';
 alter table partner_org_info add column participant_id varchar(64) null comment '可信空间参与方编号';
 alter table partner_org_info add column did varchar(128) null comment '可信身份 DID';
 alter table partner_org_info add column identity_status varchar(32) null comment '可信身份同步状态';

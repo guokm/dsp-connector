@@ -25,6 +25,10 @@ public class WalletSettlementRecordEntity {
     private String rewardStatus;
     private BigDecimal amount;
     private String currency;
+    private String billPeriod;
+    private String reconciliationStatus;
+    private String reconciliationMessage;
+    private LocalDateTime reconciledAt;
     private String errorMessage;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

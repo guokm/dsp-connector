@@ -22,6 +22,16 @@ public class WalletSettlementManagementService {
         return walletSettlementRepository.page(queryDTO);
     }
 
+    public Object summary() {
+        requireAuthenticated();
+        return walletSettlementRepository.summary();
+    }
+
+    public Object reconcileAll() {
+        requireAuthenticated();
+        return walletSettlementRepository.reconcileAll();
+    }
+
     private void requireAuthenticated() {
         if (!TenantContextHolder.getOrDefault().authenticated()) {
             throw new UnauthorizedException("当前会话已失效，请重新登录");

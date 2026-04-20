@@ -5,12 +5,14 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.integration.wallet.contract.vo.WalletSettlementRecordVO;
+import org.tds.enterprise.foundation.integration.wallet.contract.vo.WalletSettlementSummaryVO;
 import org.tds.enterprise.foundation.integration.wallet.persistence.entity.WalletSettlementRecordEntity;
 import org.tds.enterprise.foundation.integration.wallet.persistence.mapper.WalletSettlementRecordMapper;
 
@@ -57,6 +59,8 @@ public class WalletSettlementRepository {
         entity.setRewardStatus(rewardStatus);
         entity.setAmount(amount == null ? null : BigDecimal.valueOf(amount));
         entity.setCurrency(defaultValue(currency, "POINT"));
+        entity.setBillPeriod(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMM")));
+        entity.setReconciliationStatus(defaultValue(entity.getReconciliationStatus(), "PENDING"));
         entity.setErrorMessage(errorMessage);
         entity.setUpdatedAt(LocalDateTime.now());
         if (entity.getId() == null) {
@@ -83,6 +87,44 @@ public class WalletSettlementRepository {
         return PageResult.of(result.getRecords().stream().map(this::toVO).toList(), result.getTotal(), pageNo, pageSize);
     }
 
+    public WalletSettlementSummaryVO summary() {
+        var records = walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery());
+        var statusCounts = new LinkedHashMap<String, Long>();
+        var totalAmount = BigDecimal.ZERO;
+        var reconciled = 0L;
+        var exceptions = 0L;
+        for (var record : records) {
+            statusCounts.merge(defaultValue(record.getSettlementStatus(), "UNKNOWN"), 1L, Long::sum);
+            if (record.getAmount() != null) {
+                totalAmount = totalAmount.add(record.getAmount());
+            }
+            if ("MATCHED".equals(record.getReconciliationStatus())) {
+                reconciled++;
+            }
+            if ("EXCEPTION".equals(record.getReconciliationStatus())) {
+                exceptions++;
+            }
+        }
+        return new WalletSettlementSummaryVO(records.size(), reconciled, exceptions, totalAmount, statusCounts);
+    }
+
+    public WalletSettlementSummaryVO reconcileAll() {
+        var records = walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .ne(WalletSettlementRecordEntity::getReconciliationStatus, "MATCHED")
+                .or()
+                .isNull(WalletSettlementRecordEntity::getReconciliationStatus));
+        var now = LocalDateTime.now();
+        for (var record : records) {
+            var matched = "SETTLED".equals(record.getSettlementStatus()) || "SUCCESS".equals(record.getSettlementStatus()) || "RECORDED".equals(record.getSettlementStatus());
+            record.setReconciliationStatus(matched ? "MATCHED" : "EXCEPTION");
+            record.setReconciliationMessage(matched ? "本地台账与钱包状态一致" : "结算状态异常，需人工复核：" + defaultValue(record.getErrorMessage(), "-"));
+            record.setReconciledAt(now);
+            record.setUpdatedAt(now);
+            walletSettlementRecordMapper.updateById(record);
+        }
+        return summary();
+    }
+
     private WalletSettlementRecordVO toVO(WalletSettlementRecordEntity entity) {
         return new WalletSettlementRecordVO(
                 entity.getSettlementRecordId(),
@@ -95,6 +137,10 @@ public class WalletSettlementRepository {
                 entity.getRewardStatus(),
                 entity.getAmount(),
                 entity.getCurrency(),
+                entity.getBillPeriod(),
+                defaultValue(entity.getReconciliationStatus(), "PENDING"),
+                entity.getReconciliationMessage(),
+                entity.getReconciledAt() == null ? "-" : entity.getReconciledAt().format(DISPLAY_TIME_FORMATTER),
                 entity.getErrorMessage(),
                 entity.getUpdatedAt() == null ? "-" : entity.getUpdatedAt().format(DISPLAY_TIME_FORMATTER));
     }

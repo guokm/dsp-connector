@@ -146,6 +146,13 @@ export function AuditPage() {
                 width: 100,
                 render: (value: boolean) => <Tag color={value ? "green" : "red"}>{value ? "成功" : "失败"}</Tag>
               },
+              {
+                title: "失败原因",
+                dataIndex: "failureReasonCode",
+                width: 140,
+                render: (value: string | null) => <Tag color={value === "ACCOUNT_LOCKED" ? "red" : "gold"}>{value || "-"}</Tag>
+              },
+              { title: "锁定至", dataIndex: "lockedUntil", width: 180, render: (value: string | null) => value || "-" },
               { title: "错误信息", dataIndex: "errorMessage" },
               { title: "时间", dataIndex: "createdAt", width: 180 }
             ]}

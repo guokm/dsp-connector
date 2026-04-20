@@ -3,6 +3,7 @@ package org.tds.enterprise.domain.catalog.application;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.tds.enterprise.domain.audit.application.AuditTrailService;
+import org.tds.enterprise.domain.catalog.contract.dto.CatalogExecutionGovernanceDTO;
 import org.tds.enterprise.domain.catalog.contract.dto.CatalogGovernanceActionDTO;
 import org.tds.enterprise.domain.catalog.contract.dto.CatalogTemplateSaveDTO;
 import org.tds.enterprise.domain.catalog.contract.vo.CatalogTemplateVO;
@@ -78,6 +79,29 @@ public class CatalogGovernanceService {
     public Object listRecords(PageQueryDTO queryDTO) {
         requireAuthenticated();
         return catalogRepository.pageGovernanceRecords(queryDTO);
+    }
+
+    @Transactional
+    public Object updateExecutionGovernance(CatalogExecutionGovernanceDTO command) {
+        var context = requireAuthenticated();
+        var result = catalogRepository.updateExecutionGovernance(
+                command.assetId(),
+                command.maskingStrategy(),
+                command.watermarkEnabled(),
+                command.lineageSummary(),
+                command.qualityRuleSummary(),
+                command.reason(),
+                context.displayName());
+        auditTrailService.recordOperation("CATALOG_EXECUTION_GOVERNANCE", command.assetId(), "更新执行治理规则", context.displayName(), "SUCCESS", command.reason());
+        return result;
+    }
+
+    @Transactional
+    public Object runQualityCheck(String assetId) {
+        var context = requireAuthenticated();
+        var result = catalogRepository.runQualityCheck(assetId, context.displayName());
+        auditTrailService.recordOperation("CATALOG_QUALITY_CHECK", assetId, "执行质量检查", context.displayName(), "SUCCESS", "质量检查已完成");
+        return result;
     }
 
     public Object listTemplates(PageQueryDTO queryDTO) {

@@ -12,15 +12,17 @@ import { App, Button, Card, Checkbox, Col, Form, Input, Radio, Row, Segmented, S
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { authorizeIdentitySource, getIdentitySources, login } from "@/lib/api/auth";
+import { authorizeIdentitySource, createMfaChallenge, getIdentitySources, login } from "@/lib/api/auth";
 import { saveSession } from "@/lib/session";
-import { IdentitySource } from "@/lib/types";
+import { IdentitySource, MfaChallenge } from "@/lib/types";
 
 type LoginMode = "internal" | "partner";
 type LoginFormValues = {
   tenantCode: string;
   username: string;
   password: string;
+  mfaChallengeId?: string;
+  mfaCode?: string;
 };
 
 const loginHighlights = [
@@ -54,6 +56,8 @@ export function LoginPage() {
   const [identitySources, setIdentitySources] = useState<IdentitySource[]>([]);
   const [identityLoading, setIdentityLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [mfaChallenge, setMfaChallenge] = useState<MfaChallenge | null>(null);
+  const [mfaLoading, setMfaLoading] = useState(false);
   const [redirectSubmittingIdp, setRedirectSubmittingIdp] = useState<string | null>(null);
   const [selectedPasswordIdp, setSelectedPasswordIdp] = useState<string | undefined>();
   const submitLabel = useMemo(
@@ -74,8 +78,11 @@ export function LoginPage() {
     form.setFieldsValue({
       tenantCode: mode === "internal" ? "tenant-platform" : "tenant-partner-a",
       username: mode === "internal" ? "admin" : "partner.admin",
-      password: "123456"
+      password: "123456",
+      mfaChallengeId: undefined,
+      mfaCode: undefined
     });
+    setMfaChallenge(null);
   }, [form, mode]);
 
   useEffect(() => {
@@ -106,6 +113,33 @@ export function LoginPage() {
       message.error(error instanceof Error ? error.message : "登录失败，请稍后重试");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleCreateMfaChallenge() {
+    const tenantValue = form.getFieldValue("tenantCode");
+    const usernameValue = form.getFieldValue("username");
+    if (!tenantValue || !usernameValue) {
+      message.warning("请先填写租户编码和登录账号");
+      return;
+    }
+    setMfaLoading(true);
+    try {
+      const challenge = await createMfaChallenge({
+        tenantCode: tenantValue,
+        username: usernameValue,
+        userType: mode === "internal" ? "INTERNAL" : "PARTNER"
+      });
+      setMfaChallenge(challenge);
+      form.setFieldsValue({
+        mfaChallengeId: challenge.challengeId,
+        mfaCode: challenge.demoCode
+      });
+      message.success("MFA 挑战已创建，演示验证码已自动填入");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "MFA 挑战创建失败");
+    } finally {
+      setMfaLoading(false);
     }
   }
 
@@ -393,6 +427,46 @@ export function LoginPage() {
             <Form.Item label="登录密码" name="password" rules={[{ required: true, message: "请输入登录密码" }]}>
               <Input.Password prefix={<LockOutlined />} placeholder="请输入密码" />
             </Form.Item>
+
+            <div
+              style={{
+                marginTop: -4,
+                marginBottom: 16,
+                padding: 12,
+                border: "1px solid #E5E6EB",
+                borderRadius: 12,
+                background: "#F8FAFD"
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+                <div>
+                  <div style={{ fontWeight: 600, color: "#1D2129" }}>MFA 二次校验</div>
+                  <div className="section-caption" style={{ marginTop: 4 }}>
+                    生产可切换短信、邮件或 TOTP；本地演示返回一次性验证码，便于接口闭环验证。
+                  </div>
+                </div>
+                <Button loading={mfaLoading} onClick={() => void handleCreateMfaChallenge()}>
+                  获取验证码
+                </Button>
+              </div>
+              <Row gutter={12} style={{ marginTop: 12 }}>
+                <Col span={12}>
+                  <Form.Item name="mfaChallengeId" style={{ marginBottom: 0 }}>
+                    <Input placeholder="挑战编号，未启用 MFA 可留空" />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="mfaCode" style={{ marginBottom: 0 }}>
+                    <Input placeholder="验证码，未启用 MFA 可留空" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              {mfaChallenge ? (
+                <div className="section-caption" style={{ marginTop: 8 }}>
+                  已创建 {mfaChallenge.deliveryChannel} 挑战，目标 {mfaChallenge.maskedTarget}，过期时间 {mfaChallenge.expireAt}。
+                </div>
+              ) : null}
+            </div>
 
             <div
               style={{

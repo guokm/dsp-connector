@@ -2,6 +2,7 @@ package org.tds.enterprise.domain.tenant.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +38,7 @@ import org.tds.enterprise.domain.tenant.infrastructure.persistence.mapper.Tenant
 import org.tds.enterprise.domain.tenant.infrastructure.persistence.mapper.UserRoleRelMapper;
 import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
+import org.tds.enterprise.foundation.security.PasswordSecurityService;
 import org.tds.enterprise.foundation.support.CodeListHelper;
 
 /**
@@ -52,6 +54,7 @@ public class TenantRepository {
     private final UserRoleRelMapper userRoleRelMapper;
     private final TenantIdpConfigMapper tenantIdpConfigMapper;
     private final TenantApplicationBindingMapper tenantApplicationBindingMapper;
+    private final PasswordSecurityService passwordSecurityService;
 
     public TenantRepository(
             TenantInfoMapper tenantInfoMapper,
@@ -61,7 +64,8 @@ public class TenantRepository {
             PermissionPointMapper permissionPointMapper,
             UserRoleRelMapper userRoleRelMapper,
             TenantIdpConfigMapper tenantIdpConfigMapper,
-            TenantApplicationBindingMapper tenantApplicationBindingMapper) {
+            TenantApplicationBindingMapper tenantApplicationBindingMapper,
+            PasswordSecurityService passwordSecurityService) {
         this.tenantInfoMapper = tenantInfoMapper;
         this.tenantDepartmentMapper = tenantDepartmentMapper;
         this.employeeUserMapper = employeeUserMapper;
@@ -70,6 +74,7 @@ public class TenantRepository {
         this.userRoleRelMapper = userRoleRelMapper;
         this.tenantIdpConfigMapper = tenantIdpConfigMapper;
         this.tenantApplicationBindingMapper = tenantApplicationBindingMapper;
+        this.passwordSecurityService = passwordSecurityService;
     }
 
     public PageResult<TenantVO> pageTenants(PageQueryDTO queryDTO) {
@@ -180,7 +185,7 @@ public class TenantRepository {
         entity.setOrgId(command.orgId());
         entity.setOrgName(command.orgName());
         entity.setUsername(command.username());
-        entity.setPassword(command.password());
+        applyPassword(entity, command.password());
         entity.setDisplayName(command.displayName());
         entity.setUserType("INTERNAL");
         entity.setTitle(command.title());
@@ -200,7 +205,7 @@ public class TenantRepository {
         entity.setOrgId(command.orgId());
         entity.setOrgName(command.orgName());
         entity.setUsername(command.username());
-        entity.setPassword(command.password());
+        applyPassword(entity, command.password());
         entity.setDisplayName(command.displayName());
         entity.setTitle(command.title());
         entity.setRoleCodes(CodeListHelper.join(command.roleCodes()));
@@ -408,6 +413,15 @@ public class TenantRepository {
 
     private boolean hasStatus(PageQueryDTO queryDTO) {
         return queryDTO != null && StringUtils.hasText(queryDTO.status());
+    }
+
+    private void applyPassword(EmployeeUserEntity entity, String password) {
+        var storedPassword = passwordSecurityService.normalizeForStorage(password);
+        entity.setPassword(storedPassword.value());
+        entity.setPasswordAlgorithm(storedPassword.algorithm());
+        entity.setPasswordUpdatedAt(LocalDateTime.now());
+        entity.setFailedLoginCount(0);
+        entity.setLockedUntil(null);
     }
 
     private TenantVO toTenantVO(TenantInfoEntity entity) {

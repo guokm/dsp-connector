@@ -28,6 +28,19 @@ export type LoginRequest = {
   password: string;
   userType: "INTERNAL" | "PARTNER";
   idpCode?: string;
+  mfaChallengeId?: string;
+  mfaCode?: string;
+};
+
+/**
+ * MFA 挑战信息。
+ */
+export type MfaChallenge = {
+  challengeId: string;
+  deliveryChannel: string;
+  maskedTarget: string;
+  demoCode: string;
+  expireAt: string;
 };
 
 /**
@@ -189,6 +202,13 @@ export type CatalogAsset = {
   applyStatus: string;
   governanceStatus: string;
   governanceMessage: string;
+  maskingStrategy: string;
+  watermarkEnabled: boolean;
+  lineageSummary: string;
+  qualityRuleSummary: string;
+  qualityStatus: string;
+  qualityScore: number | null;
+  qualityCheckedAt: string;
   description: string;
   updatedAt: string;
 };
@@ -591,6 +611,11 @@ export type SubscriptionCallbackLog = {
   callbackStatus: string;
   retryCount: number;
   responseSummary: string;
+  eventId: string;
+  idempotencyKey: string;
+  signatureAlgorithm: string;
+  signatureValue: string;
+  requestHeadersSummary: string;
   nextRetryAt: string;
   createdAt: string;
 };
@@ -613,6 +638,7 @@ export type UsageRecord = {
  */
 export type IntegrationRetryTask = {
   retryTaskId: string;
+  outboxEventId: string | null;
   taskType: string;
   businessType: string;
   businessId: string;
@@ -621,6 +647,8 @@ export type IntegrationRetryTask = {
   maxRetryCount: number;
   nextRetryAt: string;
   lastErrorMessage: string | null;
+  deadLetterReason: string | null;
+  deadLetterAt: string;
   updatedAt: string;
 };
 
@@ -638,8 +666,23 @@ export type WalletSettlementRecord = {
   rewardStatus: string | null;
   amount: number | null;
   currency: string;
+  billPeriod: string | null;
+  reconciliationStatus: string;
+  reconciliationMessage: string | null;
+  reconciledAt: string;
   errorMessage: string | null;
   updatedAt: string;
+};
+
+/**
+ * 钱包结算对账摘要。
+ */
+export type WalletSettlementSummary = {
+  totalRecords: number;
+  reconciledRecords: number;
+  exceptionRecords: number;
+  totalAmount: number;
+  statusCounts: Record<string, number>;
 };
 
 /**
@@ -693,6 +736,9 @@ export type StsAccessGrant = {
   audience: string;
   scope: string;
   tokenFingerprint: string;
+  dcpProofId: string | null;
+  dcpProofStatus: string | null;
+  dcpProofSummary: string | null;
   status: string;
   issuedAt: string;
   expiresAt: string;
@@ -710,6 +756,29 @@ export type StsToken = {
   scope: string;
   issuedAt: string;
   expiresAt: string;
+};
+
+/**
+ * 单项运维健康检查。
+ */
+export type OperationalCheck = {
+  code: string;
+  name: string;
+  status: "PASS" | "WARN" | "FAIL" | string;
+  summary: string;
+  detail: string;
+};
+
+/**
+ * 企业应用聚合功能检查。
+ */
+export type FunctionalChecks = {
+  status: "PASS" | "WARN" | "FAIL" | string;
+  ready: boolean;
+  checkedAt: string;
+  counters: Record<string, number>;
+  checks: OperationalCheck[];
+  recommendations: string[];
 };
 
 /**
@@ -733,7 +802,9 @@ export type LoginAuditRecord = {
   username: string;
   userType: string;
   successFlag: boolean;
+  failureReasonCode: string | null;
   errorMessage: string | null;
+  lockedUntil: string | null;
   createdAt: string;
 };
 

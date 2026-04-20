@@ -1,6 +1,8 @@
 package org.tds.enterprise.domain.identity.infrastructure.persistence.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +19,8 @@ import org.tds.enterprise.domain.identity.model.EnterpriseUser;
  */
 @Repository
 public class IdentityRepository {
+    private static final DateTimeFormatter SQL_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     private final EmployeeUserMapper employeeUserMapper;
     private final LoginTicketMapper loginTicketMapper;
 
@@ -26,13 +30,17 @@ public class IdentityRepository {
     }
 
     public Optional<EnterpriseUser> findByLogin(String tenantCode, String username, String userType) {
+        return findLoginEntity(tenantCode, username, userType).map(this::toModel);
+    }
+
+    public Optional<EmployeeUserEntity> findLoginEntity(String tenantCode, String username, String userType) {
         var entity = employeeUserMapper.selectOne(Wrappers.<EmployeeUserEntity>lambdaQuery()
                 .eq(EmployeeUserEntity::getTenantId, tenantCode)
                 .eq(EmployeeUserEntity::getUsername, username)
                 .eq(EmployeeUserEntity::getUserType, userType)
                 .eq(EmployeeUserEntity::getStatus, "ACTIVE")
                 .last("limit 1"));
-        return Optional.ofNullable(entity).map(this::toModel);
+        return Optional.ofNullable(entity);
     }
 
     public Optional<EnterpriseUser> findByUserId(String userId) {
@@ -68,7 +76,33 @@ public class IdentityRepository {
                 .last("limit 1")));
     }
 
-    private EnterpriseUser toModel(EmployeeUserEntity entity) {
+    public void recordLoginSuccess(EmployeeUserEntity entity, String upgradedPasswordHash) {
+        var now = LocalDateTime.now();
+        if (StringUtils.hasText(upgradedPasswordHash)) {
+            entity.setPassword(upgradedPasswordHash);
+            entity.setPasswordAlgorithm("BCRYPT");
+            entity.setPasswordUpdatedAt(now);
+        }
+        entity.setFailedLoginCount(0);
+        entity.setLockedUntil(null);
+        entity.setUpdatedAt(now);
+        employeeUserMapper.updateById(entity);
+    }
+
+    public LocalDateTime recordLoginFailure(EmployeeUserEntity entity, int maxFailedAttempts, int lockMinutes) {
+        var lockUntil = LocalDateTime.now().plusMinutes(lockMinutes);
+        // 失败次数用数据库原子自增，避免并发登录失败时丢计数。
+        employeeUserMapper.update(null, Wrappers.<EmployeeUserEntity>lambdaUpdate()
+                .setSql("locked_until = case when ifnull(failed_login_count, 0) + 1 >= %d then '%s' else locked_until end"
+                        .formatted(maxFailedAttempts, lockUntil.format(SQL_TIME_FORMATTER)))
+                .setSql("failed_login_count = ifnull(failed_login_count, 0) + 1")
+                .set(EmployeeUserEntity::getUpdatedAt, LocalDateTime.now())
+                .eq(EmployeeUserEntity::getId, entity.getId()));
+        var refreshed = employeeUserMapper.selectById(entity.getId());
+        return refreshed == null ? null : refreshed.getLockedUntil();
+    }
+
+    public EnterpriseUser toModel(EmployeeUserEntity entity) {
         return new EnterpriseUser(
                 entity.getUserId(),
                 entity.getTenantId(),

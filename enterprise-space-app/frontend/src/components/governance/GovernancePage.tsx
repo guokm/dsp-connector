@@ -2,11 +2,14 @@
 
 import {
   ApiOutlined,
+  CheckCircleOutlined,
+  CloudServerOutlined,
   KeyOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
   SaveOutlined,
-  ThunderboltOutlined
+  ThunderboltOutlined,
+  WarningOutlined
 } from "@ant-design/icons";
 import { App, Button, Card, Col, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Table, Tabs, Tag } from "antd";
 import type { TabsProps } from "antd";
@@ -22,17 +25,22 @@ import {
   freezeCatalogAsset,
   getCatalogGovernanceRecordList,
   getCatalogTemplateList,
+  getFunctionalChecks,
   getStsGrantList,
   getIntegrationRetryTaskList,
   getTrustedCredentialList,
   getTrustedIssuerList,
   getWalletSettlementList,
+  getWalletSettlementSummary,
   issueStsToken,
   issueTrustedCredential,
+  reconcileWalletSettlements,
   refreshTrustedIssuerStatus,
   restoreCatalogAsset,
   revokeTrustedCredential,
   offlineCatalogAsset,
+  runCatalogQualityCheck,
+  saveCatalogExecutionRule,
   saveCatalogTemplate,
   verifyTrustedCredential,
   retryIntegrationTaskNow
@@ -43,11 +51,13 @@ import {
   CatalogAsset,
   CatalogGovernanceRecord,
   CatalogTemplate,
+  FunctionalChecks,
   MeProfile,
   StsAccessGrant,
   TrustedCredential,
   TrustedIssuer,
-  WalletSettlementRecord
+  WalletSettlementRecord,
+  WalletSettlementSummary
 } from "@/lib/types";
 
 /**
@@ -65,12 +75,14 @@ export function GovernancePage() {
   const [keyword, setKeyword] = useState("");
   const [retryTasks, setRetryTasks] = useState<IntegrationRetryTask[]>([]);
   const [settlements, setSettlements] = useState<WalletSettlementRecord[]>([]);
+  const [settlementSummary, setSettlementSummary] = useState<WalletSettlementSummary | null>(null);
   const [issuers, setIssuers] = useState<TrustedIssuer[]>([]);
   const [credentials, setCredentials] = useState<TrustedCredential[]>([]);
   const [stsGrants, setStsGrants] = useState<StsAccessGrant[]>([]);
   const [governedAssets, setGovernedAssets] = useState<CatalogAsset[]>([]);
   const [governanceRecords, setGovernanceRecords] = useState<CatalogGovernanceRecord[]>([]);
   const [catalogTemplates, setCatalogTemplates] = useState<CatalogTemplate[]>([]);
+  const [functionalChecks, setFunctionalChecks] = useState<FunctionalChecks | null>(null);
   const [credentialModalOpen, setCredentialModalOpen] = useState(false);
   const [stsModalOpen, setStsModalOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -85,8 +97,12 @@ export function GovernancePage() {
 
   const retryRiskCount = retryTasks.filter((item) => ["PENDING", "FAILED", "PROCESSING"].includes(item.taskStatus)).length;
   const settlementFailedCount = settlements.filter((item) => item.settlementStatus === "FAILED").length;
+  const settlementExceptionCount = settlementSummary?.exceptionRecords ?? settlements.filter((item) => item.reconciliationStatus === "EXCEPTION").length;
   const activeCredentialCount = credentials.filter((item) => ["ACTIVE", "VALID", "SYNCED"].includes(item.credentialStatus)).length;
   const activeStsCount = stsGrants.filter((item) => item.status === "ACTIVE").length;
+  const passedCheckCount = functionalChecks?.checks.filter((item) => item.status === "PASS").length ?? 0;
+  const warningCheckCount = functionalChecks?.checks.filter((item) => item.status === "WARN").length ?? 0;
+  const failedCheckCount = functionalChecks?.checks.filter((item) => item.status === "FAIL").length ?? 0;
 
   const filteredRetryTasks = useMemo(() => {
     if (!keyword.trim()) {
@@ -151,6 +167,7 @@ export function GovernancePage() {
         currentProfile,
         retryPage,
         settlementPage,
+        settlementSummaryResult,
         issuerPage,
         credentialPage,
         stsPage,
@@ -158,11 +175,13 @@ export function GovernancePage() {
         frozenAssetPage,
         offlineAssetPage,
         governanceRecordPage,
-        templatePage
+        templatePage,
+        functionalCheckResult
       ] = await Promise.all([
         getMeProfile(),
         getIntegrationRetryTaskList(),
         getWalletSettlementList(),
+        getWalletSettlementSummary(),
         getTrustedIssuerList(),
         getTrustedCredentialList(),
         getStsGrantList(),
@@ -170,12 +189,14 @@ export function GovernancePage() {
         getCatalogList({ pageNo: 1, pageSize: 50, governanceStatus: "FROZEN" }),
         getCatalogList({ pageNo: 1, pageSize: 50, governanceStatus: "OFFLINE" }),
         getCatalogGovernanceRecordList(),
-        getCatalogTemplateList()
+        getCatalogTemplateList(),
+        getFunctionalChecks()
       ]);
       setProfile(currentProfile);
       saveProfile(currentProfile);
       setRetryTasks(retryPage.records);
       setSettlements(settlementPage.records);
+      setSettlementSummary(settlementSummaryResult);
       setIssuers(issuerPage.records);
       setCredentials(credentialPage.records);
       setStsGrants(stsPage.records);
@@ -186,6 +207,7 @@ export function GovernancePage() {
       ]));
       setGovernanceRecords(governanceRecordPage.records);
       setCatalogTemplates(templatePage.records);
+      setFunctionalChecks(functionalCheckResult);
     } catch (error) {
       clearSession();
       message.error(error instanceof Error ? error.message : "治理中心加载失败，请重新登录");
@@ -271,6 +293,50 @@ export function GovernancePage() {
     }
   }
 
+  async function handleApplyExecutionRule(record: CatalogAsset) {
+    try {
+      setSaving(true);
+      await saveCatalogExecutionRule({
+        assetId: record.assetId,
+        maskingStrategy: record.sensitivityLevel?.includes("L3") ? "MASK_STRICT" : record.sensitivityLevel?.includes("L2") ? "MASK_SENSITIVE" : "NONE",
+        watermarkEnabled: true,
+        lineageSummary: `${record.providerName} -> 企业协同空间 -> 申请/订阅执行`,
+        qualityRuleSummary: "字段完整率>=95%;敏感字段需脱敏;交换结果需水印追踪",
+        reason: "应用生产基线执行治理规则"
+      });
+      message.success("执行治理规则已保存");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "执行治理规则保存失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRunQualityCheck(assetId: string) {
+    try {
+      await runCatalogQualityCheck(assetId);
+      message.success("资产质量检查已完成");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "资产质量检查失败");
+    }
+  }
+
+  async function handleReconcileSettlements() {
+    try {
+      setSaving(true);
+      const summary = await reconcileWalletSettlements();
+      setSettlementSummary(summary);
+      message.success("钱包结算对账已完成");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "钱包结算对账失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleGovernAsset(action: "freeze" | "offline" | "restore", assetId: string) {
     try {
       const reasonMap = {
@@ -326,6 +392,97 @@ export function GovernancePage() {
 
   const tabItems: TabsProps["items"] = [
     {
+      key: "system-health",
+      label: "系统健康",
+      children: (
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Card bordered={false} className="governance-panel-card">
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start", marginBottom: 16 }}>
+              <div>
+                <div className="section-title">运行就绪度</div>
+                <div className="section-caption">聚合 MySQL、Redis、可信数据空间底座、身份签发和持久化拓扑，作为生产验收前的固定检查口径。</div>
+              </div>
+              <Space>
+                <Tag color={functionalCheckStatusColor(functionalChecks?.status)}>
+                  {functionalChecks?.status || "UNKNOWN"}
+                </Tag>
+                <Button icon={<ReloadOutlined />} onClick={() => void loadPage()}>
+                  重新检查
+                </Button>
+              </Space>
+            </div>
+            <Row gutter={16}>
+              <Col span={6}>
+                <HealthMiniCard title="总体状态" value={functionalChecks?.ready ? "READY" : "WAITING"} tone={functionalChecks?.ready ? "#52C41A" : "#FAAD14"} />
+              </Col>
+              <Col span={6}>
+                <HealthMiniCard title="通过项" value={passedCheckCount} tone="#52C41A" />
+              </Col>
+              <Col span={6}>
+                <HealthMiniCard title="警告项" value={warningCheckCount} tone="#FAAD14" />
+              </Col>
+              <Col span={6}>
+                <HealthMiniCard title="失败项" value={failedCheckCount} tone="#FF4D4F" />
+              </Col>
+            </Row>
+          </Card>
+
+          <Card bordered={false} className="governance-panel-card">
+            <div className="section-title" style={{ marginBottom: 12 }}>检查明细</div>
+            <Table
+              rowKey="code"
+              loading={loading}
+              pagination={false}
+              dataSource={functionalChecks?.checks || []}
+              columns={[
+                {
+                  title: "状态",
+                  dataIndex: "status",
+                  width: 110,
+                  render: (value: string) => <Tag color={functionalCheckStatusColor(value)}>{value}</Tag>
+                },
+                { title: "检查项", dataIndex: "name", width: 180 },
+                { title: "摘要", dataIndex: "summary", width: 260 },
+                { title: "详情", dataIndex: "detail", ellipsis: true }
+              ]}
+            />
+          </Card>
+
+          <Row gutter={16}>
+            <Col span={14}>
+              <Card bordered={false} className="governance-panel-card">
+                <div className="section-title" style={{ marginBottom: 12 }}>核心计数</div>
+                <div className="health-counter-grid">
+                  {Object.entries(functionalChecks?.counters || {}).map(([key, value]) => (
+                    <div className="health-counter-item" key={key}>
+                      <span>{counterLabel(key)}</span>
+                      <strong>{value}</strong>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </Col>
+            <Col span={10}>
+              <Card bordered={false} className="governance-panel-card">
+                <div className="section-title" style={{ marginBottom: 12 }}>建议</div>
+                <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                  {(functionalChecks?.recommendations || ["等待检查结果"]).map((item) => (
+                    <div className="health-recommendation" key={item}>
+                      {functionalChecks?.status === "PASS" ? <CheckCircleOutlined /> : <WarningOutlined />}
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </Space>
+                <div className="section-caption" style={{ marginTop: 16 }}>
+                  最近检查：{functionalChecks?.checkedAt ? new Date(functionalChecks.checkedAt).toLocaleString() : "-"}
+                </div>
+              </Card>
+            </Col>
+          </Row>
+        </Space>
+      )
+    },
+    {
       key: "asset-governance",
       label: "资产治理",
       children: (
@@ -378,13 +535,39 @@ export function GovernancePage() {
                   width: 110,
                   render: (value: string) => <Tag color={governanceStatusColor(value)}>{governanceStatusText(value)}</Tag>
                 },
+                {
+                  title: "执行规则",
+                  dataIndex: "maskingStrategy",
+                  width: 150,
+                  render: (value: string, record: CatalogAsset) => (
+                    <Space size={4} wrap>
+                      <Tag color={value === "NONE" ? "default" : "blue"}>{value || "NONE"}</Tag>
+                      {record.watermarkEnabled ? <Tag color="cyan">水印</Tag> : <Tag>无水印</Tag>}
+                    </Space>
+                  )
+                },
+                {
+                  title: "质量",
+                  dataIndex: "qualityStatus",
+                  width: 130,
+                  render: (value: string, record: CatalogAsset) => (
+                    <Tag color={qualityStatusColor(value)}>{value || "UNCHECKED"}{record.qualityScore == null ? "" : ` ${record.qualityScore}`}</Tag>
+                  )
+                },
+                { title: "血缘/规则摘要", width: 240, ellipsis: true, render: (_, record: CatalogAsset) => record.lineageSummary || record.qualityRuleSummary || "-" },
                 { title: "治理说明", dataIndex: "governanceMessage", ellipsis: true },
                 {
                   title: "操作",
                   key: "actions",
-                  width: 220,
+                  width: 310,
                   render: (_, record: CatalogAsset) => (
                     <Space wrap>
+                      <Button size="small" type="primary" ghost loading={saving} onClick={() => void handleApplyExecutionRule(record)}>
+                        规则
+                      </Button>
+                      <Button size="small" onClick={() => void handleRunQualityCheck(record.assetId)}>
+                        质检
+                      </Button>
                       <Button size="small" onClick={() => void handleGovernAsset("freeze", record.assetId)} disabled={record.governanceStatus === "FROZEN"}>
                         冻结
                       </Button>
@@ -610,6 +793,14 @@ export function GovernancePage() {
                 { title: "访问对象", dataIndex: "audience", width: 170 },
                 { title: "访问范围", dataIndex: "scope" },
                 { title: "令牌指纹", dataIndex: "tokenFingerprint", width: 120 },
+                { title: "DCP 证明", dataIndex: "dcpProofId", width: 150 },
+                {
+                  title: "证明状态",
+                  dataIndex: "dcpProofStatus",
+                  width: 120,
+                  render: (value: string | null) => <Tag color={dcpProofStatusColor(value)}>{value || "-"}</Tag>
+                },
+                { title: "证明摘要", dataIndex: "dcpProofSummary", width: 260, ellipsis: true },
                 {
                   title: "状态",
                   dataIndex: "status",
@@ -633,11 +824,12 @@ export function GovernancePage() {
             loading={loading}
             pagination={{ pageSize: 10 }}
             dataSource={filteredRetryTasks}
-            columns={[
-              { title: "任务编号", dataIndex: "retryTaskId", width: 150 },
-              { title: "任务类型", dataIndex: "taskType", width: 190 },
-              { title: "业务类型", dataIndex: "businessType", width: 150 },
-              { title: "业务编号", dataIndex: "businessId", width: 190 },
+              columns={[
+                { title: "任务编号", dataIndex: "retryTaskId", width: 150 },
+                { title: "Outbox事件", dataIndex: "outboxEventId", width: 150 },
+                { title: "任务类型", dataIndex: "taskType", width: 190 },
+                { title: "业务类型", dataIndex: "businessType", width: 150 },
+                { title: "业务编号", dataIndex: "businessId", width: 190 },
               {
                 title: "状态",
                 dataIndex: "taskStatus",
@@ -647,6 +839,8 @@ export function GovernancePage() {
               { title: "次数", width: 100, render: (_, record: IntegrationRetryTask) => `${record.retryCount}/${record.maxRetryCount}` },
               { title: "下次执行", dataIndex: "nextRetryAt", width: 170 },
               { title: "最近错误", dataIndex: "lastErrorMessage", ellipsis: true },
+              { title: "死信原因", dataIndex: "deadLetterReason", width: 220, ellipsis: true },
+              { title: "死信时间", dataIndex: "deadLetterAt", width: 170 },
               {
                 title: "操作",
                 key: "actions",
@@ -666,37 +860,74 @@ export function GovernancePage() {
       key: "settlement",
       label: "钱包结算",
       children: (
-        <Card bordered={false} className="governance-panel-card">
-          <Table
-            rowKey="settlementRecordId"
-            loading={loading}
-            pagination={{ pageSize: 10 }}
-            dataSource={filteredSettlements}
-            columns={[
-              { title: "台账编号", dataIndex: "settlementRecordId", width: 150 },
-              { title: "业务类型", dataIndex: "businessType", width: 150 },
-              { title: "业务编号", dataIndex: "businessId", width: 190 },
-              { title: "伙伴机构", dataIndex: "partnerOrgId", width: 160 },
-              { title: "钱包用户", dataIndex: "walletUserId", width: 160 },
-              { title: "结算编号", dataIndex: "settlementId", width: 180 },
-              {
-                title: "结算状态",
-                dataIndex: "settlementStatus",
-                width: 130,
-                render: (value: string) => <Tag color={settlementStatusColor(value)}>{value}</Tag>
-              },
-              {
-                title: "奖励状态",
-                dataIndex: "rewardStatus",
-                width: 130,
-                render: (value: string | null) => <Tag color={value === "FAILED" ? "red" : "blue"}>{value || "-"}</Tag>
-              },
-              { title: "金额", width: 120, render: (_, record: WalletSettlementRecord) => record.amount == null ? "-" : `${record.amount} ${record.currency}` },
-              { title: "错误信息", dataIndex: "errorMessage", ellipsis: true },
-              { title: "更新时间", dataIndex: "updatedAt", width: 170 }
-            ]}
-          />
-        </Card>
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Card bordered={false} className="governance-panel-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div>
+                <div className="section-title">钱包结算对账</div>
+                <div className="section-caption">将本地业务台账与可信数据空间钱包/激励状态对齐，异常进入人工复核口径。</div>
+              </div>
+              <Button type="primary" loading={saving} onClick={() => void handleReconcileSettlements()}>
+                执行对账
+              </Button>
+            </div>
+            <Row gutter={16}>
+              <Col span={6}>
+                <HealthMiniCard title="台账总数" value={settlementSummary?.totalRecords ?? settlements.length} tone="#1677FF" />
+              </Col>
+              <Col span={6}>
+                <HealthMiniCard title="已匹配" value={settlementSummary?.reconciledRecords ?? 0} tone="#52C41A" />
+              </Col>
+              <Col span={6}>
+                <HealthMiniCard title="异常对账" value={settlementExceptionCount} tone={settlementExceptionCount > 0 ? "#FF4D4F" : "#52C41A"} />
+              </Col>
+              <Col span={6}>
+                <HealthMiniCard title="结算金额" value={settlementSummary?.totalAmount ?? 0} tone="#0958D9" />
+              </Col>
+            </Row>
+          </Card>
+
+          <Card bordered={false} className="governance-panel-card">
+            <Table
+              rowKey="settlementRecordId"
+              loading={loading}
+              pagination={{ pageSize: 10 }}
+              dataSource={filteredSettlements}
+              columns={[
+                { title: "台账编号", dataIndex: "settlementRecordId", width: 150 },
+                { title: "账期", dataIndex: "billPeriod", width: 100 },
+                { title: "业务类型", dataIndex: "businessType", width: 150 },
+                { title: "业务编号", dataIndex: "businessId", width: 190 },
+                { title: "伙伴机构", dataIndex: "partnerOrgId", width: 160 },
+                { title: "钱包用户", dataIndex: "walletUserId", width: 160 },
+                { title: "结算编号", dataIndex: "settlementId", width: 180 },
+                {
+                  title: "结算状态",
+                  dataIndex: "settlementStatus",
+                  width: 130,
+                  render: (value: string) => <Tag color={settlementStatusColor(value)}>{value}</Tag>
+                },
+                {
+                  title: "奖励状态",
+                  dataIndex: "rewardStatus",
+                  width: 130,
+                  render: (value: string | null) => <Tag color={value === "FAILED" ? "red" : "blue"}>{value || "-"}</Tag>
+                },
+                {
+                  title: "对账状态",
+                  dataIndex: "reconciliationStatus",
+                  width: 130,
+                  render: (value: string) => <Tag color={reconciliationStatusColor(value)}>{value || "-"}</Tag>
+                },
+                { title: "对账说明", dataIndex: "reconciliationMessage", width: 240, ellipsis: true },
+                { title: "对账时间", dataIndex: "reconciledAt", width: 170 },
+                { title: "金额", width: 120, render: (_, record: WalletSettlementRecord) => record.amount == null ? "-" : `${record.amount} ${record.currency}` },
+                { title: "错误信息", dataIndex: "errorMessage", ellipsis: true },
+                { title: "更新时间", dataIndex: "updatedAt", width: 170 }
+              ]}
+            />
+          </Card>
+        </Space>
       )
     }
   ];
@@ -729,17 +960,20 @@ export function GovernancePage() {
       </div>
 
       <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col span={6}>
+        <Col span={4}>
           <MetricCard icon={<ThunderboltOutlined />} title="待关注补偿" value={retryRiskCount} suffix="个" />
         </Col>
-        <Col span={6}>
+        <Col span={4}>
           <MetricCard icon={<SafetyCertificateOutlined />} title="有效凭证" value={activeCredentialCount} suffix="张" />
         </Col>
-        <Col span={6}>
+        <Col span={4}>
           <MetricCard icon={<KeyOutlined />} title="STS 授权" value={activeStsCount} suffix="个" />
         </Col>
-        <Col span={6}>
-          <MetricCard icon={<ApiOutlined />} title="结算失败" value={settlementFailedCount} suffix="笔" />
+        <Col span={4}>
+          <MetricCard icon={<ApiOutlined />} title="对账异常" value={settlementExceptionCount || settlementFailedCount} suffix="笔" />
+        </Col>
+        <Col span={4}>
+          <MetricCard icon={<CloudServerOutlined />} title="健康检查" value={passedCheckCount} suffix="项通过" />
         </Col>
       </Row>
 
@@ -866,6 +1100,56 @@ function MetricCard({ icon, title, value, suffix }: { icon: ReactNode; title: st
   );
 }
 
+function HealthMiniCard({ title, value, tone }: { title: string; value: string | number; tone: string }) {
+  return (
+    <div className="health-mini-card">
+      <span>{title}</span>
+      <strong style={{ color: tone }}>{value}</strong>
+    </div>
+  );
+}
+
+function functionalCheckStatusColor(status?: string | null) {
+  if (status === "PASS") {
+    return "green";
+  }
+  if (status === "FAIL") {
+    return "red";
+  }
+  if (status === "WARN") {
+    return "gold";
+  }
+  return "default";
+}
+
+function counterLabel(key: string) {
+  const labels: Record<string, string> = {
+    databaseProbe: "数据库探针",
+    tenants: "租户",
+    employees: "员工",
+    partners: "伙伴机构",
+    catalogAssets: "目录资产",
+    policyContractTemplates: "策略合同模板",
+    applicationOrders: "申请单",
+    assetPublishOrders: "发布单",
+    workflowTasks: "审批任务",
+    subscriptionTasks: "订阅任务",
+    integrationRetryTasks: "补偿任务",
+    outboxEvents: "Outbox事件",
+    deadLetterTasks: "死信任务",
+    qualityCheckedAssets: "已质检资产",
+    walletSettlementRecords: "结算台账",
+    reconciliationExceptions: "对账异常",
+    dcpBoundGrants: "DCP绑定授权",
+    mfaChallenges: "MFA挑战",
+    failedIntegrationAudits: "失败集成审计",
+    lockedEmployees: "锁定员工",
+    lockedPartnerUsers: "锁定伙伴用户",
+    legacyPasswordAccounts: "待升级密码账号"
+  };
+  return labels[key] || key;
+}
+
 function retryStatusColor(status: string) {
   if (status === "SUCCESS") {
     return "green";
@@ -884,6 +1168,39 @@ function settlementStatusColor(status: string) {
     return "green";
   }
   if (status === "FAILED") {
+    return "red";
+  }
+  return "gold";
+}
+
+function reconciliationStatusColor(status: string) {
+  if (status === "MATCHED") {
+    return "green";
+  }
+  if (status === "EXCEPTION") {
+    return "red";
+  }
+  return "gold";
+}
+
+function qualityStatusColor(status?: string | null) {
+  if (status === "PASS") {
+    return "green";
+  }
+  if (status === "WARN") {
+    return "gold";
+  }
+  if (status === "FAIL") {
+    return "red";
+  }
+  return "default";
+}
+
+function dcpProofStatusColor(status?: string | null) {
+  if (status === "BOUND") {
+    return "green";
+  }
+  if (status === "FAILED" || status === "EXPIRED") {
     return "red";
   }
   return "gold";

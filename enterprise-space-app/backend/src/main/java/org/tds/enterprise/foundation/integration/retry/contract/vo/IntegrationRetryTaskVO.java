@@ -5,6 +5,7 @@ package org.tds.enterprise.foundation.integration.retry.contract.vo;
  */
 public record IntegrationRetryTaskVO(
         String retryTaskId,
+        String outboxEventId,
         String taskType,
         String businessType,
         String businessId,
@@ -13,5 +14,7 @@ public record IntegrationRetryTaskVO(
         Integer maxRetryCount,
         String nextRetryAt,
         String lastErrorMessage,
+        String deadLetterReason,
+        String deadLetterAt,
         String updatedAt) {
 }

@@ -1,8 +1,11 @@
 package org.tds.identity.client;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class IdentityCredentialRecord {
     private Long id;
     private String credentialId;

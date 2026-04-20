@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.tds.enterprise.domain.subscription.application.SubscriptionManagementService;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionTaskSaveDTO;
+import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
 import org.tds.enterprise.foundation.api.ApiResponse;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 
@@ -40,7 +41,7 @@ public class SubscriptionTaskController {
 
     @PostMapping("/executeNow")
     @Operation(summary = "立即执行订阅")
-    public ApiResponse<?> executeNow(@RequestParam String subscriptionTaskId) {
+    public ApiResponse<SubscriptionCallbackLogVO> executeNow(@RequestParam String subscriptionTaskId) {
         return ApiResponse.success(subscriptionManagementService.executeNow(subscriptionTaskId));
     }
 

@@ -20,6 +20,10 @@ public class EmployeeUserEntity {
     private String orgName;
     private String username;
     private String password;
+    private String passwordAlgorithm;
+    private Integer failedLoginCount;
+    private LocalDateTime lockedUntil;
+    private LocalDateTime passwordUpdatedAt;
     private String displayName;
     private String userType;
     private String title;
@@ -90,6 +94,38 @@ public class EmployeeUserEntity {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getPasswordAlgorithm() {
+        return passwordAlgorithm;
+    }
+
+    public void setPasswordAlgorithm(String passwordAlgorithm) {
+        this.passwordAlgorithm = passwordAlgorithm;
+    }
+
+    public Integer getFailedLoginCount() {
+        return failedLoginCount;
+    }
+
+    public void setFailedLoginCount(Integer failedLoginCount) {
+        this.failedLoginCount = failedLoginCount;
+    }
+
+    public LocalDateTime getLockedUntil() {
+        return lockedUntil;
+    }
+
+    public void setLockedUntil(LocalDateTime lockedUntil) {
+        this.lockedUntil = lockedUntil;
+    }
+
+    public LocalDateTime getPasswordUpdatedAt() {
+        return passwordUpdatedAt;
+    }
+
+    public void setPasswordUpdatedAt(LocalDateTime passwordUpdatedAt) {
+        this.passwordUpdatedAt = passwordUpdatedAt;
     }
 
     public String getDisplayName() {

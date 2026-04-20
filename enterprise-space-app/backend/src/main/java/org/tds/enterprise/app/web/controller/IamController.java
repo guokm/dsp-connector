@@ -14,6 +14,7 @@ import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceAuthorizeDT
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.IdentitySourceMockCallbackDTO;
 import org.tds.enterprise.domain.identity.contract.dto.LoginDTO;
+import org.tds.enterprise.domain.identity.contract.dto.MfaChallengeDTO;
 import org.tds.enterprise.domain.identity.contract.dto.RefreshTokenRequestDTO;
 import org.tds.enterprise.foundation.api.ApiResponse;
 
@@ -34,6 +35,12 @@ public class IamController {
     @Operation(summary = "登录", description = "根据租户、账号、密码和用户类型创建应用会话")
     public ApiResponse<?> login(@Valid @RequestBody LoginDTO loginDTO) {
         return ApiResponse.success(identityApplicationService.login(loginDTO));
+    }
+
+    @PostMapping("/mfa/challenge")
+    @Operation(summary = "创建 MFA 挑战", description = "生成一次性动态验证码，演示环境返回 demoCode，生产可替换短信、邮件或 TOTP")
+    public ApiResponse<?> createMfaChallenge(@Valid @RequestBody MfaChallengeDTO command) {
+        return ApiResponse.success(identityApplicationService.createMfaChallenge(command));
     }
 
     @PostMapping("/logout")

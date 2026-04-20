@@ -48,6 +48,7 @@ public class IntegrationRetryTaskRepository {
         if (entity == null) {
             entity = new IntegrationRetryTaskEntity();
             entity.setRetryTaskId("retry-" + UUID.randomUUID().toString().substring(0, 8));
+            entity.setOutboxEventId("outbox-" + UUID.randomUUID().toString().substring(0, 8));
             entity.setTaskType(taskType);
             entity.setBusinessType(businessType);
             entity.setBusinessId(businessId);
@@ -56,9 +57,14 @@ public class IntegrationRetryTaskRepository {
         }
         entity.setRequestPayload(requestPayload);
         entity.setTaskStatus("PENDING");
+        if (!StringUtils.hasText(entity.getOutboxEventId())) {
+            entity.setOutboxEventId("outbox-" + UUID.randomUUID().toString().substring(0, 8));
+        }
         entity.setMaxRetryCount(maxRetryCount);
         entity.setNextRetryAt(nextRetryAt);
         entity.setLastErrorMessage(errorMessage);
+        entity.setDeadLetterReason(null);
+        entity.setDeadLetterAt(null);
         entity.setUpdatedAt(LocalDateTime.now());
         if (entity.getId() == null) {
             integrationRetryTaskMapper.insert(entity);
@@ -113,6 +119,8 @@ public class IntegrationRetryTaskRepository {
         }
         entity.setTaskStatus("PENDING");
         entity.setNextRetryAt(LocalDateTime.now());
+        entity.setDeadLetterReason(null);
+        entity.setDeadLetterAt(null);
         entity.setUpdatedAt(LocalDateTime.now());
         integrationRetryTaskMapper.updateById(entity);
         return toVO(entity);
@@ -152,6 +160,8 @@ public class IntegrationRetryTaskRepository {
         if (entity.getMaxRetryCount() != null && nextRetryCount >= entity.getMaxRetryCount()) {
             entity.setTaskStatus("GAVE_UP");
             entity.setNextRetryAt(null);
+            entity.setDeadLetterReason(errorMessage);
+            entity.setDeadLetterAt(LocalDateTime.now());
         } else {
             entity.setTaskStatus("PENDING");
             entity.setNextRetryAt(LocalDateTime.now().plusSeconds(retryDelaySeconds));
@@ -162,6 +172,7 @@ public class IntegrationRetryTaskRepository {
     private IntegrationRetryTaskVO toVO(IntegrationRetryTaskEntity entity) {
         return new IntegrationRetryTaskVO(
                 entity.getRetryTaskId(),
+                entity.getOutboxEventId(),
                 entity.getTaskType(),
                 entity.getBusinessType(),
                 entity.getBusinessId(),
@@ -170,6 +181,8 @@ public class IntegrationRetryTaskRepository {
                 entity.getMaxRetryCount(),
                 entity.getNextRetryAt() == null ? "-" : entity.getNextRetryAt().format(DISPLAY_TIME_FORMATTER),
                 entity.getLastErrorMessage(),
+                entity.getDeadLetterReason(),
+                entity.getDeadLetterAt() == null ? "-" : entity.getDeadLetterAt().format(DISPLAY_TIME_FORMATTER),
                 entity.getUpdatedAt() == null ? "-" : entity.getUpdatedAt().format(DISPLAY_TIME_FORMATTER));
     }
 }

@@ -1,5 +1,6 @@
 package org.tds.enterprise.domain.audit.application;
 
+import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.tds.enterprise.domain.audit.infrastructure.persistence.repository.AuditTrailRepository;
 import org.tds.enterprise.foundation.api.PageResult;
@@ -17,7 +18,18 @@ public class AuditTrailService {
     }
 
     public void recordLogin(String tenantId, String username, String userType, boolean success, String errorMessage) {
-        auditTrailRepository.saveLoginAudit(tenantId, username, userType, success, errorMessage);
+        auditTrailRepository.saveLoginAudit(tenantId, username, userType, success, null, errorMessage, null);
+    }
+
+    public void recordLogin(
+            String tenantId,
+            String username,
+            String userType,
+            boolean success,
+            String failureReasonCode,
+            String errorMessage,
+            LocalDateTime lockedUntil) {
+        auditTrailRepository.saveLoginAudit(tenantId, username, userType, success, failureReasonCode, errorMessage, lockedUntil);
     }
 
     public void recordOperation(

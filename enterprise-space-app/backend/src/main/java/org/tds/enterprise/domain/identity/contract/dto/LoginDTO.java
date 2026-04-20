@@ -21,5 +21,9 @@ public record LoginDTO(
         @NotBlank(message = "不能为空")
         String userType,
         @Schema(description = "身份源编码，走 LDAP 或本地身份源时可显式传入", example = "idp-local-platform")
-        String idpCode) {
+        String idpCode,
+        @Schema(description = "MFA 挑战编号，开启强制 MFA 时需要", example = "mfa-12345678")
+        String mfaChallengeId,
+        @Schema(description = "MFA 动态验证码，开启强制 MFA 时需要", example = "123456")
+        String mfaCode) {
 }
