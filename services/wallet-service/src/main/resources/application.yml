@@ -1,0 +1,58 @@
+server:
+  port: ${SERVER_PORT:8091}
+
+spring:
+  application:
+    name: tds-wallet-service
+  datasource:
+    url: ${WALLET_DB_URL:jdbc:mysql://127.0.0.1:3306/tds_wallet?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai}
+    username: ${WALLET_DB_USER:root}
+    password: ${WALLET_DB_PASS:CHANGE_ME_BEFORE_DEPLOY}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+  jackson:
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: tds-wallet-service
+    description: TDS wallet, recharge and settlement service
+    java: 21
+    spring-boot: 3.4.7
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+wallet:
+  production-mode: ${TDS_PRODUCTION_MODE:false}
+  enabled: ${TDS_WALLET_ENABLED:true}
+  api-key: ${TDS_WALLET_API_KEY:password}
+  chain:
+    master-enabled: ${TDS_CHAIN_MASTER_ENABLED:false}
+    enabled: ${TDS_WALLET_CHAIN_ENABLED:true}
+    peer-ip-port: ${TDS_WALLET_CHAIN_PEER_IP_PORT:127.0.0.1:20200}
+    cert-path: ${TDS_WALLET_CHAIN_CERT_PATH:/app/blockchain/cert}
+    key-store-dir: ${TDS_WALLET_CHAIN_KEYSTORE_DIR:/app/blockchain/accounts}
+    account-file: ${TDS_WALLET_CHAIN_ACCOUNT_FILE:}
+    group: ${TDS_WALLET_CHAIN_GROUP:group0}
+    sm-crypto: ${TDS_WALLET_CHAIN_SM_CRYPTO:false}
+    settlement-contract-address: ${TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS:}
+    token-contract-address: ${TDS_WALLET_TOKEN_CONTRACT_ADDRESS:}

@@ -2,35 +2,42 @@
 .env
 .env.blockchain.local
 *.env.local
+infra/production/env.production
+infra/production/*.secret
 
-# Maven 构建产物 (edc-connector 多模块)
-edc-connector/target/
-edc-connector/**/target/
-wallet-service/target/
-# 兼容旧路径 (backend -> edc-connector 迁移期)
-backend/target/
+# Maven 构建产物
+services/edc-connector/target/
+services/edc-connector/**/target/
+services/wallet-service/target/
+services/identity-service/target/
+packages/tds-business-sdk/target/
+apps/enterprise-space/backend/target/
+apps/enterprise-space/backend/bin/
 
 # 前端构建产物
-frontend/dist/
-frontend/node_modules/
+apps/internal-console/dist/
+apps/internal-console/node_modules/
+apps/enterprise-space/frontend/.next/
+apps/enterprise-space/frontend/out/
+apps/enterprise-space/frontend/node_modules/
 
 # 根目录 target
 target/
 target/*
 
 # 区块链节点数据与证书（含私钥，绝对不可提交）
-blockchain/build_chain_ops/nodes/
-blockchain/build_chain_ops/nodes.*
-blockchain/build_chain_ops/build_chain.sh
-blockchain/build_chain_ops/bin/*.tar.gz
-blockchain/build_chain_ops/bin/fisco-bcos
-blockchain/.local-chain-runtime/
-blockchain/build/
-blockchain/node_modules/
-blockchain/.runtime-home/
-blockchain/**/*.pem
-blockchain/**/*.p12
-edc-connector/launchers/connector/conf/certs/chain-account.pem
+infra/blockchain/build_chain_ops/nodes/
+infra/blockchain/build_chain_ops/nodes.*
+infra/blockchain/build_chain_ops/build_chain.sh
+infra/blockchain/build_chain_ops/bin/*.tar.gz
+infra/blockchain/build_chain_ops/bin/fisco-bcos
+infra/blockchain/.local-chain-runtime/
+infra/blockchain/build/
+infra/blockchain/node_modules/
+infra/blockchain/.runtime-home/
+infra/blockchain/**/*.pem
+infra/blockchain/**/*.p12
+services/edc-connector/launchers/connector/conf/certs/chain-account.pem
 
 # IDE / 编辑器
 .idea/
@@ -42,4 +49,5 @@ edc-connector/launchers/connector/conf/certs/chain-account.pem
 
 # 日志文件
 *.log
+log/
 logs/

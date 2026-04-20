@@ -11,7 +11,7 @@ services:
       - "${TDS_BIND_HOST:-0.0.0.0}:${TDS_MYSQL_PORT:-3307}:3306"
     volumes:
       - tds-mysql-data:/var/lib/mysql
-      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./infra/sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root",
              "--password=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"]
@@ -72,7 +72,7 @@ services:
   tds-wallet-service:
     image: ${TDS_WALLET_SERVICE_IMAGE:-tds-wallet-service:local}
     build:
-      context: ./wallet-service
+      context: ./services/wallet-service
       dockerfile: Dockerfile
     container_name: tds-wallet-service
     ports:
@@ -80,6 +80,7 @@ services:
     environment:
       - SERVER_PORT=8091
       - TZ=Asia/Shanghai
+      - TDS_PRODUCTION_MODE=${TDS_PRODUCTION_MODE:-false}
       - SPRING_DATASOURCE_URL=jdbc:mysql://tds-mysql:3306/tds_wallet?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
@@ -96,7 +97,7 @@ services:
       - TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS=${TDS_WALLET_SETTLEMENT_CONTRACT_ADDRESS:-}
       - TDS_WALLET_TOKEN_CONTRACT_ADDRESS=${TDS_WALLET_TOKEN_CONTRACT_ADDRESS:-}
     volumes:
-      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+      - ./services/edc-connector/launchers/connector/conf:/app/conf:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -116,7 +117,7 @@ services:
   tds-identity-service:
     image: ${TDS_IDENTITY_SERVICE_IMAGE:-tds-identity-service:local}
     build:
-      context: ./identity-service
+      context: ./services/identity-service
       dockerfile: Dockerfile
     container_name: tds-identity-service
     ports:
@@ -124,6 +125,7 @@ services:
     environment:
       - SERVER_PORT=8092
       - TZ=Asia/Shanghai
+      - TDS_PRODUCTION_MODE=${TDS_PRODUCTION_MODE:-false}
       - IDENTITY_DB_URL=jdbc:mysql://tds-mysql:3306/tds_identity?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
       - IDENTITY_DB_USER=root
       - IDENTITY_DB_PASS=${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}
@@ -143,7 +145,7 @@ services:
       - TDS_IDENTITY_CHAIN_SM_CRYPTO=${TDS_BLOCKCHAIN_SM_CRYPTO:-false}
       - TDS_DID_CONTRACT_REGISTRY_ADDRESS=${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}
     volumes:
-      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+      - ./services/edc-connector/launchers/connector/conf:/app/conf:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -163,7 +165,7 @@ services:
   tds-edc-connector:
     image: ${TDS_EDC_CONNECTOR_IMAGE:-tds-edc-connector:local}
     build:
-      context: ./edc-connector
+      context: ./services/edc-connector
       dockerfile: Dockerfile
     container_name: tds-edc-connector
     ports:
@@ -182,9 +184,14 @@ services:
       - EDC_HOSTNAME=${TDS_PROVIDER_HOSTNAME:-tds-edc-connector}
       - EDC_PARTICIPANT_ID=${TDS_PROVIDER_PARTICIPANT_ID:-tds-provider-participant}
       - EDC_API_AUTH_KEY=${TDS_EDC_API_KEY:-password}
+      - EDC_WEB_HTTP_MANAGEMENT_AUTH_TYPE=${TDS_MANAGEMENT_AUTH_TYPE:-}
+      - EDC_WEB_HTTP_MANAGEMENT_AUTH_CONTEXT=${TDS_MANAGEMENT_AUTH_CONTEXT:-management-api}
+      - EDC_WEB_HTTP_MANAGEMENT_AUTH_DAC_KEY_URL=${TDS_MANAGEMENT_AUTH_JWKS_URL:-}
+      - EDC_WEB_HTTP_MANAGEMENT_AUTH_DAC_AUDIENCE=${TDS_MANAGEMENT_AUTH_AUDIENCE:-}
       - TZ=Asia/Shanghai
+      - TDS_PRODUCTION_MODE=${TDS_PRODUCTION_MODE:-false}
       - TDS_AUDIT_ENABLED=true
-      - EDC_SQL_SCHEMA_AUTOCREATE=true
+      - EDC_SQL_SCHEMA_AUTOCREATE=${EDC_SQL_SCHEMA_AUTOCREATE:-true}
       # 🔐 数据库密码通过 .env 文件注入，不写死。
       # 在项目根目录创建 .env 文件并写入:
       #   TDS_AUDIT_DB_PASS=your_real_password
@@ -217,6 +224,7 @@ services:
       - TDS_IDENTITY_PARTICIPANT_ALIASES=${TDS_IDENTITY_PARTICIPANT_ALIASES:-tds-provider-participant=${TDS_PROVIDER_DID:-did:tds:provider-node},tds-consumer-participant=${TDS_CONSUMER_DID:-did:tds:consumer-node}}
       - TDS_IDENTITY_NEGOTIATION_STRICT_DID=${TDS_IDENTITY_NEGOTIATION_STRICT_DID:-false}
       - TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY=${TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY:-false}
+      - TDS_IDENTITY_BOOTSTRAP_STRICT=${TDS_IDENTITY_BOOTSTRAP_STRICT:-false}
       - TDS_IDENTITY_LOCAL_DISPLAY_NAME=${TDS_PROVIDER_IDENTITY_DISPLAY_NAME:-Shanghai Provider Connector}
       - TDS_IDENTITY_LOCAL_ORGANIZATION_ID=${TDS_PROVIDER_IDENTITY_ORGANIZATION_ID:-org-provider}
       - TDS_IDENTITY_LOCAL_ORGANIZATION_NAME=${TDS_PROVIDER_IDENTITY_ORGANIZATION_NAME:-Provider Org}
@@ -234,6 +242,7 @@ services:
       - TDS_IDENTITY_BUSINESS_AUTH_CONNECTOR_HEADER=${TDS_IDENTITY_BUSINESS_AUTH_CONNECTOR_HEADER:-X-TDS-Auth-Connector}
       - TDS_IDENTITY_BUSINESS_AUTH_API_KEY_HEADER=${TDS_IDENTITY_BUSINESS_AUTH_API_KEY_HEADER:-X-TDS-Business-Key}
       - TDS_IDENTITY_BUSINESS_AUTH_API_KEY=${TDS_IDENTITY_BUSINESS_AUTH_API_KEY:-}
+      - TDS_WAREHOUSE_ALLOW_INLINE=${TDS_WAREHOUSE_ALLOW_INLINE:-false}
       - TDS_CONTRACT_ANCHOR_ENABLED=${TDS_CONTRACT_ANCHOR_ENABLED:-true}
       - TDS_TOKEN_ENABLED=${TDS_TOKEN_ENABLED:-true}
       - TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS=${TDS_CHAIN_ACCOUNT_ADDRESS:-}
@@ -250,8 +259,8 @@ services:
       - EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_ID=${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}
       - EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_CREDENTIAL_TYPE=${TDS_IDENTITY_TRUSTED_CREDENTIAL_TYPE:-TdsConnectorIdentityCredential}
     volumes:
-      - ./edc-connector/launchers/connector/config.properties:/app/config.properties
-      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+      - ./services/edc-connector/launchers/connector/config.properties:/app/config.properties
+      - ./services/edc-connector/launchers/connector/conf:/app/conf:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -282,7 +291,7 @@ services:
   tds-frontend:
     image: ${TDS_FRONTEND_IMAGE:-tds-frontend:local}
     build:
-      context: ./frontend
+      context: ./apps/internal-console
       dockerfile: Dockerfile
     container_name: tds-frontend
     ports:

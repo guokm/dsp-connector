@@ -39,7 +39,7 @@ services:
   tds-edc-consumer:
     image: ${TDS_EDC_CONNECTOR_IMAGE:-tds-edc-connector:local}
     build:
-      context: ./edc-connector
+      context: ./services/edc-connector
       dockerfile: Dockerfile
     container_name: tds-edc-consumer
     ports:
@@ -56,11 +56,16 @@ services:
       EDC_WEB_HTTP_CONTROL_PORT: 8184
       EDC_WEB_HTTP_CONTROL_PATH: /api/control
       EDC_API_AUTH_KEY: "${TDS_EDC_API_KEY:-password}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_TYPE: "${TDS_MANAGEMENT_AUTH_TYPE:-}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_CONTEXT: "${TDS_MANAGEMENT_AUTH_CONTEXT:-management-api}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_DAC_KEY_URL: "${TDS_MANAGEMENT_AUTH_JWKS_URL:-}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_DAC_AUDIENCE: "${TDS_MANAGEMENT_AUTH_AUDIENCE:-}"
       EDC_HOSTNAME: tds-edc-consumer
       EDC_PARTICIPANT_ID: tds-consumer-participant
       TZ: Asia/Shanghai
+      TDS_PRODUCTION_MODE: "${TDS_PRODUCTION_MODE:-false}"
       TDS_AUDIT_ENABLED: "true"
-      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+      EDC_SQL_SCHEMA_AUTOCREATE: "${EDC_SQL_SCHEMA_AUTOCREATE:-true}"
       TDS_AUDIT_DB_URL: jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
       TDS_AUDIT_DB_USER: root
       TDS_AUDIT_DB_PASS: "${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"
@@ -89,6 +94,7 @@ services:
       TDS_IDENTITY_PARTICIPANT_ALIASES: "${TDS_IDENTITY_PARTICIPANT_ALIASES:-tds-provider-participant=${TDS_PROVIDER_DID:-did:tds:provider-node},tds-consumer-participant=${TDS_CONSUMER_DID:-did:tds:consumer-node}}"
       TDS_IDENTITY_NEGOTIATION_STRICT_DID: "${TDS_IDENTITY_NEGOTIATION_STRICT_DID:-false}"
       TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY: "${TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY:-false}"
+      TDS_IDENTITY_BOOTSTRAP_STRICT: "${TDS_IDENTITY_BOOTSTRAP_STRICT:-false}"
       TDS_IDENTITY_LOCAL_DISPLAY_NAME: "${TDS_CONSUMER_IDENTITY_DISPLAY_NAME:-Beijing Consumer Connector}"
       TDS_IDENTITY_LOCAL_ORGANIZATION_ID: "${TDS_CONSUMER_IDENTITY_ORGANIZATION_ID:-org-consumer}"
       TDS_IDENTITY_LOCAL_ORGANIZATION_NAME: "${TDS_CONSUMER_IDENTITY_ORGANIZATION_NAME:-Consumer Org}"
@@ -106,6 +112,7 @@ services:
       TDS_IDENTITY_BUSINESS_AUTH_CONNECTOR_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_CONNECTOR_HEADER:-X-TDS-Auth-Connector}"
       TDS_IDENTITY_BUSINESS_AUTH_API_KEY_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_API_KEY_HEADER:-X-TDS-Business-Key}"
       TDS_IDENTITY_BUSINESS_AUTH_API_KEY: "${TDS_IDENTITY_BUSINESS_AUTH_API_KEY:-}"
+      TDS_WAREHOUSE_ALLOW_INLINE: "${TDS_WAREHOUSE_ALLOW_INLINE:-false}"
       TDS_CONTRACT_ANCHOR_ENABLED: "${TDS_CONTRACT_ANCHOR_ENABLED:-true}"
       TDS_TOKEN_ENABLED: "${TDS_TOKEN_ENABLED:-true}"
       TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS: "${TDS_CHAIN_ACCOUNT_ADDRESS:-}"
@@ -122,8 +129,8 @@ services:
       EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_ID: "${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}"
       EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_CREDENTIAL_TYPE: "${TDS_IDENTITY_TRUSTED_CREDENTIAL_TYPE:-TdsConnectorIdentityCredential}"
     volumes:
-      - ./edc-connector/launchers/connector/config.properties:/app/config.properties
-      - ./edc-connector/launchers/connector/conf:/app/conf:ro
+      - ./services/edc-connector/launchers/connector/config.properties:/app/config.properties
+      - ./services/edc-connector/launchers/connector/conf:/app/conf:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

@@ -1,6 +1,6 @@
 # TDS 可信数据空间项目全局档案 (ROOT AGENT)
 
-> 更新时间：2026-04-20
+> 更新时间：2026-04-21
 > 本文件是整个仓库的长期上下文入口。任何 AI 开发助手、研发人员或交付人员进入本仓库时，应先阅读本文件，再阅读目标模块目录下的 `AGENT.md`、`README.md` 和设计文档。
 
 ## 1. 项目总定位
@@ -38,7 +38,7 @@
 7. 修改区块链合约 ABI、合约状态语义、部署脚本、链上/关链落库模式
 8. 修改前端路由、导航、页面职责、核心交互和后端接口契约
 9. 修改 Docker Compose、启动脚本、环境变量、端口、存储落点或部署方式
-10. 修改跨模块调用关系，例如 `enterprise-space-app -> tds-business-sdk -> edc-connector -> wallet-service / identity-service`
+10. 修改跨模块调用关系，例如 `apps/enterprise-space -> packages/tds-business-sdk -> services/edc-connector -> services/wallet-service / services/identity-service`
 
 文档更新要求：
 
@@ -50,13 +50,13 @@
 
 ### 2.2 代码边界规则
 
-1. `edc-connector` 负责底座运行时和 `/tds/*` 管理能力，不承接企业门户的员工、伙伴、审批 UI 业务。
-2. `enterprise-space-app` 负责企业统一身份、门户、申请、审批、订阅、治理视图和业务化封装，不直接改写 EDC 原生协议模型。
-3. `wallet-service` 是钱包主档、充值和用户分账的唯一服务边界；Connector 只通过远程客户端转发或触发。
-4. `identity-service` 是 TDS 可信身份主档、VC 凭证和签发状态的独立服务边界；企业应用侧只做可信治理台账和业务校验编排。
-5. `tds-business-sdk` 是业务系统集成首选入口；新增对外 `/tds/*` 或关键 `/v3/*` 能力时，优先补 typed client 和示例测试。
-6. `frontend` 是底座运营控制台；`enterprise-space-app/frontend` 是企业门户，两套前端不要混用路由和接口职责。
-7. `blockchain` 只维护链、合约和链部署脚本，不承载业务数据库状态机。
+1. `services/edc-connector` 负责底座运行时和 `/tds/*` 管理能力，不承接企业门户的员工、伙伴、审批 UI 业务。
+2. `apps/enterprise-space` 负责企业统一身份、门户、申请、审批、订阅、治理视图和业务化封装，不直接改写 EDC 原生协议模型。
+3. `services/wallet-service` 是钱包主档、充值和用户分账的唯一服务边界；Connector 只通过远程客户端转发或触发。
+4. `services/identity-service` 是 TDS 可信身份主档、VC 凭证和签发状态的独立服务边界；企业应用侧只做可信治理台账和业务校验编排。
+5. `packages/tds-business-sdk` 是业务系统集成首选入口；新增对外 `/tds/*` 或关键 `/v3/*` 能力时，优先补 typed client 和示例测试。
+6. `apps/internal-console` 是底座运营控制台；`apps/enterprise-space/frontend` 是企业门户，两套前端不要混用路由和接口职责。
+7. `infra/blockchain` 只维护链、合约和链部署脚本，不承载业务数据库状态机。
 8. `tools/mock-warehouse` 只作为本地联调数仓，不应放入生产业务规则。
 
 ### 2.3 可信与审计规则
@@ -66,6 +66,19 @@
 3. `DataContractNotary.sol` 是数据交换不可抵赖审计的最高等级事实源；数据库审计表用于查询、补偿和运营视图。
 4. 钱包分账事实由 `UserWalletSettlement.sol` 记录，不与节点级 `IncentiveToken` 奖励混淆。
 5. 伙伴访问目录、申请、资产发布、订阅或交换等可信数据空间能力时，企业应用层必须校验 DID、VC 和 STS 授权；内部员工身份可由企业 IAM 信任域旁路。
+
+### 2.4 生产 P0 安全规则
+
+1. 生产环境必须显式设置 `TDS_PRODUCTION_MODE=true`，不得用本地默认配置冒充生产。
+2. Connector 生产模式下必须使用 EDC `tokenbased` 或 `delegated` 管理面认证，不允许继续依赖 legacy `x-api-key`。
+3. Connector 生产模式下 `tds.identity.protocol.mode` 必须切到 `dcp`，不得使用 `iam-mock`。
+4. 生产环境必须打开 DID、identity-service 凭证和 bootstrap 严格校验：`TDS_IDENTITY_NEGOTIATION_STRICT_DID=true`、`TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY=true`、`TDS_IDENTITY_BOOTSTRAP_STRICT=true`。
+5. `/tds/*` 业务接口生产环境必须由企业 IAM / 网关先完成认证，再以受信 header 透传业务主体；不得把测试 `api-key` 模式作为生产口径。
+6. 生产环境必须保持 `TDS_WAREHOUSE_ALLOW_INLINE=false`，数仓查询只能通过审批过的 `queryTemplateId`。
+7. 生产环境必须关闭 `EDC_SQL_SCHEMA_AUTOCREATE`，数据库变更走迁移脚本和发布审批。
+8. 钱包、身份和企业应用生产模式下不得使用 `password`、`rootroot`、`CHANGE_ME` 等默认密钥或密码。
+9. Spring 服务必须保留 Actuator `health`、`metrics`、`prometheus` 和 `X-Request-Id`，便于监控、告警和日志追踪。
+10. 生产配置模板只允许放在 `infra/production/env.production.example` 一类示例文件中，真实密钥必须进入 Secret Manager / KMS / Vault 或部署环境变量。
 
 ## 3. 当前技术基线
 
@@ -81,7 +94,7 @@
 
 ## 4. 仓库模块总览
 
-### 4.1 `edc-connector`
+### 4.1 `services/edc-connector`
 
 可信数据空间底座运行时，基于 EDC 0.16.0 Maven 多模块工程。
 
@@ -101,9 +114,9 @@
 2. MySQL `tds_audit`：自定义审计、Token 台账、业务补录、DID 缓存、数仓模板
 3. FISCO BCOS：DID、传输存证、Token、钱包分账等最高等级可信事实
 
-详细规则见：`edc-connector/AGENT.md`
+详细规则见：`services/edc-connector/AGENT.md`
 
-### 4.2 `blockchain`
+### 4.2 `infra/blockchain`
 
 联盟链与信任层，负责本地链、服务器链部署包、合约编译部署和链上观测。
 
@@ -116,13 +129,13 @@
 
 标准开关：
 
-1. `bash tools/blockchain-mode.sh on`
-2. `bash tools/blockchain-mode.sh off`
-3. `bash tools/blockchain-mode.sh status`
+1. `bash scripts/blockchain-mode.sh on`
+2. `bash scripts/blockchain-mode.sh off`
+3. `bash scripts/blockchain-mode.sh status`
 
-详细规则见：`blockchain/AGENT.md`
+详细规则见：`infra/blockchain/AGENT.md`
 
-### 4.3 `wallet-service`
+### 4.3 `services/wallet-service`
 
 独立个人钱包服务。
 
@@ -137,9 +150,9 @@
 7. 链关闭时进入 `LOCAL_RECORDED` 数据库底账模式
 
 默认端口：`8091`
-详细规则见：`wallet-service/AGENT.md`
+详细规则见：`services/wallet-service/AGENT.md`
 
-### 4.4 `identity-service`
+### 4.4 `services/identity-service`
 
 独立身份颁发服务。
 
@@ -152,9 +165,9 @@
 5. 为 Connector 的 DCP/VC、谈判身份强校验和企业应用可信治理提供身份源
 
 默认端口：`8092`
-详细规则见：`identity-service/AGENT.md`
+详细规则见：`services/identity-service/AGENT.md`
 
-### 4.5 `tds-business-sdk`
+### 4.5 `packages/tds-business-sdk`
 
 业务系统 Java SDK。
 
@@ -174,9 +187,9 @@
 4. `startDataExchange`
 5. `getExchangeStatus`
 
-详细规则见：`tds-business-sdk/AGENT.md`
+详细规则见：`packages/tds-business-sdk/AGENT.md`
 
-### 4.6 `frontend`
+### 4.6 `apps/internal-console`
 
 底座运营控制台，Vue 3 + Vite。
 
@@ -194,9 +207,9 @@
 10. 节点目录
 
 默认端口：容器对外 `8088`
-详细规则见：`frontend/AGENT.md`
+详细规则见：`apps/internal-console/AGENT.md`
 
-### 4.7 `enterprise-space-app`
+### 4.7 `apps/enterprise-space`
 
 企业级应用层，定位为：
 
@@ -233,7 +246,7 @@
 2. 前端：`3000`
 3. 后端 Swagger：`http://localhost:8096/swagger-ui.html`
 
-详细规则见：`enterprise-space-app/AGENT.md`
+详细规则见：`apps/enterprise-space/AGENT.md`
 
 ### 4.8 `tools/mock-warehouse`
 
@@ -251,9 +264,9 @@
 
 项目文档中心。
 
-1. `docs/V1.0`：当前底座能力、接口、端口、部署、链路、手工调用和生产差距
-2. `docs/V2.0`：生产级平台建设蓝图、模块拆分、实施计划和企业应用设计
-3. `docs/V0.1`：早期设计和历史材料，仅作追溯
+1. `docs/current`：当前底座能力、接口、端口、部署、链路、手工调用和生产差距
+2. `docs/roadmap`：生产级平台建设蓝图、模块拆分、实施计划和企业应用设计
+3. `docs/archive`：早期设计、旧版架构草案和历史材料，仅作追溯
 
 ## 5. 关键运行端口
 
@@ -274,10 +287,10 @@
 
 1. `8088`：底座 Vue 控制台
 2. `8090`：Mock Warehouse
-3. `8091`：wallet-service
-4. `8092`：identity-service
-5. `8096`：enterprise-space-app backend
-6. `3000`：enterprise-space-app frontend
+3. `8091`：services/wallet-service
+4. `8092`：services/identity-service
+5. `8096`：apps/enterprise-space backend
+6. `3000`：apps/enterprise-space frontend
 7. `3307`：底座 MySQL 宿主机端口
 8. `5433`：Provider EDC Postgres 宿主机端口
 9. `5434`：Consumer EDC Postgres 宿主机端口
@@ -319,7 +332,7 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 ### 7.1 开链模式
 
-`tools/blockchain-mode.sh on` 会拉起本地 FISCO BCOS，编译部署合约，写入 `.env.blockchain.local`，并重启相关运行时。
+`scripts/blockchain-mode.sh on` 会拉起本地 FISCO BCOS，编译部署合约，写入 `.env.blockchain.local`，并重启相关运行时。
 
 开链时：
 
@@ -331,7 +344,7 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 ### 7.2 关链模式
 
-`tools/blockchain-mode.sh off` 的语义是“关闭链写入，不关闭可信业务”。
+`scripts/blockchain-mode.sh off` 的语义是“关闭链写入，不关闭可信业务”。
 
 关链时：
 
@@ -346,11 +359,12 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 常用脚本：
 
-1. `bash tools/demo-flow.sh`：双 Connector 端到端验收
-2. `bash tools/blockchain-mode.sh on|off|status`：区块链总开关
-3. `enterprise-space-app/scripts/verify.sh`：企业应用校验脚本
-4. `enterprise-space-app/scripts/start-backend.sh`：企业应用后端启动
-5. `enterprise-space-app/scripts/start-frontend.sh`：企业应用前端启动
+1. `bash scripts/demo-flow.sh`：双 Connector 端到端验收
+2. `bash scripts/blockchain-mode.sh on|off|status`：区块链总开关
+3. `apps/enterprise-space/scripts/verify.sh`：企业应用校验脚本
+4. `bash scripts/verify-production-readiness.sh`：生产 P0 配置和脚本基线检查
+5. `apps/enterprise-space/scripts/start-backend.sh`：企业应用后端启动
+6. `apps/enterprise-space/scripts/start-frontend.sh`：企业应用前端启动
 
 常用探活：
 
@@ -360,6 +374,10 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 4. `http://localhost:8091/actuator/health`
 5. `http://localhost:8092/actuator/health`
 6. `http://localhost:8096/swagger-ui.html`
+7. `http://localhost:8182/api/management/tds/production-readiness`
+8. `http://localhost:8091/actuator/prometheus`
+9. `http://localhost:8092/actuator/prometheus`
+10. `http://localhost:8096/actuator/prometheus`
 
 ## 9. 当前里程碑
 
@@ -374,23 +392,26 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 ## 10. 最近一次全局逻辑变更摘要
 
-2026-04-20，本仓库的全局文档口径已按企业应用层最新逻辑重写：
+2026-04-21，本仓库完成生产级 Monorepo 目录重组，并补齐 P0 生产基线：
 
-1. 强制文档回写范围从早期 `frontend / edc-connector / blockchain` 扩展为所有业务模块。
-2. 补充 `enterprise-space-app` 作为正式应用层模块，而不是临时设计目录。
-3. 明确企业应用新增规则：Redis 优先会话、刷新令牌、写请求幂等、身份源登录、可信身份治理、目录治理、申请可信校验、审批后交换/订阅分流、订阅回调自动重试和钱包结算触发。
-4. 明确伙伴用户访问可信数据空间能力必须具备 DID、可用 VC 和 STS 授权，内部员工由企业 IAM 信任域承接。
-5. 明确根级 `AGENT.md` 与各模块 `AGENT.md` 的职责分工。
+1. `apps/` 承载面向用户的应用：`apps/internal-console` 和 `apps/enterprise-space`。
+2. `services/` 承载后端运行时服务：Connector、身份服务和钱包服务。
+3. `packages/` 承载可复用 SDK：`packages/tds-business-sdk`。
+4. `infra/` 承载区块链、SQL、部署和运行基础设施。
+5. `scripts/` 承载项目级命令入口，`tools/` 只保留本地辅助工具。
+6. 企业应用可信校验、目录治理、申请审批、订阅回调和钱包结算规则继续以 `apps/enterprise-space/AGENT.md` 为准。
+7. 新增 `TDS_PRODUCTION_MODE`、Connector `/tds/production-readiness`、Spring Prometheus endpoint、`X-Request-Id` 和生产启动护栏。
+8. 新增 [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md) 与 `infra/production/env.production.example`。
 
 ## 11. 子模块文档索引
 
-1. `edc-connector/AGENT.md`
-2. `blockchain/AGENT.md`
-3. `wallet-service/AGENT.md`
-4. `identity-service/AGENT.md`
-5. `tds-business-sdk/AGENT.md`
-6. `frontend/AGENT.md`
-7. `enterprise-space-app/AGENT.md`
+1. `services/edc-connector/AGENT.md`
+2. `infra/blockchain/AGENT.md`
+3. `services/wallet-service/AGENT.md`
+4. `services/identity-service/AGENT.md`
+5. `packages/tds-business-sdk/AGENT.md`
+6. `apps/internal-console/AGENT.md`
+7. `apps/enterprise-space/AGENT.md`
 8. `tools/mock-warehouse/AGENT.md`
 
 每次跨模块变更后，必须检查本索引中相关文档是否需要同步更新。

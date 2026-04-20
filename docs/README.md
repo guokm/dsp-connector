@@ -1,0 +1,37 @@
+# TDS 文档中心
+
+文档现在按“当前可交付、生产基线、未来路线、历史归档”四类阅读，不再从零散文件里找入口。
+
+## 1. 当前实现
+
+先读 [current/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/README.md)，它按架构、接口、部署、安全、运维和业务操作分组。
+
+关键入口：
+
+1. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
+2. [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/开发人员详细指南.md)
+3. [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口总览与存储说明.md)
+4. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
+
+## 2. 生产 P0
+
+生产上线前先读：
+
+1. [current/生产级P0基线与验证.md](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+2. [roadmap/生产级缺失功能清单.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
+3. [infra/production/env.production.example](/Users/guokemeng/own/code/dsp-connector/infra/production/env.production.example)
+
+## 3. 生产路线图
+
+`docs/roadmap` 放未来建设蓝图、模块拆分、实施计划和企业应用设计。
+
+关键入口：
+
+1. [roadmap/README.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/README.md)
+2. [roadmap/生产级架构蓝图与模块拆分.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
+3. [roadmap/生产级实施计划与人天估算.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
+4. [roadmap/企业统一身份与内外部协同应用模块完整设计.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业统一身份与内外部协同应用模块完整设计.md)
+
+## 4. 历史归档
+
+`docs/archive` 只用于追溯早期设计和历史材料，不作为当前实现依据。
