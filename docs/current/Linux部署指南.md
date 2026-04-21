@@ -6,6 +6,9 @@
 
 配套索引：`docs/current/README.md`
 
+> 生产 Linux 部署请优先使用新版流程：[生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)。
+> 本文保留通用部署背景、目录规划、链证书和运维说明；具体脚本以 `docs/current/deploy-package/deploy-production-linux.sh` 为准。
+
 ## 1. 文档目标
 
 这份文档解决 3 件事：
@@ -20,6 +23,7 @@
 2. Docker Compose v2
 3. Linux x86_64
 4. 通过 `docker compose` 部署
+5. 生产镜像先推送私有镜像仓库，再由服务器拉取
 
 ## 2. 部署架构建议
 

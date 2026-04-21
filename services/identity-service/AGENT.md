@@ -1,24 +1,89 @@
-# 联盟链身份颁发项目管理档案 (IDENTITY-SERVICE AGENT)
+# 联盟链身份颁发服务项目档案 (IDENTITY-SERVICE AGENT)
 
-## 模块定位
-独立于 Connector 之外的身份颁发服务，负责维护 TDS 身份主档、身份字段、VC 载荷与签发记录，并为 Connector 的策略校验、谈判身份强校验和 DCP/VC 集成提供统一身份源。
+> 更新时间：2026-04-21
+> 本文件是 `services/identity-service` 的长期上下文入口。凡是修改身份主档、VC 凭证、REST 接口、链锚定、生产护栏、环境变量或容器启动方式，必须同步更新本文件。
 
-## 技术栈
-- JDK 21
-- Spring Boot 3.4.7
-- MyBatis + MySQL
+## 1. 项目定位
 
-## 当前职责
-- 管理 `identity_profile` 身份主档
-- 管理 `identity_credential_record` 凭证签发与撤销记录
-- 把 `industry` 等身份属性从 Connector 内部字段提升为身份模块统一颁发的 `identityFields`
-- 对外暴露 `/api/identity/status`、`/api/identity/profiles*`、`/api/identity/credentials*`
-- 默认使用 MySQL `tds_identity`，并通过 `x-api-key` 与 Connector / 业务系统对接
-- 暴露 Actuator `health / info / metrics / prometheus`，并通过 `X-Request-Id` 串联请求、错误响应和日志上下文
-- 支持 `identity.production-mode` / `TDS_PRODUCTION_MODE`，生产模式下拒绝默认 API Key、默认数据库密码、mock 协议模式和缺失链上身份配置
+`identity-service` 是独立于 Connector 的 TDS 可信身份颁发服务。
 
-## 维护要求
-- 后续如果修改身份表结构、凭证载荷结构、REST 接口或容器启动方式，必须同步更新本文件。
+它负责维护身份主档、身份字段、VC 凭证签发/撤销记录，并为 Connector 的 DCP/VC、谈判身份强校验和企业应用可信治理提供统一身份源。企业门户可以编排可信治理流程，但身份主档和凭证签发的服务端所有权在本项目。
 
-## 最近一次修复
-- Feature: 身份服务已补齐 P0 生产基线：Prometheus 指标、`X-Request-Id` 追踪和 `IdentityProductionReadinessGuard` 启动防误配。
+## 2. 启动方式
+
+本地构建：
+
+```bash
+mvn -q -DskipTests package -f services/identity-service/pom.xml
+```
+
+本地运行：
+
+```bash
+mvn spring-boot:run -f services/identity-service/pom.xml
+```
+
+或运行打包后的 jar：
+
+```bash
+java -jar services/identity-service/target/identity-service-1.0.0-SNAPSHOT.jar
+```
+
+Docker Compose 中服务名为 `tds-identity-service`，默认端口为 `8092`。
+
+常用探活：
+
+1. `http://localhost:8092/actuator/health`
+2. `http://localhost:8092/actuator/prometheus`
+3. `http://localhost:8092/api/identity/status`
+
+默认本地 API Key 为 `password`，生产环境必须改掉。
+
+## 3. 技术栈
+
+1. Java 21
+2. Spring Boot 3.4.7
+3. Spring Web
+4. Spring Validation
+5. Spring JDBC
+6. MyBatis Spring Boot 3.0.4
+7. MySQL 8
+8. FISCO BCOS Java SDK 3.5.0
+9. Micrometer + Prometheus
+10. Docker / Docker Compose
+
+## 4. 当前功能
+
+1. 管理 `tds_identity.identity_profile` 身份主档。
+2. 管理 `tds_identity.identity_credential_record` 凭证签发与撤销记录。
+3. 把 `industry`、`memberLevel`、组织、身份类型等字段统一沉淀为 `identityFields`。
+4. 暴露状态接口：`GET /api/identity/status`。
+5. 暴露身份主档接口：`/api/identity/profiles*`。
+6. 暴露凭证接口：`/api/identity/credentials*`。
+7. 支持 VC 签发、查询最新有效凭证、分页查询和撤销。
+8. 支持 issuer DID、issuer 名称、VC 格式、凭证类型和链锚定相关配置。
+9. 可被 Connector 通过 `tds.identity.service.*` 配置调用。
+10. 暴露 Actuator `health / info / metrics / prometheus`。
+11. 通过 `X-Request-Id` 串联请求、错误响应和日志上下文。
+12. 支持 `identity.production-mode` / `TDS_PRODUCTION_MODE` 生产护栏，拒绝默认 API Key、默认数据库密码、mock 协议模式和缺失链上身份配置。
+
+## 5. 身份与凭证规则
+
+1. `identity_profile` 是 TDS 可信主体的主档，不应由 Connector、企业门户或 SDK 各自维护一份割裂模型。
+2. `identityFields` 是可扩展身份属性的统一载体，新增业务字段时必须保持 JSON 结构稳定。
+3. VC 签发记录必须可查询、可撤销、可排障，不允许只返回一次性载荷后丢失服务端记录。
+4. Connector 的 DID、participantId 与本服务身份主档之间必须保持可追溯映射。
+5. 生产环境不得使用 `iam-mock` 作为最终身份协议口径，也不得使用默认 API Key 或默认数据库密码。
+
+## 6. 文档维护硬规则
+
+1. 修改身份主档字段、凭证载荷、凭证状态或 issuer 配置时，必须更新本文件。
+2. 修改 REST 路径、请求字段、响应字段、鉴权头或错误语义时，必须同步更新本文件、Connector 身份代理/调用逻辑、SDK 和企业门户可信治理页面。
+3. 修改表结构时，必须同步更新 `src/main/resources/schema.sql`、mapper/domain、兼容升级逻辑和本文件。
+4. 修改链锚定、DCP/VC 或严格身份校验相关规则时，必须同步更新 `services/edc-connector/AGENT.md`、根级 `AGENT.md` 和本文件。
+5. 修改端口、环境变量、Dockerfile 或 Compose 配置时，必须同步更新根级 `AGENT.md` 和本文件。
+6. 不允许只改代码或 SQL，而让本文件继续描述旧的身份能力。
+
+## 7. 最近一次修复
+
+1. Feature: 身份服务补齐 P0 生产基线，新增 Prometheus 指标、`X-Request-Id` 追踪和 `IdentityProductionReadinessGuard` 启动防误配。

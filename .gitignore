@@ -5,6 +5,9 @@
 infra/production/env.production
 infra/production/*.secret
 
+# 本地生成的部署包与镜像清单
+build/
+
 # Maven 构建产物
 services/edc-connector/target/
 services/edc-connector/**/target/

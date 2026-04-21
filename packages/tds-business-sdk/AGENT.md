@@ -1,6 +1,6 @@
 # TDS 业务系统 SDK 模块档案 (TDS-BUSINESS-SDK AGENT)
 
-> 更新时间：2026-04-20
+> 更新时间：2026-04-21
 > 本文件是 `tds-business-sdk` 的长期上下文和接入说明。凡是新增、删除或修改 SDK 方法、请求对象、响应对象、后端 `/tds/*` 或关键 `/v3/*` 接口，都必须同步更新本文件、`README.md`、`docs/current/tds-business-sdk接口对象与测试示例.md` 和对应示例测试。
 
 ## 1. 模块定位
@@ -12,6 +12,24 @@
 `http://<host>:8182/api/management`
 
 访问底座能力，屏蔽 EDC 原生接口、DSP 协议细节、DID 发现、钱包分账、身份凭证、业务补录和交换状态聚合的复杂度。
+
+## 1.1 技术栈
+
+1. Java 21
+2. Maven 独立工程
+3. Java 11+ 标准 `HttpClient`
+4. Jackson 2.17
+5. JUnit Jupiter 示例测试
+6. Java record 强类型请求/响应对象
+
+## 1.2 当前功能
+
+1. 提供 JSON 原子客户端 `TdsSpaceClient`。
+2. 提供正式业务优先使用的强类型客户端 `TdsTypedSpaceClient`。
+3. 封装 Connector `/tds/*` 治理、DID、节点、身份、钱包、Token、数仓模板接口。
+4. 封装关键 EDC `/v3/*` 资产、策略、合同定义、目录、谈判和传输接口。
+5. 提供 `publishDataOffering`、`startDataExchange`、`getExchangeStatus` 等高阶业务编排方法。
+6. 提供可执行示例测试，作为外部业务系统接入样例和回归验证入口。
 
 ## 2. 客户端选择
 

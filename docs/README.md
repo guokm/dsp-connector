@@ -18,8 +18,9 @@
 生产上线前先读：
 
 1. [current/生产级P0基线与验证.md](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
-2. [roadmap/生产级缺失功能清单.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
-3. [infra/production/env.production.example](/Users/guokemeng/own/code/dsp-connector/infra/production/env.production.example)
+2. [current/生产Linux部署与私服镜像发布.md](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
+3. [roadmap/生产级缺失功能清单.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
+4. [infra/production/env.production.example](/Users/guokemeng/own/code/dsp-connector/infra/production/env.production.example)
 
 ## 3. 生产路线图
 

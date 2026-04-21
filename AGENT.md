@@ -405,13 +405,20 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 ## 11. 子模块文档索引
 
-1. `services/edc-connector/AGENT.md`
-2. `infra/blockchain/AGENT.md`
-3. `services/wallet-service/AGENT.md`
-4. `services/identity-service/AGENT.md`
-5. `packages/tds-business-sdk/AGENT.md`
-6. `apps/internal-console/AGENT.md`
-7. `apps/enterprise-space/AGENT.md`
-8. `tools/mock-warehouse/AGENT.md`
+1. `apps/enterprise-space/AGENT.md`
+2. `apps/internal-console/AGENT.md`
+3. `services/edc-connector/AGENT.md`
+4. `services/edc-connector/launchers/connector/AGENT.md`
+5. `services/edc-connector/extensions/blockchain-core/AGENT.md`
+6. `services/edc-connector/extensions/blockchain-identity/AGENT.md`
+7. `services/edc-connector/extensions/blockchain-contract/AGENT.md`
+8. `services/edc-connector/extensions/blockchain-notary/AGENT.md`
+9. `services/edc-connector/extensions/token-incentive/AGENT.md`
+10. `services/edc-connector/extensions/tds-edc-sql-xc-dialect/AGENT.md`
+11. `services/wallet-service/AGENT.md`
+12. `services/identity-service/AGENT.md`
+13. `packages/tds-business-sdk/AGENT.md`
+14. `infra/blockchain/AGENT.md`
+15. `tools/mock-warehouse/AGENT.md`
 
-每次跨模块变更后，必须检查本索引中相关文档是否需要同步更新。
+每次跨模块变更后，必须检查本索引中相关文档是否需要同步更新。新增项目、服务、扩展、应用或工具时，必须在对应目录创建 `AGENT.md`，并把它加入本索引。

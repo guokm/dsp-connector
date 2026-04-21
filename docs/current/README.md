@@ -8,14 +8,16 @@
 生产预发和上线前先读：
 
 1. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
-2. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
-3. [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
+2. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
+3. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
+4. [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
 
 这组文档回答：
 
 1. `TDS_PRODUCTION_MODE` 打开后哪些配置会被启动拦截。
 2. `/tds/production-readiness` 怎么验收。
-3. Prometheus、`X-Request-Id`、身份严格校验和生产密钥怎么落地。
+3. 镜像怎么推私服，部署包怎么上传到生产 Linux。
+4. Prometheus、`X-Request-Id`、身份严格校验和生产密钥怎么落地。
 
 ## 1. 总览与架构
 
@@ -79,17 +81,20 @@
 
 建议阅读顺序：
 
-1. [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
-2. [APISIX代理部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/APISIX代理部署指南.md)
-3. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
-4. [服务器部署与联盟链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/服务器部署与联盟链说明.md)
-5. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+1. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
+2. [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
+3. [APISIX代理部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/APISIX代理部署指南.md)
+4. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
+5. [服务器部署与联盟链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/服务器部署与联盟链说明.md)
+6. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
 
 这组文档回答：
 
-1. 单机演示、测试环境、试点环境怎么部署
-2. APISIX 怎么做统一入口
-3. 应用层和联盟链分离部署时，哪些文件必须同步
+1. 镜像怎么推送到私服
+2. 生产 Linux 服务器上传哪些文件
+3. 单机演示、测试环境、试点环境怎么部署
+4. APISIX 怎么做统一入口
+5. 应用层和联盟链分离部署时，哪些文件必须同步
 
 ## 4. 联盟链与可信底座
 
@@ -141,8 +146,9 @@
 8. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow脚本操作说明.md)
 9. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow接口手工调用清单.md)
 10. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/开链与关链流程实测对比.md)
-11. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
-12. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
+11. 要上生产 Linux 就读 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
+12. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
+13. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 

@@ -1,7 +1,84 @@
-# EDC 连接器子系统管理档案 (EDC-CONNECTOR AGENT)
+# EDC 连接器项目档案 (EDC-CONNECTOR AGENT)
+
+> 更新时间：2026-04-21
+> 本文件是 `services/edc-connector` 的长期上下文入口。凡是修改 Connector 运行时、EDC 扩展、Management API、DSP 协议、链上审计、数仓、Token、钱包代理、身份集成、端口或生产护栏，必须同步更新本文件。
 
 ## 模块定位
 可信数据空间骨干，运行修改过后的 Eclipse Dataspace Components (EDC 0.16.0) 运行时，打通 P2P 数据转发以及与底座区块链打交互。
+
+本项目是 TDS 数据交换底座，不承接企业门户里的员工、伙伴、申请、审批 UI 业务。企业应用层属于 `apps/enterprise-space`；钱包主档、充值和用户分账服务端所有权属于 `services/wallet-service`；身份主档和 VC 签发所有权属于 `services/identity-service`。
+
+## 启动方式
+
+构建整个 Connector 多模块工程：
+
+```bash
+mvn -q -DskipTests package -f services/edc-connector/pom.xml
+```
+
+运行 launcher fat jar：
+
+```bash
+cd services/edc-connector/launchers/connector
+java -Dedc.fs.config=config.properties -jar target/connector-1.0.0-SNAPSHOT.jar
+```
+
+本地推荐使用项目级演示脚本启动完整双节点链路：
+
+```bash
+bash scripts/demo-flow.sh
+```
+
+区块链总开关：
+
+```bash
+bash scripts/blockchain-mode.sh on
+bash scripts/blockchain-mode.sh off
+bash scripts/blockchain-mode.sh status
+```
+
+默认 Provider 端口：
+
+1. `8181`：default context，健康检查和版本。
+2. `8182`：management context，EDC `/v3/*` 和 TDS `/tds/*`。
+3. `8183`：protocol context，DSP 2025。
+4. `8184`：control context，容器内控制口。
+
+常用探活：
+
+1. `http://localhost:8181/api/check/health`
+2. `http://localhost:8182/api/management/tds/status`
+3. `http://localhost:8182/api/management/tds/persistence`
+4. `http://localhost:8182/api/management/tds/production-readiness`
+5. `http://localhost:8183/api/protocol/.well-known/dspace-version`
+
+## 技术栈
+
+1. Java 21
+2. Maven 多模块
+3. Eclipse Dataspace Components 0.16.0
+4. EDC Management API 与 DSP 2025 HTTP API
+5. Jetty / Jersey / Jakarta REST
+6. FISCO BCOS Java SDK 3.5.0
+7. MyBatis-Plus / HikariCP / MySQL 8
+8. EDC 官方 SQL Store / Postgres 16
+9. Docker / Docker Compose
+10. 手工 SPI 资源注册的自定义 EDC 扩展
+
+## 当前功能总览
+
+1. Provider / Consumer Connector 运行时组装。
+2. 资产、策略、合同定义、目录、合同谈判、传输、EDR 和 AccessTokenData 持久化。
+3. TDS Management API：`/tds/status`、`/tds/persistence`、`/tds/production-readiness` 等。
+4. DID 注册、解析、节点发现和链上节点同步。
+5. 合同谈判完成后的链上合同发起和状态查询。
+6. TransferProcess 完成/终止/挂起后的审计补齐、链上封存和失败标记。
+7. Token 奖励、本地台账和关链 `LOCAL_RECORDED` 模式。
+8. 独立钱包服务代理：钱包主档、充值、分账查询和手工/补偿分账触发。
+9. 独立身份服务集成：身份主档、VC 凭证、issuer 状态和 DCP/VC 预留。
+10. `GroupWarehouse` 数据源、JDBC/HTTP 数仓执行器和在线查询模板治理。
+11. 业务身份过滤器：`tds.identity.business-auth.*`，支持 header/api-key 模式。
+12. P0 生产启动护栏，拒绝 legacy 管理认证、`iam-mock`、inline SQL、自动建表等不安全配置。
 
 ## 内部核心扩展逻辑状态
 此模块基于 Maven 管理，由 4 个自定义扩展（Extensions）与 1 个组装层（Launcher）组成：
@@ -24,6 +101,16 @@
    - 已新增 `/tds/production-readiness`，用于输出 P0 生产就绪检查结果。
 8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；`tds_audit` 仅保留 Connector 自定义审计、奖励与业务台账，钱包主档/分账流水已迁到独立 `tds_wallet` 库。
 9. **统一接口说明**: 前端 `/api-center` 与 `docs/current/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
+
+## 文档维护硬规则
+
+1. 新增、删除或调整 `/tds/*`、EDC `/v3/*` 对外用法、DSP 端口或 Management API 认证方式时，必须更新本文件、launcher `AGENT.md`、SDK 和接口总览文档。
+2. 修改任一扩展的职责、状态机、落库表、链上合约调用或事件监听时，必须同时更新该扩展目录下的 `AGENT.md`。
+3. 修改 DID、身份、VC、DCP 或业务身份过滤规则时，必须同步更新 `services/identity-service/AGENT.md`、企业应用可信治理说明和根级 `AGENT.md`。
+4. 修改钱包代理、充值、分账或 Token 奖励规则时，必须同步更新 `services/wallet-service/AGENT.md`、`token-incentive/AGENT.md`、SDK 和控制台钱包页说明。
+5. 修改数仓模板字段、执行器、inline SQL 规则或默认模板时，必须同步更新 `blockchain-notary/AGENT.md`、Mock Warehouse、控制台模板页和 SDK 数仓示例。
+6. 修改端口、Compose、Dockerfile、证书路径、交易账户或生产护栏时，必须同步更新根级 `AGENT.md` 和部署文档。
+7. 不允许只修改 Java 扩展或配置，而让本文件继续描述旧的运行时能力。
 
 ## 逻辑修改变更日志 (Changelog)
 - Init: 将原先的 Gradle 体系全面转换为 Maven 多模块工程 `pom.xml`，且 EDC 版本升级到了 0.16.0，引入 `fisco-bcos-java-sdk`。

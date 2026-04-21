@@ -1,7 +1,58 @@
-# 区块链与信任层子系统管理档案 (BLOCKCHAIN AGENT)
+# 区块链与信任层项目档案 (BLOCKCHAIN AGENT)
+
+> 更新时间：2026-04-21
+> 本文件是 `infra/blockchain` 的长期上下文入口。凡是修改链节点脚本、合约 ABI、合约状态语义、部署包、链上观测方式或开链/关链行为，必须同步更新本文件。
 
 ## 模块定位
-负责作为整个数字空间的物理信任底座不可篡改层。管理所有链上手续流程、环境搭建与治理。
+负责作为整个可信数据空间的联盟链信任层和不可篡改事实源。它管理本地 FISCO BCOS 网络、Solidity 合约、合约编译部署、链上观测和开链/关链脚本。
+
+本项目只维护链、合约和链部署脚本，不承载业务数据库状态机。业务台账分别落在 `services/edc-connector`、`services/wallet-service`、`services/identity-service` 和 `apps/enterprise-space`。
+
+## 启动方式
+
+本地推荐通过项目级总开关启动链能力：
+
+```bash
+bash scripts/blockchain-mode.sh on
+bash scripts/blockchain-mode.sh status
+bash scripts/blockchain-mode.sh off
+```
+
+仅启动本地 FISCO BCOS 网络：
+
+```bash
+bash infra/blockchain/start_network.sh
+```
+
+编译合约：
+
+```bash
+npm install --prefix infra/blockchain
+npm run compile --prefix infra/blockchain
+```
+
+`blockchain-mode.sh on` 会自动建链、编译合约、部署本地地址、写入 `.env.blockchain.local`，并重启相关运行时。`off` 的语义是关闭链写入，不关闭 TDS 业务；DID、Token、充值和分账会进入本地底账模式。
+
+## 技术栈
+
+1. FISCO BCOS 3.5.0
+2. Solidity 0.8.x
+3. Node.js ESM 脚本
+4. `solc`
+5. Bash 部署脚本
+6. FISCO Console / WeBASE 观测工具
+
+## 当前功能
+
+1. 本地 FISCO BCOS 网络生成、启动和运行目录管理。
+2. Solidity 合约编译，并固定 EVM 兼容策略以适配 FISCO BCOS 3.5.0。
+3. 本地合约部署和地址回写。
+4. 开链/关链模式切换。
+5. DID 注册、更新、停用、重新激活和链上枚举。
+6. 数据交换合同发起、完成、失败和不可抵赖存证。
+7. 节点级 Token 激励、幂等奖励和余额查询。
+8. 用户钱包分账存证。
+9. 服务器链部署包和 CentOS7 测试服务器包装脚本。
 
 ## 智能合约结构与逻辑
 位于 `./solidity/contracts/`:
@@ -65,6 +116,15 @@
 - Java 侧链路已经接通到可运行状态：Connector 负责 DID / 合同 / 审计 / Token，独立 `wallet-service` 负责钱包充值与钱包分账链上写入。
 - 如果合约还未部署，链上只能看到基础块与交易，看不到本项目的业务状态数据；这时系统会回退到 MySQL 可信底账模式。
 
+## 文档维护硬规则
+
+1. 合约 ABI、事件、字段、状态枚举或权限模型发生变化时，必须更新本文件、对应 Java 调用代码说明、SDK 示例和部署文档。
+2. 修改 `DIDRegistry` 时，必须同步检查 `blockchain-identity`、节点目录同步、`/tds/nodes/sync` 和 SDK DID/节点方法。
+3. 修改 `DataContractNotary` 时，必须同步检查 `blockchain-contract`、`blockchain-notary`、审计表、控制台合同/传输页面和文档。
+4. 修改 `IncentiveToken` 或 `UserWalletSettlement` 时，必须同步检查 `token-incentive`、`wallet-service`、钱包页和 SDK 钱包示例。
+5. 修改开链/关链脚本、运行目录、证书路径、交易账户或合约地址回写规则时，必须同步更新根级 `AGENT.md`、Connector launcher 文档和交付部署文档。
+6. 不允许只改合约或脚本，而让本文件继续描述旧 ABI、旧启动方式或旧状态语义。
+
 ## 逻辑修改变更日志 (Changelog)
 - Init: 搭建了本结构，并用纯 Solidity 初步实现了三个逻辑合约。尚未部署到真实存活的节点网络上。
 - Fix: 为 DID、Notary、Token 三个合约补充最基础的治理权限控制，避免任意地址执行高风险操作。
@@ -82,4 +142,4 @@
 - Fix: `start_network.sh` 已把本地链运行目录从 `infra/blockchain/build_chain_ops/` 迁到 `infra/blockchain/.local-chain-runtime/`，避免历史失败目录、运行残留和源码模板混在一起。
 - Feature: `docs/current/chain-deploy-package/deploy-centos7-chain.sh` 已补齐 CentOS7 测试服务器包装脚本，可先 `prepare-host` 再 `deploy`，让链部署包更贴近测试环境交付。
 
-*注：后续合约 ABI 结构改变、增加字段、或是构建建链网络脚本环境的改动，均要求对本文件进行更新。*
+*注：后续合约 ABI 结构改变、增加字段、构建建链网络脚本环境或开链/关链语义变动，均要求对本文件进行更新。*

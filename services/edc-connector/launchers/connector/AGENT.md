@@ -1,5 +1,74 @@
-# Connector Launcher 维护日志 (LAUNCHER AGENT)
-## 职责: 应用程序启动包，负责将所有定制的 EDC 扩展与原生依赖合服。
+# Connector Launcher 项目档案 (LAUNCHER AGENT)
+
+> 更新时间：2026-04-21
+> 本文件是 `services/edc-connector/launchers/connector` 的长期上下文入口。凡是修改 launcher 依赖、SPI 注册、运行端口、配置项、Management API、认证方式、生产护栏或启动命令，必须同步更新本文件。
+
+## 项目定位
+
+本项目是 TDS EDC Connector 的启动组装包，负责把 EDC 原生运行时、控制面、数据面、DSP 2025 API、SQL Store、认证扩展和 TDS 自定义扩展合成一个可启动 fat jar。
+
+它不直接承载独立业务服务；业务扩展逻辑应放在 `extensions/*`，本目录只负责装配、运行时配置、SPI 注册和管理接口暴露。
+
+## 启动方式
+
+构建 launcher：
+
+```bash
+mvn -q -DskipTests package -f services/edc-connector/launchers/connector/pom.xml
+```
+
+运行 launcher：
+
+```bash
+cd services/edc-connector/launchers/connector
+java -Dedc.fs.config=config.properties -jar target/connector-1.0.0-SNAPSHOT.jar
+```
+
+Docker 镜像中入口等价于：
+
+```bash
+java -Dedc.fs.config=config.properties -jar app.jar
+```
+
+默认 Provider 端口：
+
+1. `8181`：default context
+2. `8182`：management context
+3. `8183`：protocol context
+4. `8184`：control context，仅容器内使用
+
+## 技术栈
+
+1. Java 21
+2. Maven Shade Plugin fat jar
+3. Eclipse Dataspace Components 0.16.0
+4. EDC DSP 2025 HTTP API
+5. EDC Management API
+6. EDC SQL Store / Postgres
+7. Jetty / Jersey / JSON-LD / Transform Lib
+8. EDC `auth-tokenbased` / `auth-delegated`
+9. 手工 `META-INF/services` SPI 注册
+
+## 当前功能
+
+1. 装配 EDC `boot`、`connector-core`、`control-plane-core`、`management-api`、`data-plane-http` 和 DSP 2025 运行时。
+2. 装配 TDS 自定义扩展：`blockchain-core`、`blockchain-identity`、`blockchain-contract`、`blockchain-notary`、`token-incentive`。
+3. 注册 `TdsJsonTransformerExtension`，修复 PUSH 传输阶段 JSON 泛型转换问题。
+4. 注册 `TdsManagementApiExtension`，在 management context 下暴露 `/tds/*`。
+5. 装配 EDC 官方 Postgres SQL Store，使资产、策略、合同定义、谈判、传输、EDR 和 AccessTokenData 持久化。
+6. 暴露生产就绪检查 `/tds/production-readiness`。
+7. 支持 management API `tokenbased` / `delegated` 认证装配。
+8. 支持业务身份过滤器 `tds.identity.business-auth.*`。
+9. 通过 `config.properties` 和 Compose 环境变量维护本地、双节点和生产部署口径。
+
+## 文档维护硬规则
+
+1. 修改 launcher 依赖、SPI 文件、shade 打包、fat jar 名称或主类启动方式时，必须更新本文件。
+2. 修改 HTTP context、端口、路径、健康检查、认证方式或生产护栏时，必须同步更新本文件、根级 `AGENT.md`、Docker Compose、SDK 示例和部署文档。
+3. 新增、删除或调整 `/tds/*` 管理接口时，必须同步更新本文件、`services/edc-connector/AGENT.md`、SDK、控制台接口总览页和对应扩展 `AGENT.md`。
+4. 新增扩展依赖或移除扩展依赖时，必须同步更新本文件和父级 `services/edc-connector/AGENT.md` 的扩展清单。
+5. 不允许只改 `pom.xml`、`config.properties` 或 SPI 资源，而让本文件继续描述旧 launcher 行为。
+
 ## 逻辑变更记录:
 - Init: 创建配置文件。
 - Feature: 运行时已显式装配 `boot`、`connector-core`、`control-plane-core`、`management-api`、`data-plane-http`、DSP 2025 HTTP API 运行时、`control-plane-api`、`transform-lib` 和全部 TDS 自定义扩展，形成可启动的 fat jar。

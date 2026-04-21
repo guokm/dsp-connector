@@ -7,15 +7,34 @@ services:
       MYSQL_DATABASE: tds_audit
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_MYSQL_PORT:-3307}:3306"
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MYSQL_PORT:-3307}:3306"
     volumes:
       - tds-mysql-data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "--password=${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-redis:
+    image: ${TDS_REDIS_IMAGE}
+    container_name: tds-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_REDIS_PORT:-6379}:6379"
+    volumes:
+      - tds-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     networks:
       - dsp-network
     restart: unless-stopped
@@ -29,7 +48,7 @@ services:
       POSTGRES_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD}"
       TZ: Asia/Shanghai
     ports:
-      - "${TDS_EDC_PG_PORT:-5433}:5432"
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_EDC_PG_PORT:-5433}:5432"
     volumes:
       - tds-edc-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -46,7 +65,7 @@ services:
     image: ${TDS_MOCK_WAREHOUSE_IMAGE}
     container_name: tds-mock-warehouse
     ports:
-      - "${TDS_MOCK_WAREHOUSE_PORT:-8090}:8090"
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MOCK_WAREHOUSE_PORT:-8090}:8090"
     environment:
       MOCK_WAREHOUSE_PORT: 8090
       TZ: Asia/Shanghai
@@ -64,10 +83,11 @@ services:
     image: ${TDS_WALLET_SERVICE_IMAGE}
     container_name: tds-wallet-service
     ports:
-      - "${TDS_WALLET_SERVICE_PORT:-8091}:8091"
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_WALLET_SERVICE_PORT:-8091}:8091"
     environment:
       SERVER_PORT: 8091
       TZ: Asia/Shanghai
+      TDS_PRODUCTION_MODE: "${TDS_PRODUCTION_MODE:-true}"
       SPRING_DATASOURCE_URL: jdbc:mysql://tds-mysql:3306/tds_wallet?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: "${MYSQL_ROOT_PASSWORD}"
@@ -100,13 +120,57 @@ services:
       - dsp-network
     restart: unless-stopped
 
+  tds-identity-service:
+    image: ${TDS_IDENTITY_SERVICE_IMAGE}
+    container_name: tds-identity-service
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_IDENTITY_SERVICE_PORT:-8092}:8092"
+    environment:
+      SERVER_PORT: 8092
+      TZ: Asia/Shanghai
+      TDS_PRODUCTION_MODE: "${TDS_PRODUCTION_MODE:-true}"
+      IDENTITY_DB_URL: jdbc:mysql://tds-mysql:3306/tds_identity?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai
+      IDENTITY_DB_USER: root
+      IDENTITY_DB_PASS: "${MYSQL_ROOT_PASSWORD}"
+      TDS_IDENTITY_SERVICE_ENABLED: "true"
+      TDS_IDENTITY_SERVICE_API_KEY: "${TDS_IDENTITY_SERVICE_API_KEY}"
+      TDS_IDENTITY_ISSUER_DID: "${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}"
+      TDS_IDENTITY_ISSUER_NAME: "${TDS_IDENTITY_ISSUER_NAME:-TDS Identity Issuer}"
+      TDS_IDENTITY_PROTOCOL_MODE: "${TDS_IDENTITY_PROTOCOL_MODE:-dcp}"
+      TDS_CHAIN_MASTER_ENABLED: "${TDS_CHAIN_MASTER_ENABLED:-false}"
+      TDS_IDENTITY_CHAIN_ENABLED: "${TDS_IDENTITY_CHAIN_ENABLED:-true}"
+      TDS_IDENTITY_ANCHOR_ON_CHAIN: "${TDS_IDENTITY_ANCHOR_ON_CHAIN:-true}"
+      TDS_IDENTITY_CHAIN_PEER_IP_PORT: "${TDS_BLOCKCHAIN_RPC_NODE:-host.docker.internal:20200}"
+      TDS_IDENTITY_CHAIN_GROUP: "${TDS_BLOCKCHAIN_GROUP:-group0}"
+      TDS_IDENTITY_CHAIN_CERT_PATH: /app/conf/certs
+      TDS_IDENTITY_CHAIN_KEYSTORE_DIR: /app/conf/certs
+      TDS_IDENTITY_CHAIN_ACCOUNT_FILE: /app/conf/certs/chain-account.pem
+      TDS_IDENTITY_CHAIN_SM_CRYPTO: "${TDS_BLOCKCHAIN_SM_CRYPTO:-false}"
+      TDS_DID_CONTRACT_REGISTRY_ADDRESS: "${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}"
+    volumes:
+      - ./conf/certs:/app/conf/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8092/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
   tds-edc-connector:
     image: ${TDS_EDC_CONNECTOR_IMAGE}
     container_name: tds-edc-connector
     ports:
-      - "8181:8181"
-      - "8182:8182"
-      - "8183:8183"
+      - "${TDS_BIND_HOST:-127.0.0.1}:8181:8181"
+      - "${TDS_BIND_HOST:-127.0.0.1}:8182:8182"
+      - "${TDS_BIND_HOST:-127.0.0.1}:8183:8183"
     environment:
       EDC_WEB_HTTP_PORT: 8181
       EDC_WEB_HTTP_PATH: /api
@@ -117,11 +181,16 @@ services:
       EDC_WEB_HTTP_CONTROL_PORT: 8184
       EDC_WEB_HTTP_CONTROL_PATH: /api/control
       EDC_API_AUTH_KEY: "${TDS_EDC_API_KEY}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_TYPE: "${TDS_MANAGEMENT_AUTH_TYPE:-delegated}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_CONTEXT: "${TDS_MANAGEMENT_AUTH_CONTEXT:-management-api}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_DAC_KEY_URL: "${TDS_MANAGEMENT_AUTH_JWKS_URL:-}"
+      EDC_WEB_HTTP_MANAGEMENT_AUTH_DAC_AUDIENCE: "${TDS_MANAGEMENT_AUTH_AUDIENCE:-}"
       EDC_HOSTNAME: tds-edc-connector
       EDC_PARTICIPANT_ID: "${TDS_PROVIDER_PARTICIPANT_ID:-tds-provider-participant}"
       TZ: Asia/Shanghai
+      TDS_PRODUCTION_MODE: "${TDS_PRODUCTION_MODE:-true}"
       TDS_AUDIT_ENABLED: "true"
-      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+      EDC_SQL_SCHEMA_AUTOCREATE: "${EDC_SQL_SCHEMA_AUTOCREATE:-false}"
       TDS_AUDIT_DB_URL: jdbc:mysql://tds-mysql:3306/tds_audit?useSSL=false&serverTimezone=Asia/Shanghai
       TDS_AUDIT_DB_USER: root
       TDS_AUDIT_DB_PASS: "${MYSQL_ROOT_PASSWORD}"
@@ -139,8 +208,36 @@ services:
       TDS_DID_ENABLED: "${TDS_DID_ENABLED:-true}"
       TDS_DID_CONTRACT_REGISTRY_ADDRESS: "${TDS_DID_CONTRACT_REGISTRY_ADDRESS:-}"
       TDS_DID_LOCAL_DID: "${TDS_PROVIDER_DID}"
-      TDS_DID_LOCAL_PUBLIC_KEY_BASE64: "${TDS_PROVIDER_DID_PUBLIC_KEY_BASE64:-}"
+      TDS_DID_LOCAL_PUBLIC_KEY_BASE64: "${TDS_PROVIDER_DID_PUBLIC_KEY_BASE64}"
       TDS_DID_LOCAL_SERVICE_ENDPOINT: "${TDS_PROVIDER_DID_SERVICE_ENDPOINT}"
+      TDS_DID_LOCAL_INDUSTRY: "${TDS_PROVIDER_DID_INDUSTRY:-}"
+      TDS_IDENTITY_PROTOCOL_MODE: "${TDS_IDENTITY_PROTOCOL_MODE:-dcp}"
+      TDS_IDENTITY_SERVICE_BASE_URL: http://tds-identity-service:8092/api/identity
+      TDS_IDENTITY_SERVICE_API_KEY: "${TDS_IDENTITY_SERVICE_API_KEY}"
+      TDS_IDENTITY_SERVICE_TIMEOUT_MS: "15000"
+      TDS_IDENTITY_ISSUER_ANCHOR_ON_CHAIN: "${TDS_IDENTITY_ANCHOR_ON_CHAIN:-true}"
+      TDS_IDENTITY_PARTICIPANT_ALIASES: "${TDS_IDENTITY_PARTICIPANT_ALIASES:-tds-provider-participant=${TDS_PROVIDER_DID},tds-consumer-participant=${TDS_CONSUMER_DID}}"
+      TDS_IDENTITY_NEGOTIATION_STRICT_DID: "${TDS_IDENTITY_NEGOTIATION_STRICT_DID:-true}"
+      TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY: "${TDS_IDENTITY_NEGOTIATION_STRICT_IDENTITY:-true}"
+      TDS_IDENTITY_BOOTSTRAP_STRICT: "${TDS_IDENTITY_BOOTSTRAP_STRICT:-true}"
+      TDS_IDENTITY_LOCAL_DISPLAY_NAME: "${TDS_PROVIDER_IDENTITY_DISPLAY_NAME:-Provider Connector}"
+      TDS_IDENTITY_LOCAL_ORGANIZATION_ID: "${TDS_PROVIDER_IDENTITY_ORGANIZATION_ID:-org-provider}"
+      TDS_IDENTITY_LOCAL_ORGANIZATION_NAME: "${TDS_PROVIDER_IDENTITY_ORGANIZATION_NAME:-Provider Org}"
+      TDS_IDENTITY_LOCAL_IDENTITY_TYPE: "${TDS_PROVIDER_IDENTITY_TYPE:-CONNECTOR}"
+      TDS_IDENTITY_LOCAL_FIELDS: "${TDS_PROVIDER_IDENTITY_FIELDS:-role=provider}"
+      TDS_IDENTITY_LOCAL_BOOTSTRAP_CREDENTIAL: "${TDS_IDENTITY_LOCAL_BOOTSTRAP_CREDENTIAL:-true}"
+      TDS_IDENTITY_BUSINESS_AUTH_ENABLED: "${TDS_IDENTITY_BUSINESS_AUTH_ENABLED:-true}"
+      TDS_IDENTITY_BUSINESS_AUTH_MODE: "${TDS_IDENTITY_BUSINESS_AUTH_MODE:-header}"
+      TDS_IDENTITY_BUSINESS_AUTH_ISSUER: "${TDS_IDENTITY_BUSINESS_AUTH_ISSUER:-}"
+      TDS_IDENTITY_BUSINESS_AUTH_JWKS_URL: "${TDS_IDENTITY_BUSINESS_AUTH_JWKS_URL:-}"
+      TDS_IDENTITY_BUSINESS_AUTH_SKIP_PATHS: "${TDS_IDENTITY_BUSINESS_AUTH_SKIP_PATHS:-/tds/status}"
+      TDS_IDENTITY_BUSINESS_AUTH_USER_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_USER_HEADER:-X-TDS-Auth-User}"
+      TDS_IDENTITY_BUSINESS_AUTH_ORG_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_ORG_HEADER:-X-TDS-Auth-Org}"
+      TDS_IDENTITY_BUSINESS_AUTH_ROLES_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_ROLES_HEADER:-X-TDS-Auth-Roles}"
+      TDS_IDENTITY_BUSINESS_AUTH_CONNECTOR_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_CONNECTOR_HEADER:-X-TDS-Auth-Connector}"
+      TDS_IDENTITY_BUSINESS_AUTH_API_KEY_HEADER: "${TDS_IDENTITY_BUSINESS_AUTH_API_KEY_HEADER:-X-TDS-Business-Key}"
+      TDS_IDENTITY_BUSINESS_AUTH_API_KEY: "${TDS_IDENTITY_BUSINESS_AUTH_API_KEY:-}"
+      TDS_WAREHOUSE_ALLOW_INLINE: "${TDS_WAREHOUSE_ALLOW_INLINE:-false}"
       TDS_CONTRACT_ANCHOR_ENABLED: "${TDS_CONTRACT_ANCHOR_ENABLED:-true}"
       TDS_TOKEN_ENABLED: "${TDS_TOKEN_ENABLED:-true}"
       TDS_TOKEN_REWARD_DEFAULT_NODE_ADDRESS: "${TDS_CHAIN_ACCOUNT_ADDRESS:-}"
@@ -152,6 +249,10 @@ services:
       EDC_DATASOURCE_STATE_URL: jdbc:postgresql://tds-edc-postgres:5432/${TDS_EDC_STATE_DB_NAME:-tds_edc}
       EDC_DATASOURCE_STATE_USER: "${TDS_EDC_STATE_DB_USER:-postgres}"
       EDC_DATASOURCE_STATE_PASSWORD: "${TDS_EDC_STATE_DB_PASSWORD}"
+      EDC_IAM_ISSUER_ID: "${TDS_PROVIDER_DID}"
+      EDC_OAUTH_TOKEN_URL: "${TDS_IDENTITY_DCP_STS_URL:-}"
+      EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_ID: "${TDS_IDENTITY_ISSUER_DID:-did:tds:identity-issuer}"
+      EDC_IAM_TRUSTEDISSUER_ISSUER_IDENTITY_CREDENTIAL_TYPE: "${TDS_IDENTITY_TRUSTED_CREDENTIAL_TYPE:-TdsConnectorIdentityCredential}"
     volumes:
       - ./conf/certs:/app/conf/certs:ro
     extra_hosts:
@@ -165,8 +266,10 @@ services:
         condition: service_healthy
       tds-wallet-service:
         condition: service_healthy
+      tds-identity-service:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null && wget --header='x-api-key: $${EDC_API_AUTH_KEY:-password}' -qO- http://127.0.0.1:8182/api/management/tds/status >/dev/null && wget -qO- http://127.0.0.1:8183/api/protocol/.well-known/dspace-version >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8181/api/check/health >/dev/null && wget -qO- http://127.0.0.1:8183/api/protocol/.well-known/dspace-version >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -179,11 +282,69 @@ services:
     image: ${TDS_FRONTEND_IMAGE}
     container_name: tds-frontend
     ports:
-      - "${TDS_FRONTEND_PORT:-8088}:80"
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_FRONTEND_PORT:-8088}:80"
     depends_on:
       tds-edc-connector:
         condition: service_healthy
       tds-wallet-service:
+        condition: service_healthy
+      tds-identity-service:
+        condition: service_healthy
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-enterprise-backend:
+    image: ${TDS_ENTERPRISE_BACKEND_IMAGE}
+    container_name: tds-enterprise-backend
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_ENTERPRISE_BACKEND_PORT:-8096}:8096"
+    environment:
+      SERVER_PORT: 8096
+      TZ: Asia/Shanghai
+      TDS_PRODUCTION_MODE: "${TDS_PRODUCTION_MODE:-true}"
+      SPRING_DATASOURCE_URL: jdbc:mysql://tds-mysql:3306/escb?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "${MYSQL_ROOT_PASSWORD}"
+      SPRING_DATA_REDIS_HOST: tds-redis
+      SPRING_DATA_REDIS_PORT: 6379
+      ENTERPRISE_SECURITY_REQUIRE_AUTHENTICATION: "true"
+      ENTERPRISE_SECURITY_MFA_REQUIRED: "${ENTERPRISE_SECURITY_MFA_REQUIRED:-true}"
+      ENTERPRISE_CALLBACK_SIMULATE_EXAMPLE_ENDPOINT: "${ENTERPRISE_CALLBACK_SIMULATE_EXAMPLE_ENDPOINT:-false}"
+      ENTERPRISE_INTEGRATION_TDS_MANAGEMENT_BASE_URL: http://tds-edc-connector:8182/api/management
+      ENTERPRISE_INTEGRATION_TDS_API_KEY: "${TDS_EDC_API_KEY}"
+      ENTERPRISE_INTEGRATION_TDS_CONNECTOR_ADDRESS: "${TDS_PROVIDER_DID_SERVICE_ENDPOINT}"
+      ENTERPRISE_INTEGRATION_TDS_PROVIDER_DID: "${TDS_PROVIDER_DID}"
+      ENTERPRISE_INTEGRATION_TDS_CONSUMER_DID: "${TDS_CONSUMER_DID}"
+      ENTERPRISE_INTEGRATION_TDS_CONNECTOR_DID: "${TDS_PROVIDER_DID}"
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+      tds-redis:
+        condition: service_healthy
+      tds-edc-connector:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8096/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-enterprise-frontend:
+    image: ${TDS_ENTERPRISE_FRONTEND_IMAGE}
+    container_name: tds-enterprise-frontend
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_ENTERPRISE_FRONTEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      tds-enterprise-backend:
         condition: service_healthy
     networks:
       - dsp-network
@@ -195,6 +356,8 @@ networks:
 
 volumes:
   tds-mysql-data:
+    driver: local
+  tds-redis-data:
     driver: local
   tds-edc-postgres-data:
     driver: local

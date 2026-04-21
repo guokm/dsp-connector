@@ -1,11 +1,11 @@
-# 企业空间应用模块档案 (ENTERPRISE-SPACE-APP AGENT)
+# 企业空间应用项目档案 (ENTERPRISE-SPACE AGENT)
 
 > 更新时间：2026-04-21
-> 本文件记录 `enterprise-space-app` 的长期上下文、业务规则和维护约束。凡是修改本模块的后端服务、前端页面、SQL、身份规则、审批状态机、订阅回调或可信校验逻辑，必须同步更新本文件。
+> 本文件记录 `apps/enterprise-space` 的长期上下文、业务规则和维护约束。凡是修改本模块的后端服务、前端页面、SQL、身份规则、审批状态机、订阅回调或可信校验逻辑，必须同步更新本文件。
 
 ## 1. 模块定位
 
-`enterprise-space-app` 是 TDS 可信数据空间底座之上的企业应用层，定位为：
+`apps/enterprise-space` 是 TDS 可信数据空间底座之上的企业应用层，定位为：
 
 `企业统一身份中心 + 内外部协同门户`
 
@@ -36,10 +36,11 @@
 前端：
 
 1. Next.js
-2. TypeScript
-3. Ant Design
-4. Ant Design ProComponents
-5. Ant Design Charts / ECharts
+2. React 19
+3. TypeScript
+4. Ant Design
+5. Ant Design ProComponents
+6. Ant Design Charts / ECharts
 
 默认运行入口：
 
@@ -395,6 +396,37 @@ API 封装规则：
 2. `start-backend.sh`
 3. `start-frontend.sh`
 4. `verify.sh`
+
+本地启动后端：
+
+```bash
+bash apps/enterprise-space/scripts/start-backend.sh
+```
+
+本地启动前端：
+
+```bash
+bash apps/enterprise-space/scripts/start-frontend.sh
+```
+
+一键验证：
+
+```bash
+bash apps/enterprise-space/scripts/verify.sh
+```
+
+单独构建前端：
+
+```bash
+npm install --prefix apps/enterprise-space/frontend
+npm run build --prefix apps/enterprise-space/frontend
+```
+
+单独构建后端：
+
+```bash
+mvn -q -DskipTests package -f apps/enterprise-space/backend/pom.xml
+```
 
 默认后端数据库：
 

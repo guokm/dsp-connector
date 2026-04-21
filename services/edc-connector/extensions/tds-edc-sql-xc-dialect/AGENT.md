@@ -1,9 +1,38 @@
-# TDS EDC SQL 信创方言模块 (tds-edc-sql-xc-dialect)
+# TDS EDC SQL 信创方言模块项目档案 (TDS-EDC-SQL-XC-DIALECT AGENT)
+
+> 更新时间：2026-04-21
+> 本文件是 `services/edc-connector/extensions/tds-edc-sql-xc-dialect` 的长期上下文入口。凡是修改信创数据库方言、Dameng DDL、lease/upsert/分页/JSON 查询语义、接入方式或验证清单，必须同步更新本文件。
+
+## 项目定位
+
+本模块为 EDC 官方 SQL Store 提供信创数据库方言适配，第一版目标是 Dameng / 达梦数据库。
+
+它当前是旁路模块，尚未加入 `services/edc-connector/pom.xml` 的 `<modules>`，也尚未加入 launcher 依赖，因此不会影响现有构建、镜像和运行方式。它只覆盖 EDC 控制面状态库 `tds_edc`，不处理 `tds_audit`、`tds_wallet`、`tds_identity` 或企业后台业务库。
+
+## 启动方式
+
+当前不随 Connector 默认启动。仅做模块级编译验证时使用：
+
+```bash
+mvn -q -DskipTests package -f services/edc-connector/extensions/tds-edc-sql-xc-dialect/pom.xml
+```
+
+真正启用时，需要先加入父工程 `<modules>`，再加入 launcher 依赖，并确保 Dameng JDBC 驱动进入运行时 classpath。启用步骤见下文“后续接入方式”。
+
+## 技术栈
+
+1. Java 21
+2. Eclipse Dataspace Components 0.16.0 SQL Store SPI
+3. Dameng / 达梦数据库
+4. EDC SQL Lease
+5. 手工 DDL：`src/main/resources/schema/dameng/tds-edc-state-schema.sql`
+6. Maven 模块化接入
 
 ## 职责
-- 为 EDC 官方 SQL Store 提供信创数据库方言适配。
-- 第一版只支持 Dameng / 达梦数据库，配置值为 `tds.edc.sql.xc.kind=dameng`。
-- 只覆盖 EDC 控制面状态库 `tds_edc`，不处理 `tds_audit`、`tds_wallet`、`tds_identity` 或企业后台业务库。
+- 配置值为 `tds.edc.sql.xc.kind=dameng` 时，为 EDC SQL Store 注册 Dameng statements providers。
+- 使用 Dameng `MERGE INTO` 替代 EDC Postgres 默认的 `ON CONFLICT`。
+- 使用 `CLOB` 保存 JSON 文本，避免 Postgres 专属 `::json` / `::jsonb` cast。
+- 提供 Dameng 版 EDC 控制面状态库 DDL。
 
 ## 当前状态
 - 当前模块是旁路模块，尚未加入 `services/edc-connector/pom.xml` 的 `<modules>`。
@@ -148,3 +177,5 @@ TDS Dameng SQL dialect providers initialized for EDC SQL stores.
 - 不要在本模块里改 EDC 状态机或 TDS 业务扩展逻辑。
 - 不要把审计、钱包、身份服务的 MySQL 迁移混入本模块。
 - 如果修改 DDL、lease、upsert、JSON 查询或分页逻辑，必须同步更新本文件的限制和验证清单。
+- 如果本模块正式接入父工程或 launcher，必须同步更新 `services/edc-connector/AGENT.md`、launcher `AGENT.md`、根级 `AGENT.md` 和部署文档。
+- 不允许只修改 statements provider 或 DDL，而让本文件继续描述旧数据库行为。
