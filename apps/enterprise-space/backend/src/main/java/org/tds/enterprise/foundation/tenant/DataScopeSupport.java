@@ -7,11 +7,18 @@ import org.springframework.util.StringUtils;
  * 数据范围判断工具。
  */
 public final class DataScopeSupport {
+    private static final String ROLE_PLATFORM_ADMIN = "ROLE_PLATFORM_ADMIN";
+    private static final String ROLE_APPROVER = "ROLE_APPROVER";
+    private static final String ROLE_PARTNER_ADMIN = "ROLE_PARTNER_ADMIN";
+    private static final String ROLE_ASSET_PUBLISHER = "ROLE_ASSET_PUBLISHER";
+    private static final String ROLE_DATA_APPLICANT = "ROLE_DATA_APPLICANT";
+    private static final String ROLE_SUBSCRIPTION_OPERATOR = "ROLE_SUBSCRIPTION_OPERATOR";
+
     private DataScopeSupport() {
     }
 
     public static boolean isPlatformAdmin(TenantContext context) {
-        return hasAnyRole(context == null ? null : context.roleCodes(), "ROLE_PLATFORM_ADMIN");
+        return hasAnyRole(context == null ? null : context.roleCodes(), ROLE_PLATFORM_ADMIN);
     }
 
     public static boolean shouldFilterByTenant(TenantContext context) {
@@ -22,7 +29,7 @@ public final class DataScopeSupport {
         return context != null
                 && StringUtils.hasText(context.orgId())
                 && !isPlatformAdmin(context)
-                && hasAnyRole(context.roleCodes(), "ROLE_APPROVER", "ROLE_PARTNER_ADMIN");
+                && hasAnyRole(context.roleCodes(), ROLE_APPROVER, ROLE_PARTNER_ADMIN, ROLE_SUBSCRIPTION_OPERATOR);
     }
 
     public static boolean shouldFilterBySelf(TenantContext context) {
@@ -30,7 +37,7 @@ public final class DataScopeSupport {
                 && StringUtils.hasText(context.displayName())
                 && !isPlatformAdmin(context)
                 && !shouldFilterByOrg(context)
-                && hasAnyRole(context.roleCodes(), "ROLE_ASSET_PUBLISHER");
+                && hasAnyRole(context.roleCodes(), ROLE_ASSET_PUBLISHER, ROLE_DATA_APPLICANT);
     }
 
     private static boolean hasAnyRole(List<String> roleCodes, String... expectedRoles) {

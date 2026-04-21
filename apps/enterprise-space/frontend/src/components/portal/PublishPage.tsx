@@ -1,7 +1,7 @@
 "use client";
 
-import { DeleteOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from "@ant-design/icons";
-import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { DeleteOutlined, PlusOutlined, SyncOutlined } from "@ant-design/icons";
+import { App, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import type { TabsProps } from "antd";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,7 +20,7 @@ import {
   updateAssetDraft,
   withdrawPublishOrder
 } from "@/lib/api/asset";
-import { createPublishOrder, getPublishOrderList } from "@/lib/api/portal";
+import { getPublishOrderList } from "@/lib/api/portal";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
 import { AssetDraft, AssetDraftField, AssetPublishSummary, CatalogSyncRecord, MeProfile } from "@/lib/types";
@@ -47,7 +47,7 @@ type DraftFieldFormValues = {
 };
 
 type PublishOrderFormValues = {
-  assetName: string;
+  draftId: string;
   policyTemplateCode?: string;
   contractTemplateCode?: string;
 };
@@ -86,6 +86,9 @@ export function PublishPage() {
   const [activeTab, setActiveTab] = useState("orders");
   const [fieldRecords, setFieldRecords] = useState<AssetDraftField[]>([]);
   const [selectedDraft, setSelectedDraft] = useState<AssetDraft | null>(null);
+  const selectedPublishDraftId = Form.useWatch("draftId", orderForm);
+  const publishableDrafts = drafts.filter((draft) => draft.status !== "PUBLISHED");
+  const selectedPublishDraft = drafts.find((draft) => draft.draftId === selectedPublishDraftId);
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -120,7 +123,10 @@ export function PublishPage() {
     try {
       const values = await orderForm.validateFields();
       setOrderSubmitting(true);
-      await createPublishOrder(values);
+      await submitAssetPublish(values.draftId, {
+        policyTemplateCode: values.policyTemplateCode,
+        contractTemplateCode: values.contractTemplateCode
+      });
       message.success("发布单已创建，并进入审批待办");
       orderForm.resetFields();
       setOrderOpen(false);
@@ -132,6 +138,16 @@ export function PublishPage() {
     } finally {
       setOrderSubmitting(false);
     }
+  }
+
+  function openPublishSubmitModal(draft?: AssetDraft) {
+    orderForm.resetFields();
+    orderForm.setFieldsValue({
+      draftId: draft?.draftId,
+      policyTemplateCode: "POLICY_STANDARD_INTERNAL",
+      contractTemplateCode: "CONTRACT_EXCHANGE_DEFAULT"
+    });
+    setOrderOpen(true);
   }
 
   async function handleSaveDraft() {
@@ -159,16 +175,6 @@ export function PublishPage() {
       }
     } finally {
       setDraftSubmitting(false);
-    }
-  }
-
-  async function handleSubmitDraft(draftId: string) {
-    try {
-      await submitAssetPublish(draftId);
-      message.success("草稿已提交发布审批");
-      await loadPage();
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : "草稿提交失败");
     }
   }
 
@@ -294,20 +300,16 @@ export function PublishPage() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <div>
                 <div className="section-title">发布单列表</div>
-                <div className="section-caption">支持快速建单、模板绑定、撤回发布和重新发起发布。</div>
+                <div className="section-caption">发布单从资产草稿提交生成，支持模板绑定、撤回发布和重新发起发布。</div>
               </div>
             <Button
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
-                orderForm.setFieldsValue({
-                  policyTemplateCode: "POLICY_STANDARD_INTERNAL",
-                  contractTemplateCode: "CONTRACT_EXCHANGE_DEFAULT"
-                });
-                setOrderOpen(true);
+                openPublishSubmitModal();
               }}
             >
-              快速建单
+              选择草稿提交发布
             </Button>
           </div>
           <Table
@@ -317,6 +319,8 @@ export function PublishPage() {
             dataSource={publishOrders}
             columns={[
               { title: "发布单号", dataIndex: "publishOrderNo", width: 180 },
+              { title: "草稿编号", dataIndex: "draftId", width: 150, render: (value: string | null) => value || "-" },
+              { title: "底座资产编号", dataIndex: "assetId", width: 170, render: (value: string | null) => value || "-" },
               { title: "资产名称", dataIndex: "assetName" },
               { title: "提交人", dataIndex: "submitter", width: 120 },
               { title: "审批状态", dataIndex: "status", width: 120 },
@@ -463,8 +467,13 @@ export function PublishPage() {
                       <Button size="small" onClick={() => void handleOpenFieldModal(record)}>
                         字段管理
                       </Button>
-                      <Button size="small" type="primary" onClick={() => void handleSubmitDraft(record.draftId)}>
-                        提交发布
+                      <Button
+                        size="small"
+                        type="primary"
+                        disabled={record.status === "PUBLISHED"}
+                        onClick={() => openPublishSubmitModal(record)}
+                      >
+                        {record.status === "PUBLISHED" ? "已提交" : "选择模板提交"}
                       </Button>
                       <Button
                         size="small"
@@ -495,7 +504,7 @@ export function PublishPage() {
       <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
 
       <Modal
-        title="快速新建发布单"
+        title="选择资产草稿并提交发布"
         open={orderOpen}
         confirmLoading={orderSubmitting}
         onOk={() => void handleCreatePublishOrder()}
@@ -503,17 +512,38 @@ export function PublishPage() {
           setOrderOpen(false);
           orderForm.resetFields();
         }}
-        okText="提交"
+        okText="提交发布"
         cancelText="取消"
+        width={680}
       >
         <Form form={orderForm} layout="vertical">
           <Form.Item
-            name="assetName"
-            label="资产名称"
-            rules={[{ required: true, message: "请输入需要发布的资产名称" }]}
+            name="draftId"
+            label="发布资产草稿"
+            rules={[{ required: true, message: "请选择需要发布的资产草稿" }]}
           >
-            <Input placeholder="例如：联合风控命中画像" maxLength={64} />
+            <Select
+              showSearch
+              placeholder="选择一个资产草稿提交发布"
+              optionFilterProp="label"
+              options={publishableDrafts.map((item) => ({
+                label: `${item.assetName} / ${item.draftId} / ${item.themeDomain}`,
+                value: item.draftId
+              }))}
+            />
           </Form.Item>
+          {selectedPublishDraft ? (
+            <div style={{ marginTop: -8, marginBottom: 16, padding: 12, border: "1px solid #E5E6EB", borderRadius: 8, background: "#F8FAFD" }}>
+              <Descriptions size="small" column={2}>
+                <Descriptions.Item label="资产名称">{selectedPublishDraft.assetName}</Descriptions.Item>
+                <Descriptions.Item label="草稿编号">{selectedPublishDraft.draftId}</Descriptions.Item>
+                <Descriptions.Item label="主题域">{selectedPublishDraft.themeDomain}</Descriptions.Item>
+                <Descriptions.Item label="交付方式">{selectedPublishDraft.deliveryMode}</Descriptions.Item>
+                <Descriptions.Item label="责任人">{selectedPublishDraft.ownerName}</Descriptions.Item>
+                <Descriptions.Item label="字段数">{selectedPublishDraft.fieldCount}</Descriptions.Item>
+              </Descriptions>
+            </div>
+          ) : null}
           <Form.Item name="policyTemplateCode" label="策略模板">
             <Select options={policyTemplateOptions} placeholder="不选则后端按敏感级别自动匹配" allowClear />
           </Form.Item>

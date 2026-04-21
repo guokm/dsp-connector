@@ -5,6 +5,8 @@ package org.tds.enterprise.domain.portal.contract.vo;
  */
 public record AssetPublishSummaryVO(
         String publishOrderNo,
+        String draftId,
+        String assetId,
         String assetName,
         String submitter,
         String status,

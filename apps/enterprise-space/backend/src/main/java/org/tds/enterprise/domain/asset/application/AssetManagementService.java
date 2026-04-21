@@ -96,6 +96,9 @@ public class AssetManagementService {
         if (draft == null) {
             throw new BusinessException("未找到待提交的资产草稿");
         }
+        if ("PUBLISHED".equalsIgnoreCase(draft.getStatus())) {
+            throw new BusinessException("该资产草稿已提交过发布，请在发布单列表中撤回或重新发起");
+        }
         var publishOrder = portalRepository.createPublishOrder(
                 draft.getAssetName(),
                 context.displayName(),

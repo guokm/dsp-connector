@@ -279,6 +279,8 @@ export type CatalogTemplate = {
  */
 export type AssetPublishSummary = {
   publishOrderNo: string;
+  draftId: string | null;
+  assetId: string | null;
   assetName: string;
   submitter: string;
   status: string;
@@ -295,6 +297,7 @@ export type AssetPublishSummary = {
  */
 export type ApplicationOrderSummary = {
   applicationOrderNo: string;
+  assetId: string | null;
   assetName: string;
   applicant: string;
   approvalStatus: string;
@@ -848,7 +851,9 @@ export type IntegrationAuditRecord = {
  * 新建业务单据请求参数。
  */
 export type CreateBusinessOrderRequest = {
-  assetName: string;
+  draftId?: string;
+  assetId?: string;
+  assetName?: string;
   policyTemplateCode?: string;
   contractTemplateCode?: string;
   executionType?: "EXCHANGE" | "SUBSCRIPTION";

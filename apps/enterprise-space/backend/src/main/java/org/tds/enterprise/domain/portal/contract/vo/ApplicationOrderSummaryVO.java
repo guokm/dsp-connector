@@ -5,6 +5,7 @@ package org.tds.enterprise.domain.portal.contract.vo;
  */
 public record ApplicationOrderSummaryVO(
         String applicationOrderNo,
+        String assetId,
         String assetName,
         String applicant,
         String approvalStatus,

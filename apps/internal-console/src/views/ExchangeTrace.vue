@@ -25,6 +25,7 @@ const detailVisible = ref(false)
 const selectedRow = ref(null)
 const providerTotal = ref(0)
 const consumerTotal = ref(0)
+const lookupNotices = ref([])
 
 const filters = ref(defaultFilters())
 
@@ -120,7 +121,7 @@ const querySummary = computed(() => {
 const providerQueryText = computed(() => describeQuery('Provider', providerEventQuery.value))
 const consumerQueryText = computed(() => describeQuery('Consumer', consumerEventQuery.value))
 
-async function load() {
+async function load(page = currentPage.value) {
   loading.value = true
   detailVisible.value = false
   selectedRow.value = null
@@ -132,23 +133,9 @@ async function load() {
   consumerTransfer.value = null
   providerTotal.value = 0
   consumerTotal.value = 0
+  lookupNotices.value = []
 
   try {
-    const [negotiationResult, transferResult] = await Promise.allSettled([
-      filters.value.negotiationId ? getNegotiation(filters.value.negotiationId) : Promise.resolve(null),
-      filters.value.transferId ? getTransfer(filters.value.transferId) : Promise.resolve(null),
-    ])
-
-    consumerNegotiation.value = negotiationResult.status === 'fulfilled' ? negotiationResult.value : null
-    consumerTransfer.value = transferResult.status === 'fulfilled' ? transferResult.value : null
-
-    if (negotiationResult.status === 'rejected') {
-      ElMessage.warning(`读取谈判详情失败: ${extractError(negotiationResult.reason)}`)
-    }
-    if (transferResult.status === 'rejected') {
-      ElMessage.warning(`读取传输详情失败: ${extractError(transferResult.reason)}`)
-    }
-
     const consumerQuery = buildConsumerEventQuery(page)
     const initialProviderQuery = buildProviderEventQuery(page)
     consumerEventQuery.value = consumerQuery
@@ -174,6 +161,8 @@ async function load() {
     if (consumerEventsResult.status === 'rejected') {
       ElMessage.warning(`读取 Consumer 交换日志失败: ${extractError(consumerEventsResult.reason)}`)
     }
+
+    await enrichManagementDetails(nextProviderEvents, nextConsumerEvents)
 
     const bridgedAssetId = firstNonBlank(
       resolvedIds.value.assetId,
@@ -203,6 +192,7 @@ async function load() {
 
     providerEvents.value = nextProviderEvents
     consumerEvents.value = nextConsumerEvents
+    addEmptyTraceNotice(nextProviderEvents, nextConsumerEvents)
     currentPage.value = page
   } catch (error) {
     ElMessage.error(`读取交换追踪失败: ${extractError(error)}`)
@@ -275,6 +265,70 @@ function openDetail(row) {
 
 function handlePageChange(page) {
   load(page)
+}
+
+async function enrichManagementDetails(providerItems, consumerItems) {
+  const events = [...(providerItems || []), ...(consumerItems || [])]
+  const shouldFetchNegotiation = shouldFetchDetail(filters.value.negotiationId, 'negotiationId', events)
+  const shouldFetchTransfer = shouldFetchDetail(filters.value.transferId, 'transferId', events)
+
+  if (!shouldFetchNegotiation && !shouldFetchTransfer) {
+    return
+  }
+
+  const [negotiationResult, transferResult] = await Promise.allSettled([
+    shouldFetchNegotiation ? getNegotiation(filters.value.negotiationId) : Promise.resolve(null),
+    shouldFetchTransfer ? getTransfer(filters.value.transferId) : Promise.resolve(null),
+  ])
+
+  consumerNegotiation.value = negotiationResult.status === 'fulfilled' ? negotiationResult.value : null
+  consumerTransfer.value = transferResult.status === 'fulfilled' ? transferResult.value : null
+
+  handleLookupFailure('谈判', filters.value.negotiationId, negotiationResult)
+  handleLookupFailure('传输', filters.value.transferId, transferResult)
+}
+
+function shouldFetchDetail(id, key, events) {
+  const normalizedId = `${id || ''}`.trim()
+  if (!normalizedId) {
+    return false
+  }
+
+  return (events || []).some((item) => `${item?.[key] || ''}`.trim() === normalizedId)
+}
+
+function handleLookupFailure(label, id, result) {
+  if (!id || result.status !== 'rejected') {
+    return
+  }
+
+  if (isNotFoundError(result.reason)) {
+    lookupNotices.value.push(`${label} ID ${id} 不存在，已继续按该 ID 查询交换日志。`)
+    return
+  }
+
+  ElMessage.warning(`读取${label}详情失败: ${extractError(result.reason)}`)
+}
+
+function isNotFoundError(error) {
+  return Number(error?.response?.status) === 404
+}
+
+function addEmptyTraceNotice(providerItems, consumerItems) {
+  if ((providerItems || []).length || (consumerItems || []).length) {
+    return
+  }
+
+  const query = firstNonBlank(
+    filters.value.negotiationId && `谈判 ID ${filters.value.negotiationId}`,
+    filters.value.transferId && `传输 ID ${filters.value.transferId}`,
+    filters.value.contractId && `合同 ID ${filters.value.contractId}`,
+    filters.value.assetId && `资产 ID ${filters.value.assetId}`,
+  )
+
+  if (query) {
+    lookupNotices.value.push(`${query} 没有匹配到交换事件，请确认输入的是实际生成的 ID。`)
+  }
 }
 
 function rowIndex(index) {
@@ -401,6 +455,17 @@ onMounted(load)
             <span class="chip">{{ querySummary }}</span>
             <span class="chip">{{ providerQueryText }}</span>
             <span class="chip">{{ consumerQueryText }}</span>
+          </div>
+
+          <div v-if="lookupNotices.length" class="trace-notices">
+            <el-alert
+              v-for="notice in lookupNotices"
+              :key="notice"
+              :title="notice"
+              type="warning"
+              :closable="false"
+              show-icon
+            />
           </div>
         </div>
       </article>
@@ -541,6 +606,12 @@ onMounted(load)
   background: rgba(15, 71, 55, 0.08);
   color: #35584d;
   font-size: 13px;
+}
+
+.trace-notices {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .trace-table {

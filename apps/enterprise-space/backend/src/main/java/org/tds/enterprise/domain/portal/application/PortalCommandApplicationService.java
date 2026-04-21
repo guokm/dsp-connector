@@ -1,6 +1,7 @@
 package org.tds.enterprise.domain.portal.application;
 
 import org.springframework.stereotype.Service;
+import org.tds.enterprise.domain.catalog.infrastructure.persistence.repository.CatalogRepository;
 import org.tds.enterprise.domain.applicationform.infrastructure.persistence.repository.ApplicationFormRepository;
 import org.tds.enterprise.domain.audit.application.AuditTrailService;
 import org.tds.enterprise.domain.portal.contract.dto.CreateApplicationOrderDTO;
@@ -9,6 +10,7 @@ import org.tds.enterprise.domain.portal.contract.vo.ApplicationOrderSummaryVO;
 import org.tds.enterprise.domain.portal.contract.vo.AssetPublishSummaryVO;
 import org.tds.enterprise.domain.portal.infrastructure.persistence.repository.PortalRepository;
 import org.tds.enterprise.domain.trust.application.TrustAccessGuardService;
+import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.domain.workflow.infrastructure.persistence.repository.WorkflowRepository;
 import org.tds.enterprise.foundation.exception.UnauthorizedException;
 import org.tds.enterprise.foundation.tenant.TenantContextHolder;
@@ -20,6 +22,7 @@ import org.tds.enterprise.foundation.tenant.TenantContextHolder;
 public class PortalCommandApplicationService {
     private final PortalRepository portalRepository;
     private final WorkflowRepository workflowRepository;
+    private final CatalogRepository catalogRepository;
     private final ApplicationFormRepository applicationFormRepository;
     private final AuditTrailService auditTrailService;
     private final TrustAccessGuardService trustAccessGuardService;
@@ -27,11 +30,13 @@ public class PortalCommandApplicationService {
     public PortalCommandApplicationService(
             PortalRepository portalRepository,
             WorkflowRepository workflowRepository,
+            CatalogRepository catalogRepository,
             ApplicationFormRepository applicationFormRepository,
             AuditTrailService auditTrailService,
             TrustAccessGuardService trustAccessGuardService) {
         this.portalRepository = portalRepository;
         this.workflowRepository = workflowRepository;
+        this.catalogRepository = catalogRepository;
         this.applicationFormRepository = applicationFormRepository;
         this.auditTrailService = auditTrailService;
         this.trustAccessGuardService = trustAccessGuardService;
@@ -55,14 +60,22 @@ public class PortalCommandApplicationService {
 
     public ApplicationOrderSummaryVO createApplicationOrder(CreateApplicationOrderDTO command) {
         var context = requireAuthenticatedContext();
+        var catalogAsset = catalogRepository.findDetail(command.assetId());
+        if (catalogAsset == null) {
+            throw new BusinessException("请选择有效目录资产后再创建申请单");
+        }
+        if ("OFFLINE".equalsIgnoreCase(catalogAsset.governanceStatus()) || "FROZEN".equalsIgnoreCase(catalogAsset.governanceStatus())) {
+            throw new BusinessException("当前目录资产已冻结或下线，不能创建申请单");
+        }
         var accessGrant = trustAccessGuardService.requireCurrentUserTrustedAccess(
                 context,
                 "tds-application-api",
                 "application:create",
                 "DATA_APPLICATION",
-                command.assetName());
+                command.assetId());
         var result = portalRepository.createApplicationOrder(
-                command.assetName(),
+                command.assetId(),
+                catalogAsset.assetName(),
                 context.displayName(),
                 context.tenantId(),
                 context.orgId(),

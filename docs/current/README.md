@@ -1,7 +1,7 @@
 # TDS 可信数据空间底座 V1.0 文档总索引
 
 这套 current 文档只描述“当前仓库已经实现、能部署、能验证”的内容。  
-生产建设规划放到 `docs/roadmap`，历史材料放到 `docs/archive`。
+生产建设规划放到 `docs/roadmap`。
 
 ## 0. 生产 P0 基线
 
@@ -10,7 +10,6 @@
 1. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
 2. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
 3. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
-4. [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
 
 这组文档回答：
 
@@ -30,16 +29,18 @@
 建议阅读顺序：
 
 1. [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/开发人员详细指南.md)
-2. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
-3. [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
-4. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
-5. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+2. [企业协同空间与可信数据空间交互说明](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间与可信数据空间交互说明.md)
+3. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
+4. [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
+5. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
+6. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
 
 这组文档回答：
 
 1. 这个底座到底是什么
-2. EDC、自定义扩展、钱包、区块链、前端、SDK 是怎么拼起来的
-3. 当前 P0 生产基线已经补齐到哪里
+2. 企业协同空间和可信数据空间如何分工与交互
+3. EDC、自定义扩展、钱包、区块链、前端、SDK 是怎么拼起来的
+4. 当前 P0 生产基线已经补齐到哪里
 
 ## 2. 接口与系统对接
 
@@ -82,11 +83,10 @@
 建议阅读顺序：
 
 1. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
-2. [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
-3. [APISIX代理部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/APISIX代理部署指南.md)
-4. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
-5. [服务器部署与联盟链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/服务器部署与联盟链说明.md)
-6. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+2. [APISIX代理部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/APISIX代理部署指南.md)
+3. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
+4. [服务器部署与联盟链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/服务器部署与联盟链说明.md)
+5. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
 
 这组文档回答：
 
@@ -137,18 +137,19 @@
 如果你是第一次接手这套底座，推荐这样读：
 
 1. 先读 [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/开发人员详细指南.md)
-2. 再读 [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
-3. 想理解官方底层，就读 [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
-4. 然后读 [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
-5. 再读 [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口总览与存储说明.md)
-6. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
-7. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口预留与缺失功能补录说明.md)
-8. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow脚本操作说明.md)
-9. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow接口手工调用清单.md)
-10. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/开链与关链流程实测对比.md)
-11. 要上生产 Linux 就读 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
-12. 要上测试环境就读 [Linux部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/Linux部署指南.md)
-13. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
+2. 再读 [企业协同空间与可信数据空间交互说明](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间与可信数据空间交互说明.md)
+3. 再读 [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
+4. 想理解官方底层，就读 [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
+5. 然后读 [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
+6. 再读 [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口总览与存储说明.md)
+7. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
+8. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口预留与缺失功能补录说明.md)
+9. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow脚本操作说明.md)
+10. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow接口手工调用清单.md)
+11. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/开链与关链流程实测对比.md)
+12. 要上生产 Linux 就读 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
+13. 要上测试环境也按 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md) 和 [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md) 执行，只是 `.env` 使用测试域名、测试镜像和测试密钥。
+14. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 

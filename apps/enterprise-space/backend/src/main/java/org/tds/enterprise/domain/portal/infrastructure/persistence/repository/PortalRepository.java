@@ -269,6 +269,7 @@ public class PortalRepository {
 
     @Transactional
     public ApplicationOrderSummaryVO createApplicationOrder(
+            String assetId,
             String assetName,
             String applicant,
             String tenantId,
@@ -282,6 +283,7 @@ public class PortalRepository {
         entity.setApplicationOrderNo(nextBusinessNo("APP"));
         entity.setTenantId(tenantId);
         entity.setOrgId(orgId);
+        entity.setAssetId(assetId);
         entity.setAssetName(assetName);
         entity.setApplicant(applicant);
         entity.setApprovalStatus("审批中");
@@ -404,6 +406,8 @@ public class PortalRepository {
     private AssetPublishSummaryVO toPublishSummary(AssetPublishOrderEntity entity) {
         return new AssetPublishSummaryVO(
                 entity.getPublishOrderNo(),
+                entity.getDraftId(),
+                entity.getAssetId(),
                 entity.getAssetName(),
                 entity.getSubmitter(),
                 entity.getApprovalStatus(),
@@ -418,6 +422,7 @@ public class PortalRepository {
     private ApplicationOrderSummaryVO toApplicationSummary(DataApplicationOrderEntity entity) {
         return new ApplicationOrderSummaryVO(
                 entity.getApplicationOrderNo(),
+                entity.getAssetId(),
                 entity.getAssetName(),
                 entity.getApplicant(),
                 entity.getApprovalStatus(),

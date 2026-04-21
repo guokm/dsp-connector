@@ -15,6 +15,7 @@ import {
   updateApplicationAttachment,
   updateApplicationItem
 } from "@/lib/api/application-form";
+import { getCatalogList } from "@/lib/api/catalog";
 import { createApplicationOrder, getApplicationOrderList } from "@/lib/api/portal";
 import { getSubscriptionEndpointList } from "@/lib/api/subscription";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
@@ -24,12 +25,14 @@ import {
   ApplicationDetail,
   ApplicationItem,
   ApplicationOrderSummary,
+  CatalogAsset,
   MeProfile,
   SubscriptionEndpoint
 } from "@/lib/types";
 
 type ApplicationOrderFormValues = {
-  assetName: string;
+  assetId: string;
+  assetName?: string;
   executionType: "EXCHANGE" | "SUBSCRIPTION";
   subscriptionEndpointId?: string;
   subscriptionScheduleExpression?: string;
@@ -46,9 +49,11 @@ export function ApplicationPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<MeProfile | null>(getProfile());
   const [records, setRecords] = useState<ApplicationOrderSummary[]>([]);
+  const [catalogAssets, setCatalogAssets] = useState<CatalogAsset[]>([]);
   const [subscriptionEndpoints, setSubscriptionEndpoints] = useState<SubscriptionEndpoint[]>([]);
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -58,6 +63,8 @@ export function ApplicationPage() {
   const [editingItem, setEditingItem] = useState<ApplicationItem | null>(null);
   const [editingAttachment, setEditingAttachment] = useState<ApplicationAttachment | null>(null);
   const executionType = Form.useWatch("executionType", orderForm);
+  const selectedAssetId = Form.useWatch("assetId", orderForm);
+  const selectedCatalogAsset = catalogAssets.find((item) => item.assetId === selectedAssetId);
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -108,11 +115,39 @@ export function ApplicationPage() {
     }
   }
 
+  async function loadCatalogAssets() {
+    setCatalogLoading(true);
+    try {
+      const page = await getCatalogList({
+        pageNo: 1,
+        pageSize: 100,
+        governanceStatus: "ACTIVE"
+      });
+      setCatalogAssets(page.records);
+      const currentAssetId = orderForm.getFieldValue("assetId");
+      if (!currentAssetId && page.records[0]) {
+        orderForm.setFieldsValue({
+          assetId: page.records[0].assetId,
+          assetName: page.records[0].assetName
+        });
+      }
+    } catch (error) {
+      setCatalogAssets([]);
+      message.error(error instanceof Error ? error.message : "目录资产加载失败");
+    } finally {
+      setCatalogLoading(false);
+    }
+  }
+
   async function handleCreate() {
     try {
       const values = await orderForm.validateFields();
       setCreating(true);
-      const order = await createApplicationOrder(values);
+      const selectedAsset = catalogAssets.find((item) => item.assetId === values.assetId);
+      const order = await createApplicationOrder({
+        ...values,
+        assetName: selectedAsset?.assetName || values.assetName || values.assetId
+      });
       message.success("申请单已创建，并进入数据运营审批");
       orderForm.resetFields();
       setOpen(false);
@@ -376,15 +411,17 @@ export function ApplicationPage() {
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
+              orderForm.resetFields();
               orderForm.setFieldsValue({
                 executionType: "EXCHANGE",
                 subscriptionScheduleExpression: "0 0 * * *"
               });
               void loadSubscriptionEndpoints();
+              void loadCatalogAssets();
               setOpen(true);
             }}
           >
-            新建申请单
+            选择资产建单
           </Button>
         </div>
         <Table
@@ -394,6 +431,7 @@ export function ApplicationPage() {
           dataSource={records}
           columns={[
             { title: "申请单号", dataIndex: "applicationOrderNo", width: 200 },
+            { title: "资产编号", dataIndex: "assetId", width: 160, render: (value: string | null) => value || "-" },
             { title: "资产名称", dataIndex: "assetName" },
             { title: "申请人", dataIndex: "applicant", width: 120 },
             {
@@ -430,7 +468,7 @@ export function ApplicationPage() {
       </Card>
 
       <Modal
-        title="新建数据申请单"
+        title="选择申请资产并建单"
         open={open}
         confirmLoading={creating}
         onOk={() => void handleCreate()}
@@ -438,17 +476,47 @@ export function ApplicationPage() {
           setOpen(false);
           orderForm.resetFields();
         }}
-        okText="提交"
+        okText="提交申请"
         cancelText="取消"
+        width={680}
       >
         <Form form={orderForm} layout="vertical">
           <Form.Item
-            name="assetName"
-            label="资产名称"
-            rules={[{ required: true, message: "请输入需要申请的资产名称" }]}
+            name="assetId"
+            label="申请资产"
+            rules={[{ required: true, message: "请选择需要申请的目录资产" }]}
           >
-            <Input placeholder="例如：客户经营评分标签" maxLength={64} />
+            <Select
+              showSearch
+              loading={catalogLoading}
+              placeholder="选择要申请的数据目录资产"
+              optionFilterProp="label"
+              options={catalogAssets.map((item) => ({
+                label: `${item.assetName} / ${item.assetId} / ${item.providerName}`,
+                value: item.assetId
+              }))}
+              onChange={(value) => {
+                const asset = catalogAssets.find((item) => item.assetId === value);
+                orderForm.setFieldsValue({ assetName: asset?.assetName || "" });
+              }}
+            />
           </Form.Item>
+          <Form.Item name="assetName" hidden>
+            <Input />
+          </Form.Item>
+          {selectedCatalogAsset ? (
+            <div style={{ marginTop: -8, marginBottom: 16, padding: 12, border: "1px solid #E5E6EB", borderRadius: 8, background: "#F8FAFD" }}>
+              <Descriptions size="small" column={2}>
+                <Descriptions.Item label="资产名称">{selectedCatalogAsset.assetName}</Descriptions.Item>
+                <Descriptions.Item label="资产编号">{selectedCatalogAsset.assetId}</Descriptions.Item>
+                <Descriptions.Item label="提供方">{selectedCatalogAsset.providerName}</Descriptions.Item>
+                <Descriptions.Item label="主题域">{selectedCatalogAsset.themeDomain}</Descriptions.Item>
+                <Descriptions.Item label="敏感级别">{selectedCatalogAsset.sensitivityLevel}</Descriptions.Item>
+                <Descriptions.Item label="申请状态">{selectedCatalogAsset.applyStatus}</Descriptions.Item>
+                <Descriptions.Item label="治理状态">{selectedCatalogAsset.governanceStatus}</Descriptions.Item>
+              </Descriptions>
+            </div>
+          ) : null}
           <Form.Item name="executionType" label="审批通过后执行方式" initialValue="EXCHANGE">
             <Select
               options={[

@@ -39,8 +39,7 @@
 2. React 19
 3. TypeScript
 4. Ant Design
-5. Ant Design ProComponents
-6. Ant Design Charts / ECharts
+5. 本模块当前不依赖 `@ant-design/pro-components` 和 `@ant-design/charts`；首页图表使用轻量 SVG/CSS 实现，避免菜单页面 dev 首次编译过慢。
 
 默认运行入口：
 
@@ -197,6 +196,7 @@ Controller 只接收入参和声明接口，业务编排必须下沉到 applicat
 5. STS 授权只允许基于可用 VC 凭证签发，默认本地生成 Bearer token、hash 和 fingerprint。
 6. `TrustAccessGuardService` 是所有触达可信数据空间能力的伙伴访问守卫，不能绕过。
 7. 内部员工走企业 IAM 信任域旁路，但仍需保留审计上下文。
+8. 用户侧“我的可信身份”“我的钱包”和伙伴机构“机构钱包”尚未完整页面化；待建设设计见 `docs/roadmap/企业协同空间可信身份与钱包功能设计.md`。
 
 ## 6. 安全、会话与幂等
 
@@ -292,6 +292,12 @@ API 封装规则：
 5. 治理中心接口放 `src/lib/api/governance.ts`。
 6. 订阅接口放 `src/lib/api/subscription.ts`。
 7. 新增后端字段必须同步补 TypeScript 类型，不允许依赖 `any` 绕过。
+
+前端性能规则：
+
+1. `npm run dev` 通过 `frontend/scripts/dev-with-warmup.mjs` 启动 Next dev，并在 Ready 后预热 `/home`、`/catalog`、`/applications`、`/publish`、`/approvals`、`/tenant`、`/partners`、`/subscriptions`、`/governance`、`/audit`，避免左侧菜单首次点击时才触发路由编译。
+2. `ConsoleShell` 会在浏览器空闲时预取菜单路由，并用 5 分钟 `sessionStorage` 缓存菜单和通知数据；修改菜单、通知或路由逻辑时必须同步检查这段缓存和预取逻辑。
+3. 首页和菜单页不要重新引入重量级图表库；确需引入时必须说明首屏和 dev 编译影响，并同步更新本文件。
 
 治理中心当前包含：
 
@@ -409,6 +415,8 @@ bash apps/enterprise-space/scripts/start-backend.sh
 bash apps/enterprise-space/scripts/start-frontend.sh
 ```
 
+说明：`start-frontend.sh` 内部执行 `npm run dev`，当前会使用 `frontend/scripts/dev-with-warmup.mjs` 做菜单路由预热；如果绕过该脚本直接执行 `next dev`，开发环境下每个菜单首次点击仍可能出现按需编译耗时。
+
 一键验证：
 
 ```bash
@@ -437,6 +445,14 @@ mvn -q -DskipTests package -f apps/enterprise-space/backend/pom.xml
 5. Password：`rootroot`
 
 ## 12. 最近一次逻辑变更摘要
+
+2026-04-21，前端菜单访问性能调整：
+
+1. `frontend/package.json` 的 `dev` 脚本改为 `node scripts/dev-with-warmup.mjs`。
+2. 新增 `frontend/scripts/dev-with-warmup.mjs`，Next dev Ready 后自动预热 10 个控制台菜单路由。
+3. `ConsoleShell` 新增菜单路由空闲预取，并对菜单和通知加 5 分钟 `sessionStorage` 缓存。
+4. 首页移除 `@ant-design/charts`，改为轻量 SVG/CSS 趋势图和环形图。
+5. 前端移除未使用的 `@ant-design/pro-components`，降低本地 dev 编译依赖量。
 
 2026-04-20，本模块已按最新业务逻辑补全上下文：
 

@@ -19,6 +19,16 @@ import org.tds.enterprise.foundation.tenant.TenantContextHolder;
 @Component
 public class ApiAccessControlFilter extends OncePerRequestFilter {
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+    private static final String ROLE_PLATFORM_ADMIN = "ROLE_PLATFORM_ADMIN";
+    private static final String ROLE_APPROVER = "ROLE_APPROVER";
+    private static final String ROLE_PARTNER_ADMIN = "ROLE_PARTNER_ADMIN";
+    private static final String ROLE_ASSET_PUBLISHER = "ROLE_ASSET_PUBLISHER";
+    private static final String ROLE_TENANT_ADMIN = "ROLE_TENANT_ADMIN";
+    private static final String ROLE_DATA_APPLICANT = "ROLE_DATA_APPLICANT";
+    private static final String ROLE_GOVERNANCE_MANAGER = "ROLE_GOVERNANCE_MANAGER";
+    private static final String ROLE_TRUST_MANAGER = "ROLE_TRUST_MANAGER";
+    private static final String ROLE_SUBSCRIPTION_OPERATOR = "ROLE_SUBSCRIPTION_OPERATOR";
+    private static final String ROLE_AUDITOR = "ROLE_AUDITOR";
 
     private static final List<String> PUBLIC_PATHS = List.of(
             "/actuator/**",
@@ -67,29 +77,55 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
      * 当前先用轻量级路径-角色映射做服务端收口，后续可继续下沉到按钮和数据范围权限。
      */
     private boolean hasAccess(String requestPath, List<String> roleCodes) {
-        if (hasAnyRole(roleCodes, "ROLE_PLATFORM_ADMIN")) {
+        if (hasAnyRole(roleCodes, ROLE_PLATFORM_ADMIN)) {
             return true;
         }
         if (match(requestPath, "/api/enterprise-space/approvals/**") || match(requestPath, "/api/enterprise-space/workflow-instance/**")) {
-            return hasAnyRole(roleCodes, "ROLE_APPROVER");
+            return hasAnyRole(roleCodes, ROLE_APPROVER);
         }
         if (match(requestPath, "/api/enterprise-space/asset-draft/**") || match(requestPath, "/api/enterprise-space/assets/publish/**")) {
-            return hasAnyRole(roleCodes, "ROLE_PARTNER_ADMIN", "ROLE_ASSET_PUBLISHER");
+            return hasAnyRole(roleCodes, ROLE_PARTNER_ADMIN, ROLE_ASSET_PUBLISHER, ROLE_GOVERNANCE_MANAGER);
+        }
+        if (match(requestPath, "/api/enterprise-space/applications/**")
+                || match(requestPath, "/api/enterprise-space/application-form/**")) {
+            return hasAnyRole(roleCodes, ROLE_DATA_APPLICANT, ROLE_PARTNER_ADMIN, ROLE_APPROVER);
         }
         if (match(requestPath, "/api/enterprise-space/partner-user/**")
                 || match(requestPath, "/api/enterprise-space/partner-invitation/**")
                 || match(requestPath, "/api/enterprise-space/partner-organization/**")) {
-            return hasAnyRole(roleCodes, "ROLE_PARTNER_ADMIN", "ROLE_APPROVER");
+            return hasAnyRole(roleCodes, ROLE_PARTNER_ADMIN, ROLE_TRUST_MANAGER, ROLE_APPROVER);
         }
         if (match(requestPath, "/api/enterprise-space/tenant/**")
                 || match(requestPath, "/api/enterprise-space/department/**")
                 || match(requestPath, "/api/enterprise-space/employee-user/**")
                 || match(requestPath, "/api/enterprise-space/role/**")
                 || match(requestPath, "/api/enterprise-space/tenant-application/**")
-                || match(requestPath, "/api/enterprise-space/catalog-governance/**")
-                || match(requestPath, "/api/enterprise-space/trust/**")
-                || match(requestPath, "/api/enterprise-space/audit/**")) {
-            return hasAnyRole(roleCodes, "ROLE_APPROVER");
+                || match(requestPath, "/api/enterprise-space/identity-source/**")) {
+            return hasAnyRole(roleCodes, ROLE_TENANT_ADMIN);
+        }
+        if (match(requestPath, "/api/enterprise-space/catalog-governance/**")
+                || match(requestPath, "/api/enterprise-space/integration-retry/**")
+                || match(requestPath, "/api/enterprise-space/wallet-settlement/**")) {
+            return hasAnyRole(roleCodes, ROLE_GOVERNANCE_MANAGER, ROLE_AUDITOR);
+        }
+        if (match(requestPath, "/api/enterprise-space/trust/**")) {
+            return hasAnyRole(roleCodes, ROLE_TRUST_MANAGER, ROLE_AUDITOR);
+        }
+        if (match(requestPath, "/api/enterprise-space/subscription-task/**")
+                || match(requestPath, "/api/enterprise-space/subscription-endpoint/**")
+                || match(requestPath, "/api/enterprise-space/callback-log/**")
+                || match(requestPath, "/api/enterprise-space/usage-record/**")) {
+            return hasAnyRole(roleCodes, ROLE_SUBSCRIPTION_OPERATOR, ROLE_PARTNER_ADMIN, ROLE_AUDITOR);
+        }
+        if (match(requestPath, "/api/enterprise-space/audit/**")) {
+            return hasAnyRole(
+                    roleCodes,
+                    ROLE_AUDITOR,
+                    ROLE_APPROVER,
+                    ROLE_TENANT_ADMIN,
+                    ROLE_GOVERNANCE_MANAGER,
+                    ROLE_TRUST_MANAGER,
+                    ROLE_SUBSCRIPTION_OPERATOR);
         }
         return true;
     }

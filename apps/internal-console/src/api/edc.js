@@ -58,10 +58,18 @@ function requestPayload(offset = 0, limit = 50, extra = {}) {
 }
 
 function extractError(error) {
+  const data = error?.response?.data
+  if (Array.isArray(data)) {
+    return data
+      .map((item) => item?.message || item?.detail || item?.error)
+      .filter(Boolean)
+      .join('；') || error?.message || '请求失败'
+  }
+
   return (
-    error?.response?.data?.error ||
-    error?.response?.data?.message ||
-    error?.response?.data?.detail ||
+    data?.error ||
+    data?.message ||
+    data?.detail ||
     error?.message ||
     '请求失败'
   )

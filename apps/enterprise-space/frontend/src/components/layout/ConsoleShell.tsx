@@ -32,6 +32,54 @@ const DEFAULT_ROUTE_ORDER = [
   "/audit"
 ];
 
+const SHELL_CACHE_TTL_MS = 5 * 60 * 1000;
+const MENU_CACHE_KEY = "enterprise-space-shell-menus";
+const NOTIFICATION_CACHE_KEY = "enterprise-space-shell-notifications";
+
+type ShellCachePayload<T> = {
+  userId: string;
+  expiresAt: number;
+  data: T;
+};
+
+type WindowWithIdleCallback = Window & {
+  requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
+  cancelIdleCallback?: (handle: number) => void;
+};
+
+function readShellCache<T>(key: string, userId: string) {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const raw = window.sessionStorage.getItem(key);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(raw) as ShellCachePayload<T>;
+    if (payload.userId !== userId || payload.expiresAt <= Date.now()) {
+      window.sessionStorage.removeItem(key);
+      return null;
+    }
+    return payload.data;
+  } catch {
+    window.sessionStorage.removeItem(key);
+    return null;
+  }
+}
+
+function writeShellCache<T>(key: string, userId: string, data: T) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const payload: ShellCachePayload<T> = {
+    userId,
+    expiresAt: Date.now() + SHELL_CACHE_TTL_MS,
+    data
+  };
+  window.sessionStorage.setItem(key, JSON.stringify(payload));
+}
+
 /**
  * 控制台统一壳层。
  */
@@ -46,43 +94,90 @@ export function ConsoleShell({ selectedKey, title, subtitle, profile, children }
     if (!profile) {
       return;
     }
-    void Promise.all([loadMenus(), loadNotifications()]);
+    const cachedMenus = readShellCache<MenuItem[]>(MENU_CACHE_KEY, profile.userId);
+    if (cachedMenus) {
+      setMenuItems(cachedMenus);
+    } else {
+      void loadMenus(profile.userId);
+    }
+
+    const cachedNotifications = readShellCache<NotificationRecord[]>(NOTIFICATION_CACHE_KEY, profile.userId);
+    if (cachedNotifications) {
+      setNotifications(cachedNotifications);
+    } else {
+      void loadNotifications(profile.userId);
+    }
   }, [profile?.userId]);
 
-  const mergedMenuItems = useMemo(() => {
-    const resolvedMenus = menuItems.length > 0
-      ? menuItems
-      : DEFAULT_ROUTE_ORDER.map((routePath, index) => ({
-          permissionCode: routePath,
-          permissionName: NAVIGATION_TITLE_MAP[routePath] || routePath,
-          routePath,
-          parentCode: null,
-          sortOrder: index + 1
-        }));
+  const navigationRecords = useMemo(
+    () =>
+      menuItems.length > 0
+        ? menuItems
+        : DEFAULT_ROUTE_ORDER.map((routePath, index) => ({
+            permissionCode: routePath,
+            permissionName: NAVIGATION_TITLE_MAP[routePath] || routePath,
+            routePath,
+            parentCode: null,
+            sortOrder: index + 1
+          })),
+    [menuItems]
+  );
 
-    return resolvedMenus.map(
+  const routePaths = useMemo(() => navigationRecords.map((item) => item.routePath), [navigationRecords]);
+
+  useEffect(() => {
+    if (!profile?.userId || routePaths.length === 0) {
+      return;
+    }
+
+    const prefetchRoutes = () => {
+      routePaths
+        .filter((routePath) => routePath && routePath !== selectedKey)
+        .forEach((routePath) => {
+          router.prefetch(routePath);
+        });
+    };
+
+    const idleWindow = window as WindowWithIdleCallback;
+    if (idleWindow.requestIdleCallback) {
+      const idleHandle = idleWindow.requestIdleCallback(prefetchRoutes, { timeout: 1500 });
+      return () => idleWindow.cancelIdleCallback?.(idleHandle);
+    }
+
+    const timeoutHandle = window.setTimeout(prefetchRoutes, 600);
+    return () => window.clearTimeout(timeoutHandle);
+  }, [profile?.userId, routePaths, router, selectedKey]);
+
+  const mergedMenuItems = useMemo(() => {
+    return navigationRecords.map(
       (item): ItemType => ({
         key: item.routePath,
         icon: getNavigationIcon(item.routePath),
-        label: <Link href={item.routePath}>{item.permissionName}</Link>
+        label: (
+          <Link href={item.routePath} prefetch>
+            {item.permissionName}
+          </Link>
+        )
       })
     );
-  }, [menuItems]);
+  }, [navigationRecords]);
 
   const unreadCount = notifications.filter((item) => !item.readFlag).length;
 
-  async function loadMenus() {
+  async function loadMenus(userId: string) {
     try {
       const records = await getMeMenus();
+      writeShellCache(MENU_CACHE_KEY, userId, records);
       setMenuItems(records);
     } catch (error) {
       message.warning(error instanceof Error ? error.message : "菜单加载失败，已使用默认导航");
     }
   }
 
-  async function loadNotifications() {
+  async function loadNotifications(userId: string) {
     try {
       const page = await getNotificationList();
+      writeShellCache(NOTIFICATION_CACHE_KEY, userId, page.records);
       setNotifications(page.records);
     } catch (error) {
       message.warning(error instanceof Error ? error.message : "通知加载失败");
@@ -103,9 +198,13 @@ export function ConsoleShell({ selectedKey, title, subtitle, profile, children }
   async function handleMarkRead(notificationId: string) {
     try {
       await markNotificationRead(notificationId);
-      setNotifications((current) =>
-        current.map((item) => (item.notificationId === notificationId ? { ...item, readFlag: true } : item))
-      );
+      setNotifications((current) => {
+        const next = current.map((item) => (item.notificationId === notificationId ? { ...item, readFlag: true } : item));
+        if (profile?.userId) {
+          writeShellCache(NOTIFICATION_CACHE_KEY, profile.userId, next);
+        }
+        return next;
+      });
       message.success("通知已标记为已读");
     } catch (error) {
       message.error(error instanceof Error ? error.message : "通知处理失败");

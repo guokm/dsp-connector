@@ -8,8 +8,10 @@ import jakarta.validation.constraints.NotBlank;
  */
 @Schema(description = "新建数据申请单参数")
 public record CreateApplicationOrderDTO(
+        @Schema(description = "目录资产编号", example = "asset-risk-001")
+        @NotBlank(message = "资产编号不能为空")
+        String assetId,
         @Schema(description = "资产名称", example = "客户经营评分标签")
-        @NotBlank(message = "资产名称不能为空")
         String assetName,
         @Schema(description = "审批通过后的执行类型：EXCHANGE=立即交换，SUBSCRIPTION=创建订阅任务", example = "EXCHANGE")
         String executionType,
