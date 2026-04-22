@@ -137,15 +137,28 @@ public class WalletSettlementCoordinator {
                 "reward-" + normalizeBusinessId(businessId),
                 1L,
                 null,
-                "PENDING");
+                "LOCAL_RECORDED");
         try {
             var response = walletIntegrationService.triggerSettlement(
                     requestContextBuilder.build(context),
                     businessId,
                     request);
-            var settlementStatus = firstNonBlank(response == null ? null : response.status(), Boolean.TRUE.equals(response == null ? null : response.recorded()) ? "RECORDED" : "PENDING");
+            if (response == null || !Boolean.TRUE.equals(response.recorded())) {
+                var message = firstNonBlank(
+                        response == null ? null : response.message(),
+                        response == null ? null : response.status(),
+                        "wallet-service 未记录结算，已进入补偿队列");
+                saveFailure(businessType, businessId, partnerOrgId, message);
+                if (enqueueRetryTask) {
+                    enqueueRetry(businessType, businessId, retryPayload, message);
+                }
+                return new IntegrationExecutionResult(false, "RETRY_PENDING", message, message);
+            }
+            var settlementStatus = firstNonBlank(response.status(), "RECORDED");
             var settlementId = response == null ? null : response.settlementId();
-            var rewardStatus = "RECORDED".equalsIgnoreCase(settlementStatus) ? "RECORDED" : request.rewardStatus();
+            var rewardStatus = "RECORDED".equalsIgnoreCase(settlementStatus) || "LOCAL_RECORDED".equalsIgnoreCase(settlementStatus)
+                    ? "RECORDED"
+                    : request.rewardStatus();
             walletSettlementRepository.saveOrUpdate(
                     businessType,
                     businessId,
@@ -250,7 +263,15 @@ public class WalletSettlementCoordinator {
         return message.length() > 480 ? message.substring(0, 480) : message;
     }
 
-    private String firstNonBlank(String first, String second) {
-        return StringUtils.hasText(first) ? first : second;
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (var value : values) {
+            if (StringUtils.hasText(value)) {
+                return value;
+            }
+        }
+        return "";
     }
 }

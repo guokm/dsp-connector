@@ -129,7 +129,7 @@ export function GovernancePage() {
   const settlementExceptionCount = settlementSummary?.exceptionRecords ?? settlements.filter((item) => item.reconciliationStatus === "EXCEPTION").length;
   const pendingSettlementReviewCount = settlementReviews.filter((item) => item.reviewStatus === "PENDING").length;
   const pendingSettlementAppealCount = settlementAppeals.filter((item) => item.appealStatus === "PENDING").length;
-  const activeCredentialCount = credentials.filter((item) => ["ACTIVE", "VALID", "SYNCED"].includes(item.credentialStatus)).length;
+  const activeCredentialCount = credentials.filter((item) => ["ACTIVE", "VALID", "SYNCED", "ISSUED"].includes(item.credentialStatus)).length;
   const activeStsCount = stsGrants.filter((item) => item.status === "ACTIVE").length;
   const passedCheckCount = functionalChecks?.checks.filter((item) => item.status === "PASS").length ?? 0;
   const warningCheckCount = functionalChecks?.checks.filter((item) => item.status === "WARN").length ?? 0;
@@ -1891,7 +1891,7 @@ function trustStatusColor(status: string) {
 }
 
 function credentialStatusColor(status: string) {
-  if (["ACTIVE", "VALID", "SYNCED"].includes(status)) {
+  if (["ACTIVE", "VALID", "SYNCED", "ISSUED"].includes(status)) {
     return "green";
   }
   if (status?.includes("REVOKED")) {

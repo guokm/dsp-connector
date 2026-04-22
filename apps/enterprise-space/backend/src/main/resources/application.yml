@@ -70,8 +70,10 @@ enterprise:
       timeout-seconds: 10
       connector-address: http://localhost:8183/api/protocol/2025-1
       provider-did: did:tds:provider-node
+      provider-participant-id: tds-provider-participant
       consumer-did: did:tds:consumer-node
       connector-did: did:tds:provider-node
+      transfer-push-url: http://receiver:9000/push
       protocol: dataspace-protocol-http:2025-1
     retry:
       enabled: true

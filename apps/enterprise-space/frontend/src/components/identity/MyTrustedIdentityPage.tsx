@@ -238,7 +238,7 @@ function identityColor(status: string | null) {
 }
 
 function credentialColor(status: string) {
-  if (["ACTIVE", "VALID", "SYNCED"].includes(status)) {
+  if (["ACTIVE", "VALID", "SYNCED", "ISSUED"].includes(status)) {
     return "green";
   }
   return status?.includes("FAILED") || status?.includes("REVOKED") ? "red" : "gold";
@@ -256,7 +256,7 @@ function verifyColor(status: string | null) {
 
 function resolveCredentialExpiry(credentials: TrustedCredential[], credentialId: string | null) {
   const activeCredential = credentials.find((item) => item.credentialId === credentialId)
-    ?? credentials.find((item) => ["ACTIVE", "VALID", "SYNCED"].includes(item.credentialStatus))
+    ?? credentials.find((item) => ["ACTIVE", "VALID", "SYNCED", "ISSUED"].includes(item.credentialStatus))
     ?? credentials[0];
   return formatCredentialExpiry(activeCredential?.expirationDate ?? null);
 }

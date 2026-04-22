@@ -15,6 +15,7 @@ public class PartnerInvitationRecordEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String invitationCode;
+    private String tenantId;
     private String partnerOrgId;
     private String invitedEmail;
     private String invitedBy;

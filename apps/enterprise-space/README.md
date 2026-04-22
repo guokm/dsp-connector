@@ -16,6 +16,8 @@
 2. [生产级架构蓝图与模块拆分.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
 3. [企业统一身份与内外部协同应用模块完整设计.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业统一身份与内外部协同应用模块完整设计.md)
 4. [企业协同空间可信身份与钱包功能设计.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
+5. [企业协同空间非开发人员操作手册.md](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间非开发人员操作手册.md) / [PDF](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间非开发人员操作手册.pdf)
+6. [企业协同空间操作手册.md](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间操作手册.md)
 
 ## 3. 技术选型
 

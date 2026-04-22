@@ -98,6 +98,16 @@ public class PortalRepository {
                 .last("limit 1"));
     }
 
+    public AssetPublishOrderEntity findLatestPublishOrderByAssetName(String assetName) {
+        if (!StringUtils.hasText(assetName)) {
+            return null;
+        }
+        return assetPublishOrderMapper.selectOne(Wrappers.<AssetPublishOrderEntity>lambdaQuery()
+                .eq(AssetPublishOrderEntity::getAssetName, assetName)
+                .orderByDesc(AssetPublishOrderEntity::getUpdatedAt)
+                .last("limit 1"));
+    }
+
     public DataApplicationOrderEntity findApplicationOrderEntity(String applicationOrderNo) {
         return dataApplicationOrderMapper.selectOne(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
                 .eq(DataApplicationOrderEntity::getApplicationOrderNo, applicationOrderNo)
@@ -331,10 +341,10 @@ public class PortalRepository {
     }
 
     public long countPartners(TenantContext context) {
-        if (DataScopeSupport.shouldFilterByTenant(context)) {
-            return "tenant-partner-a".equals(context.tenantId()) ? 1L : 0L;
-        }
-        return partnerOrgInfoMapper.selectCount(null);
+        return partnerOrgInfoMapper.selectCount(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
+                .eq(context != null && "PARTNER".equalsIgnoreCase(context.userType()) && StringUtils.hasText(context.orgId()),
+                        PartnerOrgInfoEntity::getPartnerOrgId,
+                        context == null ? null : context.orgId()));
     }
 
     public Map<LocalDate, Long> countApplicationsByDay(LocalDate startDate, TenantContext context) {

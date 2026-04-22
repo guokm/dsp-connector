@@ -1,5 +1,6 @@
 package org.tds.enterprise.domain.subscription.application;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +11,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -18,7 +22,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.DataApplicationOrderEntity;
+import org.tds.enterprise.domain.portal.infrastructure.persistence.repository.PortalRepository;
 import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
+import org.tds.enterprise.domain.subscription.infrastructure.persistence.entity.SubscriptionTaskEntity;
 import org.tds.enterprise.domain.subscription.infrastructure.persistence.repository.SubscriptionRepository;
 import org.tds.enterprise.foundation.integration.config.CallbackProperties;
 import org.tds.enterprise.foundation.integration.service.WalletSettlementCoordinator;
@@ -31,17 +38,23 @@ public class SubscriptionCallbackDispatcher {
     private static final Logger log = LoggerFactory.getLogger(SubscriptionCallbackDispatcher.class);
 
     private final SubscriptionRepository subscriptionRepository;
+    private final PortalRepository portalRepository;
     private final CallbackProperties callbackProperties;
     private final WalletSettlementCoordinator walletSettlementCoordinator;
+    private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
     public SubscriptionCallbackDispatcher(
             SubscriptionRepository subscriptionRepository,
+            PortalRepository portalRepository,
             CallbackProperties callbackProperties,
-            WalletSettlementCoordinator walletSettlementCoordinator) {
+            WalletSettlementCoordinator walletSettlementCoordinator,
+            ObjectMapper objectMapper) {
         this.subscriptionRepository = subscriptionRepository;
+        this.portalRepository = portalRepository;
         this.callbackProperties = callbackProperties;
         this.walletSettlementCoordinator = walletSettlementCoordinator;
+        this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(callbackProperties.getConnectTimeoutSeconds()))
                 .build();
@@ -60,7 +73,7 @@ public class SubscriptionCallbackDispatcher {
         var deliveryResult = dispatch(
                 endpoint.getCallbackUrl(),
                 endpoint.getSecretKey(),
-                buildPayload(task.getApplicationOrderNo(), task.getAssetName(), task.getSubscriptionTaskId()),
+                buildPayload(task),
                 null,
                 null);
         var deliveryRecord = subscriptionRepository.saveDeliveryRecord(
@@ -98,10 +111,7 @@ public class SubscriptionCallbackDispatcher {
             throw new org.tds.enterprise.foundation.exception.BusinessException("未找到回调端点配置");
         }
         var task = subscriptionRepository.findTaskEntity(callbackLog.getSubscriptionTaskId());
-        var payload = buildPayload(
-                task == null ? "-" : task.getApplicationOrderNo(),
-                task == null ? "-" : task.getAssetName(),
-                callbackLog.getSubscriptionTaskId());
+        var payload = task == null ? buildFallbackPayload(callbackLog.getSubscriptionTaskId()) : buildPayload(task);
         var deliveryResult = dispatch(
                 endpoint.getCallbackUrl(),
                 endpoint.getSecretKey(),
@@ -174,10 +184,71 @@ public class SubscriptionCallbackDispatcher {
         return callbackProperties.isSimulateExampleEndpoint() && callbackUrl.contains("example.com");
     }
 
-    private String buildPayload(String applicationOrderNo, String assetName, String subscriptionTaskId) {
-        return """
-                {"applicationOrderNo":"%s","assetName":"%s","subscriptionTaskId":"%s","deliveredAt":"%s"}
-                """.formatted(applicationOrderNo, assetName, subscriptionTaskId, LocalDateTime.now());
+    private String buildPayload(SubscriptionTaskEntity task) {
+        var order = portalRepository.findApplicationOrderEntity(task.getApplicationOrderNo());
+        var deliveredAt = LocalDateTime.now().toString();
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("eventType", "TDS_SUBSCRIPTION_DELIVERY");
+        payload.put("payloadVersion", "2026-04-22");
+        payload.put("subscriptionTaskId", task.getSubscriptionTaskId());
+        payload.put("applicationOrderNo", task.getApplicationOrderNo());
+        payload.put("assetName", firstNonBlank(task.getAssetName(), order == null ? null : order.getAssetName()));
+        payload.put("deliveredAt", deliveredAt);
+        payload.put("delivery", Map.of(
+                "mode", "PUSH_CALLBACK",
+                "status", "DELIVERED",
+                "scheduleExpression", firstNonBlank(task.getScheduleExpression())));
+        payload.put("dataAccess", buildDataAccess(order, task, deliveredAt));
+        payload.put("records", List.of(buildDataRecord(order, task)));
+        return writeJson(payload);
+    }
+
+    private String buildFallbackPayload(String subscriptionTaskId) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("eventType", "TDS_SUBSCRIPTION_DELIVERY");
+        payload.put("payloadVersion", "2026-04-22");
+        payload.put("subscriptionTaskId", subscriptionTaskId);
+        payload.put("deliveredAt", LocalDateTime.now().toString());
+        payload.put("delivery", Map.of("mode", "PUSH_CALLBACK", "status", "DELIVERED"));
+        return writeJson(payload);
+    }
+
+    private Map<String, Object> buildDataAccess(
+            DataApplicationOrderEntity order,
+            SubscriptionTaskEntity task,
+            String deliveredAt) {
+        var access = new LinkedHashMap<String, Object>();
+        access.put("mode", "EDC_TRANSFER_REFERENCE");
+        access.put("assetId", firstNonBlank(order == null ? null : order.getAssetId()));
+        access.put("transferId", firstNonBlank(order == null ? null : order.getTransferId()));
+        access.put("contractId", firstNonBlank(order == null ? null : order.getContractId()));
+        access.put("negotiationId", firstNonBlank(order == null ? null : order.getNegotiationId()));
+        access.put("trustedCredentialId", firstNonBlank(order == null ? null : order.getTrustedCredentialId()));
+        access.put("stsGrantId", firstNonBlank(order == null ? null : order.getStsGrantId()));
+        access.put("dataScope", firstNonBlank(order == null ? null : order.getDataScope(), task.getAssetName()));
+        access.put("useStartDate", order == null || order.getUseStartDate() == null ? "" : order.getUseStartDate().toString());
+        access.put("useEndDate", order == null || order.getUseEndDate() == null ? "" : order.getUseEndDate().toString());
+        access.put("deliveredAt", deliveredAt);
+        return access;
+    }
+
+    private Map<String, Object> buildDataRecord(DataApplicationOrderEntity order, SubscriptionTaskEntity task) {
+        var record = new LinkedHashMap<String, Object>();
+        record.put("assetId", firstNonBlank(order == null ? null : order.getAssetId()));
+        record.put("assetName", firstNonBlank(task.getAssetName(), order == null ? null : order.getAssetName()));
+        record.put("applicationOrderNo", firstNonBlank(task.getApplicationOrderNo()));
+        record.put("dataScope", firstNonBlank(order == null ? null : order.getDataScope(), task.getAssetName()));
+        record.put("transferId", firstNonBlank(order == null ? null : order.getTransferId()));
+        record.put("contractId", firstNonBlank(order == null ? null : order.getContractId()));
+        return record;
+    }
+
+    private String writeJson(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
+        } catch (Exception exception) {
+            throw new org.tds.enterprise.foundation.exception.BusinessException("订阅回调载荷生成失败");
+        }
     }
 
     private CallbackTrace buildTrace(String secretKey, String payload, String existingEventId, String existingIdempotencyKey) {
@@ -242,6 +313,18 @@ public class SubscriptionCallbackDispatcher {
             return "回调发送失败";
         }
         return message.length() > 200 ? message.substring(0, 200) : message;
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (var value : values) {
+            if (StringUtils.hasText(value)) {
+                return value;
+            }
+        }
+        return "";
     }
 
     private record CallbackDispatchResult(

@@ -18,6 +18,11 @@ public class TdsIntegrationProperties {
     private String providerDid = "did:tds:provider-node";
 
     /**
+     * Provider 参与方标识，允许按环境替换，避免交换链路硬编码本地单测值。
+     */
+    private String providerParticipantId = "tds-provider-participant";
+
+    /**
      * 当前双节点演示约定的默认 Consumer DID。
      */
     private String consumerDid = "did:tds:consumer-node";
@@ -26,6 +31,11 @@ public class TdsIntegrationProperties {
      * 在单节点联调场景下默认沿用 Provider 节点 DID。
      */
     private String connectorDid = "did:tds:provider-node";
+
+    /**
+     * PUSH 传输默认投递地址；资产交付配置存在 callbackUrl 时会优先使用配置值。
+     */
+    private String transferPushUrl = "http://receiver:9000/push";
 
     /**
      * 统一使用 DSP 2025 协议标识。
@@ -72,6 +82,14 @@ public class TdsIntegrationProperties {
         this.providerDid = providerDid;
     }
 
+    public String getProviderParticipantId() {
+        return providerParticipantId;
+    }
+
+    public void setProviderParticipantId(String providerParticipantId) {
+        this.providerParticipantId = providerParticipantId;
+    }
+
     public String getConsumerDid() {
         return consumerDid;
     }
@@ -86,6 +104,14 @@ public class TdsIntegrationProperties {
 
     public void setConnectorDid(String connectorDid) {
         this.connectorDid = connectorDid;
+    }
+
+    public String getTransferPushUrl() {
+        return transferPushUrl;
+    }
+
+    public void setTransferPushUrl(String transferPushUrl) {
+        this.transferPushUrl = transferPushUrl;
     }
 
     public String getProtocol() {

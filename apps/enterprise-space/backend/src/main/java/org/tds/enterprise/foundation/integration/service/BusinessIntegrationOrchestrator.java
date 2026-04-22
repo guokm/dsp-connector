@@ -1,5 +1,6 @@
 package org.tds.enterprise.foundation.integration.service;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -8,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.tds.enterprise.domain.asset.infrastructure.persistence.entity.AssetDeliveryConfigEntity;
+import org.tds.enterprise.domain.asset.infrastructure.persistence.mapper.AssetDeliveryConfigMapper;
 import org.tds.enterprise.domain.applicationform.infrastructure.persistence.repository.ApplicationFormRepository;
 import org.tds.enterprise.domain.asset.infrastructure.persistence.repository.AssetRepository;
 import org.tds.enterprise.domain.catalog.infrastructure.persistence.entity.CatalogAssetEntity;
@@ -41,19 +44,9 @@ public class BusinessIntegrationOrchestrator {
             null,
             null);
 
-    /**
-     * 当前本地底座默认使用的 Provider 参与方标识。
-     */
-    private static final String DEFAULT_PROVIDER_PARTICIPANT_ID = "tds-provider-participant";
-
-    /**
-     * 本地联调阶段先把 PUSH 传输投递到固定地址，
-     * 真实业务系统接入后再替换成企业接收服务。
-     */
-    private static final String DEFAULT_TRANSFER_PUSH_URL = "http://receiver:9000/push";
-
     private final PortalRepository portalRepository;
     private final AssetRepository assetRepository;
+    private final AssetDeliveryConfigMapper assetDeliveryConfigMapper;
     private final CatalogRepository catalogRepository;
     private final ApplicationFormRepository applicationFormRepository;
     private final TdsAssetPublishIntegrationService assetPublishIntegrationService;
@@ -68,6 +61,7 @@ public class BusinessIntegrationOrchestrator {
     public BusinessIntegrationOrchestrator(
             PortalRepository portalRepository,
             AssetRepository assetRepository,
+            AssetDeliveryConfigMapper assetDeliveryConfigMapper,
             CatalogRepository catalogRepository,
             ApplicationFormRepository applicationFormRepository,
             TdsAssetPublishIntegrationService assetPublishIntegrationService,
@@ -80,6 +74,7 @@ public class BusinessIntegrationOrchestrator {
             ObjectMapper objectMapper) {
         this.portalRepository = portalRepository;
         this.assetRepository = assetRepository;
+        this.assetDeliveryConfigMapper = assetDeliveryConfigMapper;
         this.catalogRepository = catalogRepository;
         this.applicationFormRepository = applicationFormRepository;
         this.assetPublishIntegrationService = assetPublishIntegrationService;
@@ -238,13 +233,15 @@ public class BusinessIntegrationOrchestrator {
                 operatorContext == null ? null : operatorContext.displayName());
         var assetId = resolveAssetId(order);
         var usagePurpose = resolveUsagePurpose(order);
+        var providerParticipantId = resolveProviderParticipantId();
+        var transferPushUrl = resolveTransferPushUrl(order);
         var request = new TdsTypedSpaceClient.DataExchangeStartRequest(
                 null,
                 new TdsTypedSpaceClient.NegotiationRequest(
                         tdsIntegrationProperties.getConnectorAddress(),
                         tdsIntegrationProperties.getProviderDid(),
                         tdsIntegrationProperties.getProviderDid(),
-                        DEFAULT_PROVIDER_PARTICIPANT_ID,
+                        providerParticipantId,
                         tdsIntegrationProperties.getProtocol(),
                         resolveOfferId(order, assetId),
                         assetId,
@@ -266,7 +263,7 @@ public class BusinessIntegrationOrchestrator {
                         null,
                         tdsIntegrationProperties.getProtocol(),
                         "HttpData-PUSH",
-                        DEFAULT_TRANSFER_PUSH_URL,
+                        transferPushUrl,
                         null,
                         null,
                         context.userId(),
@@ -295,7 +292,7 @@ public class BusinessIntegrationOrchestrator {
                     requestContextBuilder.build(context),
                     order.getApplicationOrderNo(),
                     request);
-            var summary = "已发起底座交换 negotiationId=%s transferId=%s".formatted(
+            var summary = ("已发起底座交换 negotiationId=%s transferId=%s" + summarizeBusinessLedger(response.businessTransfer())).formatted(
                     valueOrDash(response.negotiationId()),
                     valueOrDash(response.transferId()));
             var executionStatus = "交换中";
@@ -383,6 +380,36 @@ public class BusinessIntegrationOrchestrator {
             return order.getDataScope();
         }
         return order.getAssetName();
+    }
+
+    private String summarizeBusinessLedger(TdsTypedSpaceClient.BusinessTransferRecord record) {
+        if (record == null) {
+            return "";
+        }
+        return "；底座用量台账 transferStatus=%s rewardStatus=%s settlementStatus=%s".formatted(
+                valueOrDash(record.transferStatus()),
+                valueOrDash(record.rewardStatus()),
+                valueOrDash(record.settlementStatus()));
+    }
+
+    private String resolveProviderParticipantId() {
+        return firstNonBlank(tdsIntegrationProperties.getProviderParticipantId(), "tds-provider-participant");
+    }
+
+    private String resolveTransferPushUrl(DataApplicationOrderEntity order) {
+        var publishOrder = portalRepository.findLatestPublishOrderByAssetName(order.getAssetName());
+        if (publishOrder != null && StringUtils.hasText(publishOrder.getPublishOrderNo())) {
+            var deliveryConfig = assetDeliveryConfigMapper.selectOne(Wrappers.<AssetDeliveryConfigEntity>lambdaQuery()
+                    .eq(AssetDeliveryConfigEntity::getPublishOrderNo, publishOrder.getPublishOrderNo())
+                    .orderByDesc(AssetDeliveryConfigEntity::getUpdatedAt)
+                    .last("limit 1"));
+            if (deliveryConfig != null
+                    && StringUtils.hasText(deliveryConfig.getCallbackUrl())
+                    && !deliveryConfig.getCallbackUrl().contains("example.com")) {
+                return deliveryConfig.getCallbackUrl();
+            }
+        }
+        return firstNonBlank(tdsIntegrationProperties.getTransferPushUrl(), "http://receiver:9000/push");
     }
 
     private TemplateBinding resolvePublishTemplateBinding(AssetPublishOrderEntity order) {

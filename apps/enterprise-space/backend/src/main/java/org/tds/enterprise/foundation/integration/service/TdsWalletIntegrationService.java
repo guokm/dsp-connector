@@ -1,5 +1,7 @@
 package org.tds.enterprise.foundation.integration.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.stereotype.Service;
 import org.tds.enterprise.foundation.integration.client.TdsWalletClient;
 import org.tds.enterprise.foundation.integration.config.TdsIntegrationProperties;
@@ -33,11 +35,12 @@ public class TdsWalletIntegrationService {
         var context = requestContextBuilder.buildCurrent();
         var start = System.currentTimeMillis();
         var walletUserId = "wallet-" + partnerOrgId;
+        var walletAddress = deterministicWalletAddress(walletUserId, did, partnerOrgId);
         try {
             var response = walletClient.upsertWallet(new TdsTypedSpaceClient.WalletAccountRequest(
                     walletUserId,
                     did,
-                    null,
+                    walletAddress,
                     integrationProperties.getConnectorDid(),
                     context.tenantId(),
                     "enterprise-space-app",
@@ -59,7 +62,7 @@ public class TdsWalletIntegrationService {
                     partnerOrgId,
                     "TDS",
                     "upsertWallet",
-                    "walletUserId=%s,did=%s".formatted(walletUserId, did),
+                    "walletUserId=%s,did=%s,walletAddress=%s".formatted(walletUserId, did, walletAddress),
                     "walletStatus=%s".formatted(result.walletStatus()),
                     true,
                     null,
@@ -75,7 +78,7 @@ public class TdsWalletIntegrationService {
                     partnerOrgId,
                     "TDS",
                     "upsertWallet",
-                    "walletUserId=%s,did=%s".formatted(walletUserId, did),
+                    "walletUserId=%s,did=%s,walletAddress=%s".formatted(walletUserId, did, walletAddress),
                     null,
                     false,
                     exception.getMessage(),
@@ -195,5 +198,19 @@ public class TdsWalletIntegrationService {
                 response.status(),
                 response.walletUserId(),
                 response.settlementAmount());
+    }
+
+    private String deterministicWalletAddress(String walletUserId, String did, String partnerOrgId) {
+        try {
+            var raw = "%s:%s:%s".formatted(walletUserId, did == null ? "" : did, partnerOrgId == null ? "" : partnerOrgId);
+            var digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+            var builder = new StringBuilder("0x");
+            for (int index = 0; index < 20; index++) {
+                builder.append(String.format("%02x", digest[index]));
+            }
+            return builder.toString();
+        } catch (Exception exception) {
+            throw new IllegalStateException("钱包地址生成失败", exception);
+        }
     }
 }

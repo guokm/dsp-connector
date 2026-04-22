@@ -139,7 +139,10 @@ public class TrustAccessGuardService {
     }
 
     private boolean isStatusUsable(String status) {
-        return "ACTIVE".equalsIgnoreCase(status) || "VALID".equalsIgnoreCase(status) || "SYNCED".equalsIgnoreCase(status);
+        return "ACTIVE".equalsIgnoreCase(status)
+                || "VALID".equalsIgnoreCase(status)
+                || "SYNCED".equalsIgnoreCase(status)
+                || "ISSUED".equalsIgnoreCase(status);
     }
 
     private boolean isVerifyInvalid(String status) {

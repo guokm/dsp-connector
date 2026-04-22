@@ -32,6 +32,9 @@ import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.foundation.security.PasswordSecurityService;
 import org.tds.enterprise.foundation.support.CodeListHelper;
+import org.tds.enterprise.foundation.tenant.DataScopeSupport;
+import org.tds.enterprise.foundation.tenant.TenantContext;
+import org.tds.enterprise.foundation.tenant.TenantContextHolder;
 
 /**
  * 伙伴仓储。
@@ -61,15 +64,20 @@ public class PartnerRepository {
     }
 
     public PageResult<PartnerOrganizationVO> pageOrganizations(PageQueryDTO queryDTO) {
-        var result = partnerOrgInfoMapper.selectPage(buildPage(queryDTO), Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
+        var context = TenantContextHolder.getOrDefault();
+        var wrapper = Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
+                .eq(shouldFilterByPartnerTenant(context), PartnerOrgInfoEntity::getTenantId, context.tenantId())
+                .eq("PARTNER".equalsIgnoreCase(context.userType()) && StringUtils.hasText(context.orgId()), PartnerOrgInfoEntity::getPartnerOrgId, context.orgId())
                 .like(hasKeyword(queryDTO), PartnerOrgInfoEntity::getName, queryDTO.keyword())
-                .orderByDesc(PartnerOrgInfoEntity::getLastSyncTime));
+                .orderByDesc(PartnerOrgInfoEntity::getLastSyncTime);
+        var result = partnerOrgInfoMapper.selectPage(buildPage(queryDTO), wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toPartnerOrganizationVO).toList(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
     public PartnerOrganizationVO saveOrganization(PartnerOrganizationSaveDTO command) {
         var entity = new PartnerOrgInfoEntity();
         entity.setPartnerOrgId(command.partnerOrgId() == null || command.partnerOrgId().isBlank() ? "partner-org-" + UUID.randomUUID().toString().substring(0, 8) : command.partnerOrgId());
+        entity.setTenantId(resolveCurrentPartnerTenantId());
         entity.setName(command.name());
         entity.setStatus(command.status() == null || command.status().isBlank() ? "待补充资质" : command.status());
         entity.setColor(resolveColor(entity.getStatus()));
@@ -89,6 +97,9 @@ public class PartnerRepository {
         var entity = partnerOrgInfoMapper.selectOne(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
                 .eq(PartnerOrgInfoEntity::getPartnerOrgId, command.partnerOrgId())
                 .last("limit 1"));
+        if (entity == null) {
+            throw new BusinessException("未找到伙伴机构");
+        }
         entity.setName(command.name());
         if (StringUtils.hasText(command.status())) {
             entity.setStatus(command.status());
@@ -100,15 +111,22 @@ public class PartnerRepository {
     }
 
     public PageResult<PartnerInvitationVO> pageInvitations(PageQueryDTO queryDTO) {
-        var result = partnerInvitationRecordMapper.selectPage(buildPage(queryDTO), Wrappers.<PartnerInvitationRecordEntity>lambdaQuery()
+        var context = TenantContextHolder.getOrDefault();
+        var wrapper = Wrappers.<PartnerInvitationRecordEntity>lambdaQuery()
+                .eq(shouldFilterByPartnerTenant(context), PartnerInvitationRecordEntity::getTenantId, context.tenantId())
+                .eq("PARTNER".equalsIgnoreCase(context.userType()) && StringUtils.hasText(context.orgId()), PartnerInvitationRecordEntity::getPartnerOrgId, context.orgId())
                 .like(hasKeyword(queryDTO), PartnerInvitationRecordEntity::getInvitedEmail, queryDTO.keyword())
-                .orderByDesc(PartnerInvitationRecordEntity::getCreatedAt));
+                .orderByDesc(PartnerInvitationRecordEntity::getCreatedAt);
+        var result = partnerInvitationRecordMapper.selectPage(buildPage(queryDTO), wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toPartnerInvitationVO).toList(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
     public PartnerInvitationVO createInvitation(PartnerInvitationCreateDTO command, String operatorName) {
+        var organization = findOrganization(command.partnerOrgId())
+                .orElseThrow(() -> new BusinessException("未找到伙伴机构"));
         var entity = new PartnerInvitationRecordEntity();
         entity.setInvitationCode("invite-" + UUID.randomUUID().toString().substring(0, 8));
+        entity.setTenantId(firstNonBlank(organization.getTenantId(), resolveCurrentPartnerTenantId()));
         entity.setPartnerOrgId(command.partnerOrgId());
         entity.setInvitedEmail(command.invitedEmail());
         entity.setInvitedBy(operatorName);
@@ -123,6 +141,23 @@ public class PartnerRepository {
         var invitation = partnerInvitationRecordMapper.selectOne(Wrappers.<PartnerInvitationRecordEntity>lambdaQuery()
                 .eq(PartnerInvitationRecordEntity::getInvitationCode, command.invitationCode())
                 .last("limit 1"));
+        if (invitation == null) {
+            throw new BusinessException("邀请不存在或已失效");
+        }
+        if (!"SENT".equalsIgnoreCase(invitation.getStatus())) {
+            throw new BusinessException("邀请当前状态不可接受：" + invitation.getStatus());
+        }
+        if (invitation.getExpireAt() != null && invitation.getExpireAt().isBefore(LocalDateTime.now())) {
+            invitation.setStatus("EXPIRED");
+            partnerInvitationRecordMapper.updateById(invitation);
+            throw new BusinessException("邀请已过期，请联系管理员重新发送");
+        }
+        var organization = findOrganization(invitation.getPartnerOrgId())
+                .orElseThrow(() -> new BusinessException("邀请关联的伙伴机构不存在"));
+        var tenantId = firstNonBlank(invitation.getTenantId(), organization.getTenantId(), resolveCurrentPartnerTenantId());
+        if (findByLogin(tenantId, command.username()).isPresent()) {
+            throw new BusinessException("当前租户下登录账号已存在");
+        }
         invitation.setStatus("ACCEPTED");
         invitation.setAcceptedAt(LocalDateTime.now());
         partnerInvitationRecordMapper.updateById(invitation);
@@ -130,7 +165,7 @@ public class PartnerRepository {
         var partnerUser = new PartnerUserAccountEntity();
         partnerUser.setPartnerUserId("pu-" + UUID.randomUUID().toString().substring(0, 8));
         partnerUser.setPartnerOrgId(invitation.getPartnerOrgId());
-        partnerUser.setTenantId("tenant-partner-a");
+        partnerUser.setTenantId(tenantId);
         partnerUser.setUsername(command.username());
         applyPassword(partnerUser, command.password());
         partnerUser.setDisplayName(command.displayName());
@@ -187,10 +222,14 @@ public class PartnerRepository {
     }
 
     public PageResult<PartnerUserVO> pageUsers(PageQueryDTO queryDTO) {
-        var result = partnerUserAccountMapper.selectPage(buildPage(queryDTO), Wrappers.<PartnerUserAccountEntity>lambdaQuery()
+        var context = TenantContextHolder.getOrDefault();
+        var wrapper = Wrappers.<PartnerUserAccountEntity>lambdaQuery()
+                .eq(shouldFilterByPartnerTenant(context), PartnerUserAccountEntity::getTenantId, context.tenantId())
+                .eq("PARTNER".equalsIgnoreCase(context.userType()) && StringUtils.hasText(context.orgId()), PartnerUserAccountEntity::getPartnerOrgId, context.orgId())
                 .like(hasKeyword(queryDTO), PartnerUserAccountEntity::getDisplayName, queryDTO.keyword())
                 .eq(hasStatus(queryDTO), PartnerUserAccountEntity::getStatus, queryDTO.status())
-                .orderByDesc(PartnerUserAccountEntity::getUpdatedAt));
+                .orderByDesc(PartnerUserAccountEntity::getUpdatedAt);
+        var result = partnerUserAccountMapper.selectPage(buildPage(queryDTO), wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toPartnerUserVO).toList(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
@@ -281,6 +320,36 @@ public class PartnerRepository {
                         .eq(PartnerUserAccountEntity::getStatus, "ACTIVE")
                         .orderByAsc(PartnerUserAccountEntity::getId)
                         .last("limit 1")));
+    }
+
+    public PartnerUserAccountEntity createJitPartnerUser(String tenantId, String username, String displayName) {
+        findByLogin(tenantId, username).ifPresent(existing -> {
+            throw new BusinessException("当前租户下登录账号已存在");
+        });
+        var template = findFirstByTenant(tenantId).orElse(null);
+        var organization = partnerOrgInfoMapper.selectOne(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
+                .eq(PartnerOrgInfoEntity::getTenantId, tenantId)
+                .orderByAsc(PartnerOrgInfoEntity::getId)
+                .last("limit 1"));
+        if (organization == null && template != null) {
+            organization = findOrganization(template.getPartnerOrgId()).orElse(null);
+        }
+        if (organization == null) {
+            throw new BusinessException("身份源已认证，但未找到可承接 JIT 账号的伙伴机构");
+        }
+        var entity = new PartnerUserAccountEntity();
+        entity.setPartnerUserId("pu-" + UUID.randomUUID().toString().substring(0, 8));
+        entity.setPartnerOrgId(organization.getPartnerOrgId());
+        entity.setTenantId(tenantId);
+        entity.setUsername(username);
+        applyPassword(entity, UUID.randomUUID().toString());
+        entity.setDisplayName(StringUtils.hasText(displayName) ? displayName : username);
+        entity.setRoleCodes(template == null || !StringUtils.hasText(template.getRoleCodes())
+                ? "ROLE_PARTNER_ADMIN"
+                : template.getRoleCodes());
+        entity.setStatus("ACTIVE");
+        partnerUserAccountMapper.insert(entity);
+        return entity;
     }
 
     public Optional<PartnerOrgInfoEntity> findOrganization(String partnerOrgId) {
@@ -387,6 +456,33 @@ public class PartnerRepository {
                 entity.getDisplayName(),
                 CodeListHelper.split(entity.getRoleCodes()),
                 entity.getStatus());
+    }
+
+    private String resolveCurrentPartnerTenantId() {
+        var context = TenantContextHolder.getOrDefault();
+        if (context.authenticated() && StringUtils.hasText(context.tenantId()) && !"tenant-platform".equals(context.tenantId())) {
+            return context.tenantId();
+        }
+        return "tenant-partner-a";
+    }
+
+    private boolean shouldFilterByPartnerTenant(TenantContext context) {
+        return context != null
+                && "PARTNER".equalsIgnoreCase(context.userType())
+                && StringUtils.hasText(context.tenantId())
+                && !DataScopeSupport.isPlatformAdmin(context);
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (var value : values) {
+            if (StringUtils.hasText(value)) {
+                return value;
+            }
+        }
+        return "";
     }
 
     private String resolveColor(String status) {

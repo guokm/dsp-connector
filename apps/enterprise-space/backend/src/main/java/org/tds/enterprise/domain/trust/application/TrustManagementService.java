@@ -326,7 +326,11 @@ public class TrustManagementService {
     }
 
     private boolean isStatusUsable(String status) {
-        return !StringUtils.hasText(status) || "ACTIVE".equals(status) || "VALID".equals(status) || "SYNCED".equals(status);
+        return !StringUtils.hasText(status)
+                || "ACTIVE".equalsIgnoreCase(status)
+                || "VALID".equalsIgnoreCase(status)
+                || "SYNCED".equalsIgnoreCase(status)
+                || "ISSUED".equalsIgnoreCase(status);
     }
 
     private String resolveText(String value, String fallback) {

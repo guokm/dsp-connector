@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.DataApplicationOrderEntity;
+import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.DataApplicationOrderMapper;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionEndpointSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.dto.SubscriptionTaskSaveDTO;
 import org.tds.enterprise.domain.subscription.contract.vo.SubscriptionCallbackLogVO;
@@ -40,16 +41,19 @@ public class SubscriptionRepository {
     private final SubscriptionDeliveryRecordMapper subscriptionDeliveryRecordMapper;
     private final SubscriptionCallbackLogMapper subscriptionCallbackLogMapper;
     private final SubscriptionEndpointMapper subscriptionEndpointMapper;
+    private final DataApplicationOrderMapper dataApplicationOrderMapper;
 
     public SubscriptionRepository(
             SubscriptionTaskMapper subscriptionTaskMapper,
             SubscriptionDeliveryRecordMapper subscriptionDeliveryRecordMapper,
             SubscriptionCallbackLogMapper subscriptionCallbackLogMapper,
-            SubscriptionEndpointMapper subscriptionEndpointMapper) {
+            SubscriptionEndpointMapper subscriptionEndpointMapper,
+            DataApplicationOrderMapper dataApplicationOrderMapper) {
         this.subscriptionTaskMapper = subscriptionTaskMapper;
         this.subscriptionDeliveryRecordMapper = subscriptionDeliveryRecordMapper;
         this.subscriptionCallbackLogMapper = subscriptionCallbackLogMapper;
         this.subscriptionEndpointMapper = subscriptionEndpointMapper;
+        this.dataApplicationOrderMapper = dataApplicationOrderMapper;
     }
 
     public PageResult<SubscriptionTaskVO> pageTasks(PageQueryDTO queryDTO, TenantContext context) {
@@ -342,15 +346,44 @@ public class SubscriptionRepository {
                         .eq(shouldFilterByTenant(context), SubscriptionDeliveryRecordEntity::getTenantId, context.tenantId())
                         .orderByDesc(SubscriptionDeliveryRecordEntity::getDeliveredAt))
                 .stream()
-                .map(record -> new UsageRecordVO(
+                .map(record -> {
+                    var task = findTaskEntity(record.getSubscriptionTaskId());
+                    var order = task == null ? null : dataApplicationOrderMapper.selectOne(Wrappers.<DataApplicationOrderEntity>lambdaQuery()
+                            .eq(DataApplicationOrderEntity::getApplicationOrderNo, task.getApplicationOrderNo())
+                            .last("limit 1"));
+                    if (!canViewUsage(context, task, order)) {
+                        return null;
+                    }
+                    return new UsageRecordVO(
                         record.getDeliveryId(),
                         "SUBSCRIPTION",
-                        record.getSubscriptionTaskId(),
-                        record.getSubscriptionTaskId(),
+                        task == null ? record.getSubscriptionTaskId() : task.getApplicationOrderNo(),
+                        task == null ? record.getSubscriptionTaskId() : task.getAssetName(),
                         record.getDeliveryStatus(),
                         record.getPayloadSummary(),
-                        record.getDeliveredAt() == null ? "-" : record.getDeliveredAt().format(DISPLAY_TIME_FORMATTER)))
+                        record.getDeliveredAt() == null ? "-" : record.getDeliveredAt().format(DISPLAY_TIME_FORMATTER));
+                })
+                .filter(java.util.Objects::nonNull)
                 .toList();
+    }
+
+    private boolean canViewUsage(TenantContext context, SubscriptionTaskEntity task, DataApplicationOrderEntity order) {
+        if (order != null) {
+            if (DataScopeSupport.shouldFilterByTenant(context) && !context.tenantId().equals(order.getTenantId())) {
+                return false;
+            }
+            if (DataScopeSupport.shouldFilterByOrg(context) && !context.orgId().equals(order.getOrgId())) {
+                return false;
+            }
+            return !DataScopeSupport.shouldFilterBySelf(context) || context.displayName().equals(order.getApplicant());
+        }
+        if (task == null) {
+            return !DataScopeSupport.shouldFilterBySelf(context);
+        }
+        if (DataScopeSupport.shouldFilterByTenant(context) && !context.tenantId().equals(task.getTenantId())) {
+            return false;
+        }
+        return !DataScopeSupport.shouldFilterBySelf(context) || context.displayName().equals(task.getCreator());
     }
 
     private SubscriptionTaskEntity requireTask(String subscriptionTaskId, TenantContext context) {

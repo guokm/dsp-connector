@@ -143,6 +143,25 @@
 2. Docker 镜像、国产数据库、SQL 方言、国密、离线供应链和网关中间件分别缺什么。
 3. 如何按 P0 / P1 / P2 / P3 / P4 分阶段改造和验收。
 
+### 1.8 政府信创详细实施计划
+
+适合对象：
+
+1. 项目经理
+2. 架构负责人
+3. 后端、前端、EDC、DevOps、安全和测试负责人
+4. 政府信创交付团队
+
+建议阅读：
+
+1. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)
+
+这份文档回答：
+
+1. 信创改造要分哪些阶段、每阶段做什么、谁参与、交付物是什么。
+2. `TDS_XC_MODE`、`verify-xc-readiness.sh`、`xc-dameng`、`xc-sm`、离线包、SBOM、密评材料如何逐步落地。
+3. 12 周左右的详细排期、验收清单、风险和第一版交付边界。
+
 ## 2. 建议阅读顺序
 
 如果你是管理层或项目发起人：
@@ -159,6 +178,7 @@
 5. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
 6. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
 7. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
+8. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)
 
 如果你是交付、运维、项目经理：
 
@@ -167,6 +187,7 @@
 3. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
 4. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
 5. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
+6. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)
 
 ## 3. 与 V1.0 文档的关系
 

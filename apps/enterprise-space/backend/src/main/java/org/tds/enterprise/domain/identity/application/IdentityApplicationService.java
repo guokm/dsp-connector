@@ -33,6 +33,7 @@ import org.tds.enterprise.domain.partner.infrastructure.persistence.entity.Partn
 import org.tds.enterprise.domain.identity.infrastructure.persistence.repository.IdentityRepository;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.repository.PartnerRepository;
 import org.tds.enterprise.domain.tenant.application.TenantManagementService;
+import org.tds.enterprise.domain.tenant.contract.dto.EmployeeUserSaveDTO;
 import org.tds.enterprise.domain.tenant.contract.vo.IdentitySourceVO;
 import org.tds.enterprise.domain.tenant.infrastructure.persistence.repository.TenantRepository;
 import org.tds.enterprise.foundation.exception.AccountLoginException;
@@ -463,7 +464,10 @@ public class IdentityApplicationService {
         if ("PARTNER".equalsIgnoreCase(loginDTO.userType())) {
             var partnerUser = partnerRepository.findByLogin(tenantId, externalUserCode)
                     .or(() -> partnerRepository.findByLogin(tenantId, loginDTO.username()))
-                    .orElseThrow(() -> new BusinessException("LDAP 已认证，但未绑定本地伙伴账号"));
+                    .orElseGet(() -> partnerRepository.createJitPartnerUser(
+                            tenantId,
+                            externalUserCode,
+                            StringUtils.hasText(profile.displayName()) ? profile.displayName() : loginDTO.username()));
             return issuePartnerSession(
                     partnerUser.getPartnerUserId(),
                     partnerUser.getUsername(),
@@ -476,7 +480,11 @@ public class IdentityApplicationService {
         }
         var user = identityRepository.findByLogin(tenantId, externalUserCode, loginDTO.userType())
                 .or(() -> identityRepository.findByLogin(tenantId, loginDTO.username(), loginDTO.userType()))
-                .orElseThrow(() -> new BusinessException("LDAP 已认证，但未绑定本地企业账号"));
+                .orElseGet(() -> createJitInternalUser(
+                        tenantId,
+                        loginDTO.userType(),
+                        externalUserCode,
+                        StringUtils.hasText(profile.displayName()) ? profile.displayName() : loginDTO.username()));
         return issueInternalSession(user, identitySource.idpCode(), DEFAULT_REDIRECT_PATH);
     }
 
@@ -501,7 +509,10 @@ public class IdentityApplicationService {
                 partnerUserOptional = partnerUserOptional.or(() -> partnerRepository.findFirstByTenant(ticket.getTenantId()));
             }
             var partnerUser = partnerUserOptional
-                    .orElseThrow(() -> new BusinessException("身份源已认证，但未绑定本地伙伴账号"));
+                    .orElseGet(() -> partnerRepository.createJitPartnerUser(
+                            ticket.getTenantId(),
+                            ticket.getExternalUserCode(),
+                            displayName));
             var session = issuePartnerSession(
                     partnerUser.getPartnerUserId(),
                     partnerUser.getUsername(),
@@ -519,10 +530,36 @@ public class IdentityApplicationService {
         if (allowTenantFallback) {
             userOptional = userOptional.or(() -> identityRepository.findFirstByTenantAndType(ticket.getTenantId(), ticket.getUserType()));
         }
-        var user = userOptional.orElseThrow(() -> new BusinessException("身份源已认证，但未绑定本地企业账号"));
+        var user = userOptional.orElseGet(() -> createJitInternalUser(
+                ticket.getTenantId(),
+                ticket.getUserType(),
+                ticket.getExternalUserCode(),
+                displayName));
         var session = issueInternalSession(user, ticket.getIdpCode(), normalizeRedirectPath(ticket.getRedirectUri()));
         recordIdentitySourceAudit(session.displayName(), session.userId(), session.idpCode(), auditActionName);
         return session;
+    }
+
+    private EnterpriseUser createJitInternalUser(
+            String tenantId,
+            String userType,
+            String username,
+            String displayName) {
+        var template = identityRepository.findFirstByTenantAndType(tenantId, userType)
+                .orElseThrow(() -> new BusinessException("身份源已认证，但当前租户没有可承接 JIT 的企业账号模板"));
+        tenantRepository.saveEmployee(new EmployeeUserSaveDTO(
+                "u-" + UUID.randomUUID().toString().substring(0, 8),
+                tenantId,
+                template.tenantName(),
+                template.orgId(),
+                template.orgName(),
+                username,
+                UUID.randomUUID().toString(),
+                StringUtils.hasText(displayName) ? displayName : username,
+                StringUtils.hasText(template.title()) ? template.title() : "身份源用户",
+                template.roleCodes()));
+        return identityRepository.findByLogin(tenantId, username, userType)
+                .orElseThrow(() -> new BusinessException("身份源 JIT 企业账号创建失败"));
     }
 
     private IdentitySourceVO resolveIdentitySource(String tenantCodeOrId, String idpCode) {

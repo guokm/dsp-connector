@@ -129,12 +129,17 @@
 
 建议阅读：
 
-1. [产品运营数仓操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/产品运营数仓操作手册.md)
+1. [企业协同空间非开发人员操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间非开发人员操作手册.md) / [PDF](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间非开发人员操作手册.pdf)
+2. [企业协同空间操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间操作手册.md)
+3. [产品运营数仓操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/产品运营数仓操作手册.md)
 
 这组文档回答：
 
-1. 数仓模板怎么配
-2. 业务发布和模板维护如何配合
+1. 非开发人员怎么登录、发布、申请、审批、治理和结算
+2. 可信身份、钱包、账单、导出、复核和申诉怎么操作
+3. 实施和测试怎么按接口做验收
+4. 数仓模板怎么配
+5. 业务发布和模板维护如何配合
 
 ## 6. 团队建议阅读路径
 

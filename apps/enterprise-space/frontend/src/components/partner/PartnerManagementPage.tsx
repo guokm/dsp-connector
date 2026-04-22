@@ -625,7 +625,7 @@ export function PartnerManagementPage() {
             columns={[
               { title: "凭证编号", dataIndex: "credentialId", width: 190 },
               { title: "凭证类型", dataIndex: "credentialType", width: 210 },
-              { title: "凭证状态", dataIndex: "credentialStatus", width: 120, render: (value: string) => <Tag color={value === "ACTIVE" || value === "VALID" ? "green" : "gold"}>{value}</Tag> },
+              { title: "凭证状态", dataIndex: "credentialStatus", width: 120, render: (value: string) => <Tag color={value === "ACTIVE" || value === "VALID" || value === "ISSUED" ? "green" : "gold"}>{value}</Tag> },
               { title: "校验状态", dataIndex: "verifyStatus", width: 120, render: (value: string | null) => <Tag>{value || "UNVERIFIED"}</Tag> },
               { title: "过期时间", dataIndex: "expirationDate", width: 180, render: (value: string | null) => value || "-" },
               { title: "更新时间", dataIndex: "updatedAt", width: 150 },

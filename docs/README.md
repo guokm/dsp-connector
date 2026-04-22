@@ -37,3 +37,4 @@
 5. [roadmap/企业协同空间可信身份与钱包功能设计.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
 6. [roadmap/空间参与方全量与精简部署方案.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
 7. [roadmap/政府信创部署差距分析与改进计划.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
+8. [roadmap/政府信创改造详细实施计划.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)

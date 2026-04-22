@@ -23,8 +23,11 @@ import org.tds.walletservice.persistence.WalletRechargeMapper;
 import org.tds.walletservice.persistence.UserWalletAccountMapper;
 import org.tds.walletservice.persistence.WalletSettlementMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -118,7 +121,7 @@ public class WalletApplicationService {
         target.setPublisherUserId(firstNonBlank(request.getPublisherUserId(), target.getPublisherUserId(), request.getWalletUserId()));
         target.setPublisherOrgId(firstNonBlank(request.getPublisherOrgId(), target.getPublisherOrgId()));
         target.setOwnerDeptId(firstNonBlank(request.getOwnerDeptId(), target.getOwnerDeptId()));
-        target.setWalletAddress(firstNonBlank(request.getWalletAddress(), target.getWalletAddress()));
+        target.setWalletAddress(firstNonBlank(request.getWalletAddress(), target.getWalletAddress(), generateWalletAddress(request)));
         target.setWalletDid(emptyToNull(firstNonBlank(request.getWalletDid(), target.getWalletDid())));
         target.setStatus(firstNonBlank(request.getStatus(), target.getStatus(), STATUS_ACTIVE));
         target.setUpdateTime(now);
@@ -742,6 +745,20 @@ public class WalletApplicationService {
 
     private boolean hasConnectorFilter(String connectorDid, String connectorId) {
         return !isBlank(connectorDid) || !isBlank(connectorId);
+    }
+
+    private String generateWalletAddress(WalletAccountRequest request) {
+        try {
+            var seed = firstNonBlank(
+                    request == null ? null : request.getWalletUserId(),
+                    request == null ? null : request.getWalletDid(),
+                    request == null ? null : request.getPublisherOrgId(),
+                    "wallet");
+            var digest = MessageDigest.getInstance("SHA-256").digest(seed.getBytes(StandardCharsets.UTF_8));
+            return "0x" + HexFormat.of().formatHex(digest, 0, 20);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Failed to generate wallet address", exception);
+        }
     }
 
     private String trimToNull(String value) {

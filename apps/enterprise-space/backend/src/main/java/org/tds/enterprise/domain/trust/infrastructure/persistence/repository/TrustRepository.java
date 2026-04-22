@@ -202,7 +202,7 @@ public class TrustRepository {
     public Optional<TrustedIdentityCredentialEntity> findLatestUsableCredential(String partnerOrgId) {
         return Optional.ofNullable(trustedIdentityCredentialMapper.selectOne(Wrappers.<TrustedIdentityCredentialEntity>lambdaQuery()
                 .eq(TrustedIdentityCredentialEntity::getPartnerOrgId, partnerOrgId)
-                .in(TrustedIdentityCredentialEntity::getCredentialStatus, "ACTIVE", "VALID", "SYNCED")
+                .in(TrustedIdentityCredentialEntity::getCredentialStatus, "ACTIVE", "VALID", "SYNCED", "ISSUED")
                 .orderByDesc(TrustedIdentityCredentialEntity::getUpdatedAt)
                 .last("limit 1")));
     }

@@ -14,6 +14,7 @@ public class PartnerOrgInfoEntity {
     private Long id;
 
     private String partnerOrgId;
+    private String tenantId;
     private String name;
     private String status;
     private String color;
@@ -39,6 +40,14 @@ public class PartnerOrgInfoEntity {
 
     public void setPartnerOrgId(String partnerOrgId) {
         this.partnerOrgId = partnerOrgId;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(String tenantId) {
+        this.tenantId = tenantId;
     }
 
     public String getName() {

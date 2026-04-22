@@ -48,6 +48,7 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
             "/api/enterprise-space/iam/idp/authorize",
             "/api/enterprise-space/iam/idp/mockCallback",
             "/api/enterprise-space/iam/idp/callback",
+            "/api/enterprise-space/partner-invitation/acceptInvite",
             "/api/enterprise-space/identity-source/list");
 
     @Override

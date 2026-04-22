@@ -21,6 +21,7 @@ import org.tds.enterprise.domain.applicationform.infrastructure.persistence.mapp
 import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.DataApplicationOrderEntity;
 import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.DataApplicationOrderMapper;
 import org.tds.enterprise.domain.subscription.contract.vo.UsageRecordVO;
+import org.tds.enterprise.foundation.tenant.DataScopeSupport;
 import org.tds.enterprise.foundation.tenant.TenantContext;
 
 /**
@@ -251,7 +252,13 @@ public class ApplicationFormRepository {
             if (order == null) {
                 return null;
             }
-            if (context != null && !context.roleCodes().contains("ROLE_PLATFORM_ADMIN") && !context.tenantId().equals(order.getTenantId())) {
+            if (DataScopeSupport.shouldFilterByTenant(context) && !context.tenantId().equals(order.getTenantId())) {
+                return null;
+            }
+            if (DataScopeSupport.shouldFilterByOrg(context) && !context.orgId().equals(order.getOrgId())) {
+                return null;
+            }
+            if (DataScopeSupport.shouldFilterBySelf(context) && !context.displayName().equals(order.getApplicant())) {
                 return null;
             }
             return new UsageRecordVO(

@@ -979,10 +979,12 @@ alter table integration_retry_task add column outbox_event_id varchar(64) null c
 alter table integration_retry_task add column dead_letter_reason varchar(512) null comment '死信原因';
 alter table integration_retry_task add column dead_letter_at datetime null comment '死信时间';
 alter table partner_org_info add column participant_id varchar(64) null comment '可信空间参与方编号';
+alter table partner_org_info add column tenant_id varchar(64) not null default 'tenant-partner-a' comment '归属伙伴租户编号';
 alter table partner_org_info add column did varchar(128) null comment '可信身份 DID';
 alter table partner_org_info add column identity_status varchar(32) null comment '可信身份同步状态';
 alter table partner_org_info add column wallet_user_id varchar(64) null comment '钱包用户编号';
 alter table partner_org_info add column wallet_status varchar(32) null comment '钱包状态';
 alter table partner_org_info add column settlement_ratio_bps int null comment '默认结算分账比例';
+alter table partner_invitation_record add column tenant_id varchar(64) not null default 'tenant-partner-a' comment '归属伙伴租户编号';
 alter table partner_org_certification add column credential_id varchar(128) null comment '凭证编号';
 alter table partner_org_certification add column issuer_did varchar(128) null comment '签发方 DID';

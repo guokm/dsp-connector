@@ -53,6 +53,10 @@ insert ignore into partner_org_info (
     ('partner-org-002', '远海物流网络', '待补充资质', '#FAAD14', '2026-04-19 09:30:00'),
     ('partner-org-003', '联合风控实验室', '待发布资产', '#1677FF', '2026-04-19 09:30:00');
 
+update partner_org_info
+set tenant_id = 'tenant-partner-a'
+where tenant_id is null or tenant_id = '';
+
 insert ignore into asset_publish_order (
     publish_order_no, asset_name, submitter, approval_status, publish_status, updated_at
 ) values
@@ -276,6 +280,10 @@ insert ignore into partner_invitation_record (
 ) values
     ('invite-001', 'partner-org-001', 'partner-admin@east.example.com', '平台管理员', 'ACCEPTED', '2026-04-30 23:59:59', '2026-04-16 09:20:00'),
     ('invite-002', 'partner-org-002', 'ops@ocean.example.com', '平台管理员', 'SENT', '2026-04-30 23:59:59', null);
+
+update partner_invitation_record
+set tenant_id = 'tenant-partner-a'
+where tenant_id is null or tenant_id = '';
 
 insert ignore into partner_user_account (
     partner_user_id, partner_org_id, tenant_id, username, password, display_name, role_codes, status
