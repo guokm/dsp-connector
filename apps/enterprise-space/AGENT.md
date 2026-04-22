@@ -193,7 +193,7 @@ Controller 只接收入参和声明接口，业务编排必须下沉到 applicat
 2. VC 签发优先调用 `identity-service`；失败时写本地 `ISSUE_FAILED` 凭证记录用于排障。
 3. VC 校验优先调用底座；底座不可用时执行本地状态校验并写 `LOCAL_VALID / LOCAL_INVALID`。
 4. VC 撤销优先调用底座；失败时本地先置为 `REVOKED_LOCAL / LOCAL_REVOKED`，保护业务入口。
-5. STS 授权只允许基于可用 VC 凭证签发，默认本地生成 Bearer token、hash 和 fingerprint。
+5. STS 授权只允许基于可用 VC 凭证签发，签发、校验、撤销必须通过 `TdsIdentityClient -> TdsTypedSpaceClient -> Connector /tds/identity/sts* -> identity-service`；企业侧本地 `sts_access_grant` 只保留业务镜像、审计和页面查询，不再自行生成权威 Bearer token。
 6. `TrustAccessGuardService` 是所有触达可信数据空间能力的伙伴访问守卫，不能绕过。
 7. 内部员工走企业 IAM 信任域旁路，但仍需保留审计上下文。
 8. 用户侧 `/identity`、`/wallet` 已接入可信身份、VC、STS、钱包快照和本地结算底账；钱包余额优先展示 wallet-service 快照，不可用时必须标记为 `LOCAL_LEDGER` 兜底来源。

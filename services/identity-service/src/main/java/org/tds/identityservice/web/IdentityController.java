@@ -12,6 +12,9 @@ import org.springframework.web.server.ResponseStatusException;
 import org.tds.identityservice.api.IdentityCredentialIssueRequest;
 import org.tds.identityservice.api.IdentityCredentialRevokeRequest;
 import org.tds.identityservice.api.IdentityProfileRequest;
+import org.tds.identityservice.api.StsTokenIntrospectRequest;
+import org.tds.identityservice.api.StsTokenIssueRequest;
+import org.tds.identityservice.api.StsTokenRevokeRequest;
 import org.tds.identityservice.service.IdentityApplicationService;
 
 import java.util.Map;
@@ -152,6 +155,67 @@ public class IdentityController {
                     "No identity credential found for credentialId=" + credentialId);
         }
         return record;
+    }
+
+    @PostMapping("/sts/issue")
+    public Object issueStsToken(@RequestBody StsTokenIssueRequest request) {
+        requireEnabled();
+        return identityApplicationService.issueStsToken(request);
+    }
+
+    @PostMapping("/sts/introspect")
+    public Object introspectStsToken(@RequestBody StsTokenIntrospectRequest request) {
+        requireEnabled();
+        return identityApplicationService.introspectStsToken(request);
+    }
+
+    @GetMapping("/sts")
+    public Object stsGrants(@RequestParam(required = false) String partnerOrgId,
+            @RequestParam(required = false) String credentialId,
+            @RequestParam(required = false) String subjectDid,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String businessRefId,
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "10") int limit) {
+        requireEnabled();
+        return identityApplicationService.findStsGrants(partnerOrgId, credentialId, subjectDid, status,
+                businessRefId, offset, limit);
+    }
+
+    @GetMapping("/sts/{grantId}")
+    public Object stsGrant(@PathVariable String grantId) {
+        requireEnabled();
+        var grant = identityApplicationService.findStsGrant(grantId);
+        if (grant == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No STS access grant found for grantId=" + grantId);
+        }
+        return grant;
+    }
+
+    @PostMapping("/sts/{grantId}/revoke")
+    public Object revokeStsToken(@PathVariable String grantId,
+            @RequestBody(required = false) StsTokenRevokeRequest request) {
+        requireEnabled();
+        var payload = request == null
+                ? new StsTokenRevokeRequest(grantId, null, "")
+                : new StsTokenRevokeRequest(grantId, request.token(), request.reason());
+        var grant = identityApplicationService.revokeStsToken(payload);
+        if (grant == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No STS access grant found for grantId=" + grantId);
+        }
+        return grant;
+    }
+
+    @PostMapping("/sts/revoke")
+    public Object revokeStsToken(@RequestBody StsTokenRevokeRequest request) {
+        requireEnabled();
+        var grant = identityApplicationService.revokeStsToken(request);
+        if (grant == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No STS access grant found");
+        }
+        return grant;
     }
 
     private void requireEnabled() {

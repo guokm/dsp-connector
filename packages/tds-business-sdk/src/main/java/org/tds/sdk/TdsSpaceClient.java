@@ -302,6 +302,68 @@ public class TdsSpaceClient {
     }
 
     /**
+     * 基于 VC 凭证签发 STS 临时访问令牌。
+     *
+     * @param payload STS 签发请求，支持 {@code credentialId}、{@code audience}、{@code scope}、{@code ttlMinutes}
+     * @return 签发结果；明文 accessToken 只在该响应中返回
+     */
+    public JsonNode issueStsToken(Object payload) {
+        return postJson("/tds/identity/sts/issue", payload);
+    }
+
+    /**
+     * 校验 STS 临时访问令牌。
+     *
+     * @param payload 支持 {@code token}、{@code audience}、{@code scope}
+     * @return introspection 结果
+     */
+    public JsonNode introspectStsToken(Object payload) {
+        return postJson("/tds/identity/sts/introspect", payload);
+    }
+
+    /**
+     * 查询 STS 授权台账。
+     *
+     * @param queryParams 支持 {@code partnerOrgId}、{@code credentialId}、{@code subjectDid}、{@code status}、
+     *                    {@code businessRefId}、{@code offset}、{@code limit}
+     * @return STS 授权分页 JSON
+     */
+    public JsonNode listStsGrants(Map<String, ?> queryParams) {
+        return getJson("/tds/identity/sts", queryParams);
+    }
+
+    /**
+     * 查询单个 STS 授权。
+     *
+     * @param grantId 授权 ID
+     * @return 授权详情 JSON
+     */
+    public JsonNode getStsGrant(String grantId) {
+        return getJson("/tds/identity/sts/" + encodePathSegment(requireNonBlank(grantId, "grantId is required")));
+    }
+
+    /**
+     * 撤销 STS 临时访问令牌。
+     *
+     * @param grantId 授权 ID
+     * @param payload 支持 {@code reason}
+     * @return 撤销后的授权详情 JSON
+     */
+    public JsonNode revokeStsToken(String grantId, Object payload) {
+        return postJson("/tds/identity/sts/" + encodePathSegment(requireNonBlank(grantId, "grantId is required")) + "/revoke", payload);
+    }
+
+    /**
+     * 按令牌或授权 ID 撤销 STS。
+     *
+     * @param payload 支持 {@code grantId}、{@code token}、{@code reason}
+     * @return 撤销后的授权详情 JSON
+     */
+    public JsonNode revokeStsToken(Object payload) {
+        return postJson("/tds/identity/sts/revoke", payload);
+    }
+
+    /**
      * 解析链上的 DID 文档。
      *
      * @param did DID 字符串，例如 {@code did:tds:warehouse-node}

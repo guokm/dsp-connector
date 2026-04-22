@@ -132,4 +132,122 @@ class IdentityTypedClientExamplesTest extends AbstractTypedClientHttpTest {
         assertEquals("REVOKED", result.credentialStatus());
         assertEquals("manual-revoke", result.revocationReason());
     }
+
+    /** 验证 STS 签发接口会基于 VC 凭证生成一次性返回的访问令牌。 */
+    @Test
+    void issueStsToken_example() {
+        // Arrange
+        server.stubJson("POST", "/tds/identity/sts/issue", """
+                {"grantId":"sts-001","accessToken":"sts_plain_once","tokenFingerprint":"a1b2c3d4e5f6",
+                 "tokenType":"Bearer","credentialId":"vc-001","subjectDid":"did:tds:provider-node",
+                 "partnerOrgId":"partner-org-a","audience":"tds-catalog-api",
+                 "scope":"catalog:read transfer:start","businessRefType":"DATA_APPLICATION",
+                 "businessRefId":"app-001","issuedAt":"2026-04-22T01:00:00Z",
+                 "expiresAt":"2026-04-22T02:00:00Z"}
+                """);
+
+        // Act
+        var result = client.issueStsToken(new TdsTypedSpaceClient.StsTokenIssueRequest(
+                null,
+                "vc-001",
+                "tds-provider-participant",
+                "did:tds:provider-node",
+                "partner-org-a",
+                "partner-org-a",
+                "user-a",
+                "org-a",
+                "tds-catalog-api",
+                "catalog:read transfer:start",
+                60,
+                "DATA_APPLICATION",
+                "app-001",
+                Map.of("source", "enterprise-space-app")));
+
+        // Assert
+        assertTrue(server.lastRequest().body().contains("\"credentialId\":\"vc-001\""));
+        assertTrue(server.lastRequest().body().contains("\"businessRefId\":\"app-001\""));
+        assertEquals("sts-001", result.grantId());
+        assertEquals("sts_plain_once", result.accessToken());
+        assertEquals("Bearer", result.tokenType());
+    }
+
+    /** 验证 STS introspect 可校验 token、audience 和 scope 并返回授权上下文。 */
+    @Test
+    void introspectStsToken_example() {
+        // Arrange
+        server.stubJson("POST", "/tds/identity/sts/introspect", """
+                {"active":true,"reason":"active","grantId":"sts-001","tokenType":"Bearer",
+                 "credentialId":"vc-001","identityId":"identity-provider-001",
+                 "participantId":"tds-provider-participant","subjectDid":"did:tds:provider-node",
+                 "issuerDid":"did:tds:identity-issuer","partnerOrgId":"partner-org-a",
+                 "subjectOrgId":"partner-org-a","requesterUserId":"user-a",
+                 "requesterOrgId":"org-a","audience":"tds-catalog-api",
+                 "scope":"catalog:read transfer:start","businessRefType":"DATA_APPLICATION",
+                 "businessRefId":"app-001","issuedAt":"2026-04-22T01:00:00Z",
+                 "expiresAt":"2026-04-22T02:00:00Z","status":"ACTIVE",
+                 "metadata":{"source":"enterprise-space-app"}}
+                """);
+
+        // Act
+        var result = client.introspectStsToken(new TdsTypedSpaceClient.StsTokenIntrospectRequest(
+                "Bearer sts_plain_once",
+                "tds-catalog-api",
+                "catalog:read"));
+
+        // Assert
+        assertTrue(server.lastRequest().body().contains("\"token\":\"Bearer sts_plain_once\""));
+        assertTrue(result.active());
+        assertEquals("sts-001", result.grantId());
+        assertEquals("partner-org-a", result.partnerOrgId());
+    }
+
+    /** 验证 STS 授权分页接口会透传筛选条件并返回授权列表。 */
+    @Test
+    void listStsGrants_example() {
+        // Arrange
+        server.stubJson("GET", "/tds/identity/sts", """
+                {"offset":0,"limit":10,"total":1,
+                 "items":[{"grantId":"sts-001","credentialId":"vc-001",
+                 "subjectDid":"did:tds:provider-node","partnerOrgId":"partner-org-a",
+                 "audience":"tds-catalog-api","scope":"catalog:read","tokenType":"Bearer",
+                 "tokenFingerprint":"a1b2c3d4e5f6","status":"ACTIVE",
+                 "issuedAt":"2026-04-22T01:00:00Z","expiresAt":"2026-04-22T02:00:00Z"}]}
+                """);
+
+        // Act
+        var result = client.listStsGrants(new TdsTypedSpaceClient.StsAccessGrantListRequest(
+                "partner-org-a",
+                "vc-001",
+                null,
+                "ACTIVE",
+                null,
+                0,
+                10));
+
+        // Assert
+        assertEquals("partnerOrgId=partner-org-a&credentialId=vc-001&status=ACTIVE&offset=0&limit=10", server.lastRequest().query());
+        assertEquals(1, result.total());
+        assertEquals("sts-001", result.items().getFirst().grantId());
+    }
+
+    /** 验证 STS 撤销接口会返回身份服务侧更新后的授权状态。 */
+    @Test
+    void revokeStsToken_example() {
+        // Arrange
+        server.stubJson("POST", "/tds/identity/sts/sts-001/revoke", """
+                {"grantId":"sts-001","credentialId":"vc-001","tokenType":"Bearer",
+                 "tokenFingerprint":"a1b2c3d4e5f6","status":"REVOKED",
+                 "revocationReason":"manual-revoke"}
+                """);
+
+        // Act
+        var result = client.revokeStsToken("sts-001",
+                new TdsTypedSpaceClient.StsTokenRevokeRequest(null, null, "manual-revoke"));
+
+        // Assert
+        assertTrue(server.lastRequest().body().contains("\"reason\":\"manual-revoke\""));
+        assertEquals("sts-001", result.grantId());
+        assertEquals("REVOKED", result.status());
+        assertEquals("manual-revoke", result.revocationReason());
+    }
 }

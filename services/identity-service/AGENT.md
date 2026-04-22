@@ -60,12 +60,14 @@ Docker Compose 中服务名为 `tds-identity-service`，默认端口为 `8092`�
 4. 暴露状态接口：`GET /api/identity/status`。
 5. 暴露身份主档接口：`/api/identity/profiles*`。
 6. 暴露凭证接口：`/api/identity/credentials*`。
-7. 支持 VC 签发、查询最新有效凭证、分页查询和撤销。
-8. 支持 issuer DID、issuer 名称、VC 格式、凭证类型和链锚定相关配置。
-9. 可被 Connector 通过 `tds.identity.service.*` 配置调用。
-10. 暴露 Actuator `health / info / metrics / prometheus`。
-11. 通过 `X-Request-Id` 串联请求、错误响应和日志上下文。
-12. 支持 `identity.production-mode` / `TDS_PRODUCTION_MODE` 生产护栏，拒绝默认 API Key、默认数据库密码、mock 协议模式和缺失链上身份配置。
+7. 暴露 STS 接口：`POST /api/identity/sts/issue`、`POST /api/identity/sts/introspect`、`POST /api/identity/sts/revoke`、`POST /api/identity/sts/{grantId}/revoke`、`GET /api/identity/sts`、`GET /api/identity/sts/{grantId}`。
+8. 支持 VC 签发、查询最新有效凭证、分页查询和撤销。
+9. 支持 STS 基于可用 VC 签发、hash 落库、一次性返回明文 token、introspect 校验、撤销和分页查询。
+10. 支持 issuer DID、issuer 名称、VC 格式、凭证类型和链锚定相关配置。
+11. 可被 Connector 通过 `tds.identity.service.*` 配置调用。
+12. 暴露 Actuator `health / info / metrics / prometheus`。
+13. 通过 `X-Request-Id` 串联请求、错误响应和日志上下文。
+14. 支持 `identity.production-mode` / `TDS_PRODUCTION_MODE` 生产护栏，拒绝默认 API Key、默认数据库密码、mock 协议模式和缺失链上身份配置。
 
 ## 5. 身份与凭证规则
 
@@ -73,7 +75,9 @@ Docker Compose 中服务名为 `tds-identity-service`，默认端口为 `8092`�
 2. `identityFields` 是可扩展身份属性的统一载体，新增业务字段时必须保持 JSON 结构稳定。
 3. VC 签发记录必须可查询、可撤销、可排障，不允许只返回一次性载荷后丢失服务端记录。
 4. Connector 的 DID、participantId 与本服务身份主档之间必须保持可追溯映射。
-5. 生产环境不得使用 `iam-mock` 作为最终身份协议口径，也不得使用默认 API Key 或默认数据库密码。
+5. `identity-service` 是 STS 访问令牌的权威签发、校验和撤销边界；企业协同空间只保存 `sts_access_grant` 业务镜像，不得自行生成明文 Bearer token 作为可信数据空间访问令牌。
+6. STS 明文 token 只在 `issue` 响应中返回一次，服务端只保存 `token_hash` 和 `token_fingerprint`；后续校验必须走 `introspect`，撤销必须走 `revoke`。
+7. 生产环境不得使用 `iam-mock` 作为最终身份协议口径，也不得使用默认 API Key 或默认数据库密码。
 
 ## 6. 文档维护硬规则
 

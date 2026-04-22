@@ -417,5 +417,5 @@ bash deploy-centos7-chain.sh deploy
   └── deploy-package/
       ├── .env
       ├── conf/certs/
-      └── docker-compose.apisix.yml
+      └── docker-compose.yml
 ```

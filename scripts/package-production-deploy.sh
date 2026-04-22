@@ -28,6 +28,8 @@ Upload it to the Linux server, then run:
   tar -xzf ${PACKAGE_NAME}.tar.gz
   cd ${PACKAGE_NAME}
   cp tds.env.production.example .env
+  [ -f private-registry-images.env ] && cat private-registry-images.env >> .env
   vi .env
-  bash deploy-production-linux.sh
+  docker compose --env-file .env -f docker-compose.yml pull
+  docker compose --env-file .env -f docker-compose.yml up -d
 EOF

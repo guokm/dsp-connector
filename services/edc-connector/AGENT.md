@@ -99,6 +99,7 @@ bash scripts/blockchain-mode.sh status
 7. **`connector (Launcher)`**: 已打包全部自定义扩展，支持手工 SPI 资源发现，并新增只读 TDS Management API。
    - 已新增 `tds.production-mode` 生产模式开关。生产模式下会在启动阶段拒绝 legacy `x-api-key`、`iam-mock`、身份非严格校验、inline SQL、自动建表和未启用企业 IAM header 透传等不安全配置。
    - 已新增 `/tds/production-readiness`，用于输出 P0 生产就绪检查结果。
+   - 已新增 `/tds/identity/sts*` 代理接口，统一转发到 `identity-service` 的 STS 签发、introspect、查询和撤销接口，供 SDK 与企业协同空间调用。
 8. **状态持久化**: 已接入 EDC 官方 Postgres SQL store，资产、策略、合同定义、谈判、传输、EDR 与 AccessTokenData 使用 `tds_edc` 库持久化；`tds_audit` 仅保留 Connector 自定义审计、奖励与业务台账，钱包主档/分账流水已迁到独立 `tds_wallet` 库。
 9. **统一接口说明**: 前端 `/api-center` 与 `docs/current/接口总览与存储说明.md` 作为统一接口目录，业务与运维以该口径为准。
 

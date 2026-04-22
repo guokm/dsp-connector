@@ -229,6 +229,12 @@ var protocolAddress = provider.protocolAddress();
 | `getIdentityCredential(String credentialId)` | `GET /tds/identity/credentials/{credentialId}` | 查询单张凭证 |
 | `getLatestActiveIdentityCredential(IdentityCredentialLookupRequest)` | `GET /tds/identity/credentials/latest-active` | 查询最新有效凭证 |
 | `revokeIdentityCredential(String, IdentityCredentialRevokeRequest)` | `POST /tds/identity/credentials/{credentialId}/revoke` | 撤销凭证 |
+| `issueStsToken(StsTokenIssueRequest)` | `POST /tds/identity/sts/issue` | 基于可用 VC 向 identity-service 签发 STS 访问令牌 |
+| `introspectStsToken(StsTokenIntrospectRequest)` | `POST /tds/identity/sts/introspect` | 校验 STS token、audience、scope 并返回授权上下文 |
+| `listStsGrants(StsAccessGrantListRequest)` | `GET /tds/identity/sts` | 查询 STS 授权分页列表 |
+| `getStsGrant(String grantId)` | `GET /tds/identity/sts/{grantId}` | 查询单条 STS 授权 |
+| `revokeStsToken(String, StsTokenRevokeRequest)` | `POST /tds/identity/sts/{grantId}/revoke` | 按授权编号撤销 STS |
+| `revokeStsToken(StsTokenRevokeRequest)` | `POST /tds/identity/sts/revoke` | 按 grantId 或 token 撤销 STS |
 
 常用对象：
 
@@ -238,6 +244,14 @@ var protocolAddress = provider.protocolAddress();
    关键字段：`credentialId`、`identityId`、`participantId`、`did`、`credentialType`、`vcFormat`、`issuerDid`、`expirationDate`、`additionalClaims`。
 3. `IdentityCredentialRevokeRequest`
    关键字段：`reason`。
+4. `StsTokenIssueRequest`
+   关键字段：`credentialId`、`participantId`、`did`、`partnerOrgId`、`subjectOrgId`、`requesterUserId`、`requesterOrgId`、`audience`、`scope`、`ttlMinutes`、`businessRefType`、`businessRefId`、`metadata`。
+5. `StsTokenIntrospectRequest`
+   关键字段：`token`、`audience`、`scope`。
+6. `StsTokenRevokeRequest`
+   关键字段：`grantId`、`token`、`reason`。
+7. `StsAccessGrantListRequest`
+   关键字段：`partnerOrgId`、`credentialId`、`subjectDid`、`status`、`businessRefId`、`offset`、`limit`。
 
 使用示例：
 
@@ -267,7 +281,34 @@ var credential = client.issueIdentityCredential(new TdsTypedSpaceClient.Identity
         issuer.issuerDid(),
         "2027-12-31T23:59:59Z",
         java.util.Map.of("riskGrade", "A")));
+
+var sts = client.issueStsToken(new TdsTypedSpaceClient.StsTokenIssueRequest(
+        null,
+        credential.credentialId(),
+        credential.participantId(),
+        credential.did(),
+        "partner-org-a",
+        "partner-org-a",
+        "user-a",
+        "org-a",
+        "tds-catalog-api",
+        "catalog:read transfer:start",
+        60,
+        "DATA_APPLICATION",
+        "app-001",
+        java.util.Map.of("source", "enterprise-space-app")));
+
+var introspection = client.introspectStsToken(new TdsTypedSpaceClient.StsTokenIntrospectRequest(
+        "Bearer " + sts.accessToken(),
+        "tds-catalog-api",
+        "catalog:read"));
 ```
+
+企业协同空间调用规则：
+
+1. 企业协同空间通过 `TdsIdentityClient -> TdsTypedSpaceClient` 调用 STS，不直连 `identity-service`。
+2. STS 权威记录在 `identity-service.tds_identity.sts_access_grant`；企业协同空间本地 `sts_access_grant` 只做页面、审计和业务关联镜像。
+3. `accessToken` 只在签发响应中出现一次，SDK 不负责持久化明文 token；业务方需要立即交给调用方或短期安全缓存。
 
 ### 6.4 钱包、充值、分账、业务台账和 Token
 

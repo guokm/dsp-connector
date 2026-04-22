@@ -8,16 +8,26 @@ import org.springframework.transaction.annotation.Transactional;
 import org.tds.identityservice.api.IdentityCredentialIssueRequest;
 import org.tds.identityservice.api.IdentityProfileRequest;
 import org.tds.identityservice.api.IdentityServiceStatusResponse;
+import org.tds.identityservice.api.StsAccessGrantResponse;
+import org.tds.identityservice.api.StsTokenIntrospectRequest;
+import org.tds.identityservice.api.StsTokenIntrospectionResponse;
+import org.tds.identityservice.api.StsTokenIssueRequest;
+import org.tds.identityservice.api.StsTokenResponse;
+import org.tds.identityservice.api.StsTokenRevokeRequest;
 import org.tds.identityservice.chain.BcosIdentityChainService;
 import org.tds.identityservice.config.IdentityProperties;
 import org.tds.identityservice.domain.IdentityCredentialRecord;
 import org.tds.identityservice.domain.IdentityProfile;
+import org.tds.identityservice.domain.StsAccessGrantRecord;
 import org.tds.identityservice.persistence.IdentityCredentialMapper;
 import org.tds.identityservice.persistence.IdentityProfileMapper;
+import org.tds.identityservice.persistence.StsAccessGrantMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,20 +39,25 @@ public class IdentityApplicationService {
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_ISSUED = "ISSUED";
     private static final String STATUS_REVOKED = "REVOKED";
+    private static final String STATUS_EXPIRED = "EXPIRED";
+    private static final String TOKEN_TYPE_BEARER = "Bearer";
 
     private final IdentityProperties identityProperties;
     private final IdentityProfileMapper identityProfileMapper;
     private final IdentityCredentialMapper identityCredentialMapper;
+    private final StsAccessGrantMapper stsAccessGrantMapper;
     private final BcosIdentityChainService chainService;
     private final ObjectMapper objectMapper;
 
     public IdentityApplicationService(IdentityProperties identityProperties,
             IdentityProfileMapper identityProfileMapper,
             IdentityCredentialMapper identityCredentialMapper,
+            StsAccessGrantMapper stsAccessGrantMapper,
             BcosIdentityChainService chainService) {
         this.identityProperties = identityProperties;
         this.identityProfileMapper = identityProfileMapper;
         this.identityCredentialMapper = identityCredentialMapper;
+        this.stsAccessGrantMapper = stsAccessGrantMapper;
         this.chainService = chainService;
         this.objectMapper = new ObjectMapper().findAndRegisterModules();
     }
@@ -251,6 +266,160 @@ public class IdentityApplicationService {
         return hydrated;
     }
 
+    @Transactional
+    public StsTokenResponse issueStsToken(StsTokenIssueRequest request) {
+        requireEnabled();
+        if (request == null) {
+            throw new IllegalArgumentException("sts token issue request is required");
+        }
+        if (blank(request.audience())) {
+            throw new IllegalArgumentException("audience is required");
+        }
+
+        var credential = resolveCredentialForSts(request);
+        validateCredentialForSts(credential);
+
+        var issuedAt = Instant.now();
+        var ttl = request.ttlMinutes() == null || request.ttlMinutes() <= 0 ? 60 : request.ttlMinutes();
+        var expiresAt = issuedAt.plusSeconds(Math.max(1, ttl) * 60L);
+        var accessToken = "sts_" + UUID.randomUUID().toString().replace("-", "")
+                + UUID.randomUUID().toString().replace("-", "");
+        var tokenHash = sha256Hex(accessToken);
+
+        var grant = new StsAccessGrantRecord();
+        grant.setGrantId(firstNonBlank(request.grantId(), "sts-" + UUID.randomUUID().toString().substring(0, 8)));
+        grant.setCredentialId(firstNonBlank(credential.getCredentialId()));
+        grant.setIdentityId(firstNonBlank(credential.getIdentityId()));
+        grant.setParticipantId(firstNonBlank(credential.getParticipantId()));
+        grant.setSubjectDid(firstNonBlank(credential.getDid()));
+        grant.setIssuerDid(firstNonBlank(credential.getIssuerDid()));
+        grant.setPartnerOrgId(firstNonBlank(request.partnerOrgId()));
+        grant.setSubjectOrgId(firstNonBlank(request.subjectOrgId()));
+        grant.setRequesterUserId(firstNonBlank(request.requesterUserId()));
+        grant.setRequesterOrgId(firstNonBlank(request.requesterOrgId()));
+        grant.setAudience(firstNonBlank(request.audience()));
+        grant.setScope(firstNonBlank(request.scope(), "tds:read"));
+        grant.setTokenType(TOKEN_TYPE_BEARER);
+        grant.setTokenHash(tokenHash);
+        grant.setTokenFingerprint(tokenHash.length() > 12 ? tokenHash.substring(0, 12) : tokenHash);
+        grant.setBusinessRefType(firstNonBlank(request.businessRefType()));
+        grant.setBusinessRefId(firstNonBlank(request.businessRefId()));
+        grant.setMetadata(request.metadata());
+        grant.setMetadataJson(writeJson(grant.getMetadata()));
+        grant.setStatus(STATUS_ACTIVE);
+        grant.setIssuedAt(issuedAt.toString());
+        grant.setExpiresAt(expiresAt.toString());
+        grant.setRevokedAt("");
+        grant.setRevocationReason("");
+        grant.setCreateTime(issuedAt.toString());
+        grant.setUpdateTime(issuedAt.toString());
+        stsAccessGrantMapper.insert(grant);
+
+        return new StsTokenResponse(
+                grant.getGrantId(),
+                accessToken,
+                grant.getTokenFingerprint(),
+                grant.getTokenType(),
+                grant.getCredentialId(),
+                grant.getSubjectDid(),
+                grant.getPartnerOrgId(),
+                grant.getAudience(),
+                grant.getScope(),
+                grant.getBusinessRefType(),
+                grant.getBusinessRefId(),
+                grant.getIssuedAt(),
+                grant.getExpiresAt());
+    }
+
+    public StsTokenIntrospectionResponse introspectStsToken(StsTokenIntrospectRequest request) {
+        requireEnabled();
+        var token = request == null ? "" : normalizeBearerToken(request.token());
+        if (blank(token)) {
+            return inactive("missing_token");
+        }
+        var grant = hydrateStsGrant(stsAccessGrantMapper.findByTokenHash(sha256Hex(token)));
+        if (grant == null) {
+            return inactive("token_not_found");
+        }
+        if (!STATUS_ACTIVE.equalsIgnoreCase(firstNonBlank(grant.getStatus()))) {
+            return inactive(grant, "token_" + firstNonBlank(grant.getStatus(), "inactive").toLowerCase());
+        }
+        if (isExpired(grant.getExpiresAt())) {
+            expireGrant(grant);
+            grant.setStatus(STATUS_EXPIRED);
+            return inactive(grant, "token_expired");
+        }
+        if (request != null && !blank(request.audience()) && !request.audience().equals(grant.getAudience())) {
+            return inactive(grant, "audience_mismatch");
+        }
+        if (request != null && !scopeCovers(grant.getScope(), request.scope())) {
+            return inactive(grant, "scope_insufficient");
+        }
+        var credential = identityCredentialMapper.findByCredentialId(grant.getCredentialId());
+        if (!isCredentialUsable(credential)) {
+            return inactive(grant, "credential_inactive");
+        }
+        return active(grant);
+    }
+
+    @Transactional
+    public StsAccessGrantResponse revokeStsToken(StsTokenRevokeRequest request) {
+        requireEnabled();
+        if (request == null || (blank(request.grantId()) && blank(request.token()))) {
+            throw new IllegalArgumentException("grantId or token is required");
+        }
+        var grant = !blank(request.grantId())
+                ? stsAccessGrantMapper.findByGrantId(request.grantId())
+                : stsAccessGrantMapper.findByTokenHash(sha256Hex(normalizeBearerToken(request.token())));
+        if (grant == null) {
+            return null;
+        }
+        var now = Instant.now().toString();
+        stsAccessGrantMapper.updateStatusByGrantId(grant.getGrantId(), STATUS_REVOKED, now,
+                firstNonBlank(request.reason(), "manual revoke"), now);
+        return findStsGrant(grant.getGrantId());
+    }
+
+    public StsAccessGrantResponse findStsGrant(String grantId) {
+        requireEnabled();
+        return toStsGrantResponse(hydrateStsGrant(stsAccessGrantMapper.findByGrantId(grantId)));
+    }
+
+    public Map<String, Object> findStsGrants(String partnerOrgId, String credentialId, String subjectDid,
+            String status, String businessRefId, int offset, int limit) {
+        requireEnabled();
+        var normalizedOffset = Math.max(0, offset);
+        var normalizedLimit = Math.max(1, limit);
+        var total = stsAccessGrantMapper.countRecent(
+                firstNonBlank(partnerOrgId),
+                firstNonBlank(credentialId),
+                firstNonBlank(subjectDid),
+                firstNonBlank(status),
+                firstNonBlank(businessRefId));
+        var items = stsAccessGrantMapper.findRecent(
+                        firstNonBlank(partnerOrgId),
+                        firstNonBlank(credentialId),
+                        firstNonBlank(subjectDid),
+                        firstNonBlank(status),
+                        firstNonBlank(businessRefId),
+                        normalizedOffset,
+                        normalizedLimit)
+                .stream()
+                .map(this::hydrateStsGrant)
+                .map(this::toStsGrantResponse)
+                .toList();
+        return Map.of(
+                "partnerOrgId", firstNonBlank(partnerOrgId),
+                "credentialId", firstNonBlank(credentialId),
+                "subjectDid", firstNonBlank(subjectDid),
+                "status", firstNonBlank(status),
+                "businessRefId", firstNonBlank(businessRefId),
+                "offset", normalizedOffset,
+                "limit", normalizedLimit,
+                "total", total,
+                "items", items);
+    }
+
     private IdentityProfile findExistingProfile(IdentityProfileRequest request) {
         var byIdentityId = identityProfileMapper.findByIdentityId(request.getIdentityId());
         if (byIdentityId != null) {
@@ -288,6 +457,34 @@ public class IdentityApplicationService {
             return findProfileByParticipantId(request.getParticipantId());
         }
         return null;
+    }
+
+    private IdentityCredentialRecord resolveCredentialForSts(StsTokenIssueRequest request) {
+        IdentityCredentialRecord credential = null;
+        if (!blank(request.credentialId())) {
+            credential = identityCredentialMapper.findByCredentialId(request.credentialId());
+        }
+        if (credential == null) {
+            credential = identityCredentialMapper.findLatestActive(firstNonBlank(request.did()), firstNonBlank(request.participantId()));
+        }
+        if (credential == null) {
+            throw new IllegalArgumentException("no active credential found for STS issue request");
+        }
+        return hydrateCredential(credential);
+    }
+
+    private void validateCredentialForSts(IdentityCredentialRecord credential) {
+        if (!isCredentialUsable(credential)) {
+            throw new IllegalArgumentException("credential is not usable for STS issue: "
+                    + (credential == null ? "" : credential.getCredentialId()));
+        }
+    }
+
+    private boolean isCredentialUsable(IdentityCredentialRecord credential) {
+        return credential != null
+                && STATUS_ISSUED.equalsIgnoreCase(firstNonBlank(credential.getCredentialStatus(), STATUS_ISSUED))
+                && blank(credential.getRevokedAt())
+                && !isExpired(credential.getExpirationDate());
     }
 
     private Map<String, Object> buildCredentialSubject(IdentityProfile profile, Map<String, Object> identityFields) {
@@ -348,6 +545,83 @@ public class IdentityApplicationService {
         return record;
     }
 
+    private StsAccessGrantRecord hydrateStsGrant(StsAccessGrantRecord record) {
+        if (record == null) {
+            return null;
+        }
+        record.setMetadata(readJsonMap(record.getMetadataJson()));
+        return record;
+    }
+
+    private StsAccessGrantResponse toStsGrantResponse(StsAccessGrantRecord record) {
+        if (record == null) {
+            return null;
+        }
+        return new StsAccessGrantResponse(
+                record.getGrantId(),
+                record.getCredentialId(),
+                record.getIdentityId(),
+                record.getParticipantId(),
+                record.getSubjectDid(),
+                record.getIssuerDid(),
+                record.getPartnerOrgId(),
+                record.getSubjectOrgId(),
+                record.getRequesterUserId(),
+                record.getRequesterOrgId(),
+                record.getAudience(),
+                record.getScope(),
+                record.getTokenType(),
+                record.getTokenFingerprint(),
+                record.getBusinessRefType(),
+                record.getBusinessRefId(),
+                record.getStatus(),
+                record.getIssuedAt(),
+                record.getExpiresAt(),
+                record.getRevokedAt(),
+                record.getRevocationReason(),
+                record.getCreateTime(),
+                record.getUpdateTime(),
+                record.getMetadata());
+    }
+
+    private StsTokenIntrospectionResponse active(StsAccessGrantRecord record) {
+        return toIntrospection(record, true, "active");
+    }
+
+    private StsTokenIntrospectionResponse inactive(String reason) {
+        return new StsTokenIntrospectionResponse(false, reason, "", "", "", "", "", "", "", "",
+                "", "", "", "", "", "", "", "", "", "", Map.of());
+    }
+
+    private StsTokenIntrospectionResponse inactive(StsAccessGrantRecord record, String reason) {
+        return toIntrospection(record, false, reason);
+    }
+
+    private StsTokenIntrospectionResponse toIntrospection(StsAccessGrantRecord record, boolean active, String reason) {
+        return new StsTokenIntrospectionResponse(
+                active,
+                reason,
+                record.getGrantId(),
+                record.getTokenType(),
+                record.getCredentialId(),
+                record.getIdentityId(),
+                record.getParticipantId(),
+                record.getSubjectDid(),
+                record.getIssuerDid(),
+                record.getPartnerOrgId(),
+                record.getSubjectOrgId(),
+                record.getRequesterUserId(),
+                record.getRequesterOrgId(),
+                record.getAudience(),
+                record.getScope(),
+                record.getBusinessRefType(),
+                record.getBusinessRefId(),
+                record.getIssuedAt(),
+                record.getExpiresAt(),
+                record.getStatus(),
+                record.getMetadata());
+    }
+
     private Map<String, Object> readJsonMap(String raw) {
         if (blank(raw)) {
             return new LinkedHashMap<>();
@@ -392,6 +666,62 @@ public class IdentityApplicationService {
         if (!isEnabled()) {
             throw new IllegalStateException("Identity service is disabled");
         }
+    }
+
+    private void expireGrant(StsAccessGrantRecord record) {
+        if (record == null || blank(record.getGrantId())) {
+            return;
+        }
+        var now = Instant.now().toString();
+        stsAccessGrantMapper.updateStatusByGrantId(record.getGrantId(), STATUS_EXPIRED, "", "token expired", now);
+    }
+
+    private boolean scopeCovers(String grantedScope, String requiredScope) {
+        if (blank(requiredScope)) {
+            return true;
+        }
+        var granted = splitScope(grantedScope);
+        if (granted.contains("*")) {
+            return true;
+        }
+        for (var required : splitScope(requiredScope)) {
+            if (!granted.contains(required)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private List<String> splitScope(String raw) {
+        if (blank(raw)) {
+            return List.of();
+        }
+        return List.of(raw.split("[,\\s]+")).stream()
+                .map(String::trim)
+                .filter(item -> !item.isBlank())
+                .toList();
+    }
+
+    private boolean isExpired(String value) {
+        if (blank(value)) {
+            return false;
+        }
+        try {
+            return Instant.parse(value).isBefore(Instant.now());
+        } catch (Exception ignored) {
+            try {
+                return LocalDateTime.parse(value).toInstant(ZoneOffset.UTC).isBefore(Instant.now());
+            } catch (Exception ignoredAgain) {
+                return false;
+            }
+        }
+    }
+
+    private String normalizeBearerToken(String token) {
+        var normalized = firstNonBlank(token);
+        return normalized.regionMatches(true, 0, "Bearer ", 0, "Bearer ".length())
+                ? normalized.substring("Bearer ".length()).trim()
+                : normalized;
     }
 
     private void ensureProfileAnchored(IdentityProfile profile) {

@@ -2,7 +2,9 @@ package org.tds.enterprise.domain.trust.application;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -235,35 +237,67 @@ public class TrustManagementService {
         if (!isLocalCredentialUsable(credential)) {
             throw new BusinessException("当前可信身份凭证不可用于签发 STS 票据");
         }
-        var issuedAt = LocalDateTime.now();
-        var expiresAt = issuedAt.plusMinutes(command.ttlMinutes() == null || command.ttlMinutes() <= 0 ? 60 : command.ttlMinutes());
-        var token = "sts_" + UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
-        var tokenHash = sha256(token);
+        var context = requestContextBuilder.buildCurrent();
+        var start = System.currentTimeMillis();
+        TdsTypedSpaceClient.StsTokenResponse remote;
+        try {
+            remote = identityClient.issueStsToken(new TdsTypedSpaceClient.StsTokenIssueRequest(
+                    null,
+                    credential.getCredentialId(),
+                    credential.getParticipantId(),
+                    credential.getDid(),
+                    command.partnerOrgId(),
+                    command.partnerOrgId(),
+                    context.userId(),
+                    context.orgId(),
+                    command.audience(),
+                    resolveText(command.scope(), "tds:read"),
+                    command.ttlMinutes(),
+                    "ENTERPRISE_TRUST_STS",
+                    command.partnerOrgId(),
+                    buildStsIssueMetadata(context.requestId(), command.partnerOrgId(), credential.getCredentialId())));
+        } catch (RuntimeException exception) {
+            logIntegration(context.requestId(), context.tenantId(), context.orgId(), context.userId(),
+                    "TRUST_STS", command.partnerOrgId(), "issueStsToken",
+                    "partnerOrgId=%s,credentialId=%s,audience=%s".formatted(command.partnerOrgId(), credential.getCredentialId(), command.audience()),
+                    null, false, exception.getMessage(), start);
+            throw new BusinessException("底座身份服务签发 STS 失败：" + exception.getMessage());
+        }
+
+        var issuedAt = parseTdsTime(remote.issuedAt(), LocalDateTime.now());
+        var expiresAt = parseTdsTime(remote.expiresAt(),
+                issuedAt.plusMinutes(command.ttlMinutes() == null || command.ttlMinutes() <= 0 ? 60 : command.ttlMinutes()));
+        var tokenHash = sha256(remote.accessToken());
         var entity = new StsAccessGrantEntity();
-        entity.setGrantId("sts-" + UUID.randomUUID().toString().substring(0, 8));
-        entity.setPartnerOrgId(command.partnerOrgId());
-        entity.setCredentialId(credential.getCredentialId());
-        entity.setSubjectDid(credential.getDid());
-        entity.setAudience(command.audience());
-        entity.setScope(resolveText(command.scope(), "tds:read"));
+        entity.setGrantId(remote.grantId());
+        entity.setPartnerOrgId(resolveText(remote.partnerOrgId(), command.partnerOrgId()));
+        entity.setCredentialId(resolveText(remote.credentialId(), credential.getCredentialId()));
+        entity.setSubjectDid(resolveText(remote.subjectDid(), credential.getDid()));
+        entity.setAudience(resolveText(remote.audience(), command.audience()));
+        entity.setScope(resolveText(remote.scope(), resolveText(command.scope(), "tds:read")));
         entity.setTokenHash(tokenHash);
-        entity.setTokenFingerprint(tokenHash.substring(0, 12));
+        entity.setTokenFingerprint(resolveText(remote.tokenFingerprint(), tokenHash.substring(0, 12)));
         entity.setDcpProofId("dcp-" + sha256(credential.getCredentialId() + ":" + entity.getGrantId()).substring(0, 12));
         entity.setDcpProofStatus("BOUND");
-        entity.setDcpProofSummary("credential=%s;subjectDid=%s;audience=%s".formatted(credential.getCredentialId(), credential.getDid(), command.audience()));
+        entity.setDcpProofSummary("credential=%s;subjectDid=%s;audience=%s;authority=identity-service".formatted(
+                entity.getCredentialId(), entity.getSubjectDid(), entity.getAudience()));
         entity.setStatus("ACTIVE");
         entity.setIssuedAt(issuedAt);
         entity.setExpiresAt(expiresAt);
         trustRepository.saveStsGrant(entity);
+        logIntegration(context.requestId(), context.tenantId(), context.orgId(), context.userId(),
+                "TRUST_STS", entity.getGrantId(), "issueStsToken",
+                "partnerOrgId=%s,credentialId=%s,audience=%s".formatted(command.partnerOrgId(), credential.getCredentialId(), command.audience()),
+                "grantId=%s,expiresAt=%s".formatted(entity.getGrantId(), remote.expiresAt()), true, null, start);
         return new StsTokenVO(
                 entity.getGrantId(),
-                token,
+                remote.accessToken(),
                 entity.getTokenFingerprint(),
-                "Bearer",
+                resolveText(remote.tokenType(), "Bearer"),
                 entity.getAudience(),
                 entity.getScope(),
-                issuedAt.toString(),
-                expiresAt.toString());
+                resolveText(remote.issuedAt(), issuedAt.toString()),
+                resolveText(remote.expiresAt(), expiresAt.toString()));
     }
 
     private TrustedIdentityCredentialEntity fromRemoteCredential(
@@ -317,6 +351,18 @@ public class TrustManagementService {
         return claims;
     }
 
+    private Map<String, Object> buildStsIssueMetadata(String requestId, String partnerOrgId, String credentialId) {
+        var metadata = new LinkedHashMap<String, Object>();
+        metadata.put("source", "enterprise-space-app");
+        metadata.put("issuedBy", "enterprise-trust-center");
+        metadata.put("partnerOrgId", partnerOrgId);
+        metadata.put("credentialId", credentialId);
+        if (StringUtils.hasText(requestId)) {
+            metadata.put("requestId", requestId);
+        }
+        return metadata;
+    }
+
     private boolean isRemoteCredentialActive(TdsTypedSpaceClient.IdentityCredentialRecord record) {
         return record != null && isStatusUsable(record.credentialStatus()) && !StringUtils.hasText(record.revokedAt());
     }
@@ -335,6 +381,21 @@ public class TrustManagementService {
 
     private String resolveText(String value, String fallback) {
         return StringUtils.hasText(value) ? value : fallback;
+    }
+
+    private LocalDateTime parseTdsTime(String value, LocalDateTime fallback) {
+        if (!StringUtils.hasText(value)) {
+            return fallback;
+        }
+        try {
+            return Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDateTime();
+        } catch (RuntimeException ignored) {
+            try {
+                return LocalDateTime.parse(value);
+            } catch (RuntimeException ignoredAgain) {
+                return fallback;
+            }
+        }
     }
 
     private String sha256(String value) {

@@ -1,37 +1,35 @@
-# 生产 Linux 部署包
+# Linux Docker Compose 部署文档
 
-这个目录是给生产 / 预发 Linux 服务器直接上传使用的部署包，目标是：
+本目录是生产 / 预发 Linux 服务器的最小部署包。部署包不再包含网关路由脚本，也不再提供额外部署脚本；所有服务统一由 `docker compose` 启动。
 
-1. 服务器不需要保存完整源码。
-2. 所有应用镜像从私有镜像仓库拉取。
-3. 宿主机端口默认只绑定 `127.0.0.1`，由 APISIX / Nginx / LB 统一暴露公网。
-4. 同时部署可信数据空间底座、双 Connector、钱包、身份服务、内部控制台、企业协同空间、Redis、MySQL、Postgres。
-5. 部署脚本内置环境校验、拉镜像、启动、初始化 SQL 和健康检查。
+## 1. 部署内容
 
-## 目录说明
+一次 `docker compose up -d` 会启动以下服务：
 
-1. `deploy-production-linux.sh`
-   生产 Linux 服务器部署入口。
-2. `deploy-centos7-apisix.sh`
-   兼容旧命名，内部转调 `deploy-production-linux.sh`。
-3. `apisix-admin-routes.sh`
-   写入 Provider、Consumer、企业协同空间的 APISIX 路由。
-4. `docker-compose.apisix.yml`
-   Provider 底座、内部控制台、企业协同空间、MySQL、Redis、Postgres、钱包、身份服务。
-5. `docker-compose.apisix.two-node.yml`
-   Consumer 节点扩展。
-6. `tds.env.production.example`
-   生产环境变量模板。
-7. `tds.env.amd64.apisix.example`
-   旧版示例模板，保留兼容；新部署请使用 `tds.env.production.example`。
-8. `conf/certs/`
-   链证书和交易账户目录。
-9. `服务器部署与联盟链说明.md`
-   服务器上传清单、执行步骤、联盟链接入/自建说明。
+1. MySQL：业务库、钱包库、身份库、审计库。
+2. Redis：企业协同空间会话、幂等和缓存。
+3. Provider Postgres：Provider Connector 控制面状态库。
+4. Consumer Postgres：Consumer Connector 控制面状态库。
+5. Mock Warehouse：演示数据源。
+6. Wallet Service：钱包主档、充值、分账和链上钱包存证。
+7. Identity Service：身份主档、VC、STS 签发 / introspect / 撤销。
+8. Provider Connector：底座 Provider 节点、管理面、DSP 协议面。
+9. Consumer Connector：底座 Consumer 节点、管理面、DSP 协议面。
+10. Internal Console：底座内部控制台。
+11. Enterprise Backend：企业协同空间后端。
+12. Enterprise Frontend：企业协同空间前端。
 
-## 推荐使用方式
+## 2. 目录文件
 
-在本地或 CI 推送镜像：
+1. `docker-compose.yml`：部署所有服务的唯一 Compose 文件。
+2. `tds.env.production.example`：生产环境变量模板。
+3. `private-registry-images.env`：镜像推送脚本生成的镜像清单；存在时由打包脚本自动带入。
+4. `init.sql`：MySQL 初始化脚本；由打包脚本从 `infra/sql/init.sql` 带入。
+5. `conf/certs/`：联盟链证书和交易账户挂载目录。
+
+## 3. 本地或 CI 构建并推送镜像
+
+在源码仓库根目录执行：
 
 ```bash
 PRIVATE_REGISTRY=registry.example.com \
@@ -42,48 +40,166 @@ ENTERPRISE_PUBLIC_API_BASE_URL=https://enterprise.example.com \
 bash scripts/push-images-to-registry.sh
 ```
 
-打包部署目录：
+脚本完成后会生成 `build/private-registry-images.env`。该文件会在生成部署包时自动复制进部署包。
+
+## 4. 生成部署包
+
+在源码仓库根目录执行：
 
 ```bash
 bash scripts/package-production-deploy.sh
 ```
 
-上传 `build/tds-production-deploy-package.tar.gz` 到服务器后：
+产物：
+
+```text
+build/tds-production-deploy-package.tar.gz
+```
+
+## 5. 上传到 Linux 服务器
+
+```bash
+scp build/tds-production-deploy-package.tar.gz tds@prod-server:/opt/tds/
+```
+
+服务器上解压：
 
 ```bash
 cd /opt/tds
 tar -xzf tds-production-deploy-package.tar.gz
 cd tds-production-deploy-package
-cp tds.env.production.example .env
-cat private-registry-images.env >> .env
-vi .env
-bash deploy-production-linux.sh
 ```
 
-更完整流程见 [生产Linux部署与私服镜像发布.md](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)。
-
-## 常用服务器命令
+## 6. 准备 .env
 
 ```bash
-bash deploy-production-linux.sh deploy
-bash deploy-production-linux.sh verify
-bash deploy-production-linux.sh ps
-bash deploy-production-linux.sh logs
-bash deploy-production-linux.sh restart
-bash deploy-production-linux.sh down
+cp tds.env.production.example .env
 ```
 
-## 推荐公网入口
+如果部署包里有 `private-registry-images.env`，把镜像地址追加到 `.env`：
 
-1. `https://provider.example.com/`
-2. `https://provider.example.com/api/management/*`
-3. `https://provider.example.com/api/protocol/*`
-4. `https://provider.example.com/api/*`
-5. `https://consumer.example.com/api/management/*`
-6. `https://consumer.example.com/api/protocol/*`
-7. `https://consumer.example.com/api/*`
-8. `https://enterprise.example.com/`
-9. `https://enterprise.example.com/api/enterprise-space/*`
-10. `https://enterprise.example.com/swagger-ui.html`
+```bash
+cat private-registry-images.env >> .env
+```
 
-如果链部署和业务部署要彻底分开，使用独立链包 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)。
+然后编辑 `.env`：
+
+```bash
+vi .env
+```
+
+必须替换：
+
+1. 所有 `CHANGE_ME_*`。
+2. 所有 `example.com`。
+3. 所有 `replace-with-*`。
+4. DID、公钥、链证书、合约地址和生产密钥。
+5. 镜像地址、端口、域名和生产安全配置。
+
+如果不上链，把链相关开关改成：
+
+```dotenv
+TDS_BLOCKCHAIN_ENABLED=false
+TDS_WALLET_CHAIN_ENABLED=false
+TDS_IDENTITY_CHAIN_ENABLED=false
+TDS_CONTRACT_ANCHOR_ENABLED=false
+TDS_TOKEN_ENABLED=false
+TDS_IDENTITY_ANCHOR_ON_CHAIN=false
+```
+
+## 7. 准备证书
+
+启用链能力时，把证书和交易账户放到：
+
+```text
+conf/certs/
+  ca.crt
+  sdk.crt
+  sdk.key
+  chain-account.pem
+```
+
+建议权限：
+
+```bash
+chmod 700 conf/certs
+chmod 600 conf/certs/*
+```
+
+## 8. 启动服务
+
+登录私服：
+
+```bash
+docker login registry.example.com
+```
+
+拉取镜像：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml pull
+```
+
+启动全部服务：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml up -d
+```
+
+查看状态：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml ps
+```
+
+查看日志：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml logs -f --tail=200
+```
+
+停止服务：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml down
+```
+
+生产环境不要执行 `down -v`，否则会删除数据卷。
+
+## 9. 验证入口
+
+按 `.env` 中的 `TDS_BIND_HOST` 和端口验证。默认只监听 `127.0.0.1`，可在服务器本机执行：
+
+```bash
+curl -sf http://127.0.0.1:8088
+curl -sf http://127.0.0.1:3000/login
+curl -sf http://127.0.0.1:8096/actuator/health
+curl -sf http://127.0.0.1:8091/actuator/health
+curl -sf http://127.0.0.1:8092/actuator/health
+curl -sf http://127.0.0.1:8181/api/check/health
+curl -sf http://127.0.0.1:8183/api/protocol/.well-known/dspace-version
+curl -sf http://127.0.0.1:8281/api/check/health
+curl -sf http://127.0.0.1:8283/api/protocol/.well-known/dspace-version
+```
+
+如需外部浏览器直接访问，把 `TDS_BIND_HOST` 改成 `0.0.0.0`，并在服务器防火墙或云安全组放行对应端口。
+
+## 10. 升级和回滚
+
+升级：
+
+1. 推送新镜像 tag。
+2. 更新 `.env` 中的镜像地址。
+3. 执行：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml pull
+docker compose --env-file .env -f docker-compose.yml up -d
+```
+
+回滚：
+
+1. 把 `.env` 中镜像地址改回上一个稳定 tag。
+2. 执行同样的 `pull` 和 `up -d`。
+
+数据卷不会被删除，业务数据会保留。

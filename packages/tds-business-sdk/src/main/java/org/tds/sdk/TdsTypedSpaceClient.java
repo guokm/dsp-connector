@@ -162,6 +162,50 @@ public final class TdsTypedSpaceClient {
         return read(rawClient.revokeIdentityCredential(credentialId, request), IdentityCredentialRecord.class);
     }
 
+    /** 基于 VC 签发 STS 临时访问令牌。 */
+    public StsTokenResponse issueStsToken(StsTokenIssueRequest request) {
+        return read(rawClient.issueStsToken(request), StsTokenResponse.class);
+    }
+
+    /** 校验 STS 临时访问令牌。 */
+    public StsTokenIntrospectionResponse introspectStsToken(StsTokenIntrospectRequest request) {
+        return read(rawClient.introspectStsToken(request), StsTokenIntrospectionResponse.class);
+    }
+
+    /** 查询 STS 授权分页列表。 */
+    public StsAccessGrantListResponse listStsGrants(StsAccessGrantListRequest request) {
+        var raw = rawClient.listStsGrants(queryMap(
+                "partnerOrgId", request == null ? null : request.partnerOrgId(),
+                "credentialId", request == null ? null : request.credentialId(),
+                "subjectDid", request == null ? null : request.subjectDid(),
+                "status", request == null ? null : request.status(),
+                "businessRefId", request == null ? null : request.businessRefId(),
+                "offset", request == null ? null : request.offset(),
+                "limit", request == null ? null : request.limit()));
+        return new StsAccessGrantListResponse(
+                intValue(raw, "offset"),
+                intValue(raw, "limit"),
+                intValue(raw, "total"),
+                readList(raw.path("items"), new TypeReference<List<StsAccessGrantRecord>>() {
+                }),
+                raw);
+    }
+
+    /** 查询单个 STS 授权。 */
+    public StsAccessGrantRecord getStsGrant(String grantId) {
+        return read(rawClient.getStsGrant(grantId), StsAccessGrantRecord.class);
+    }
+
+    /** 按授权 ID 撤销 STS。 */
+    public StsAccessGrantRecord revokeStsToken(String grantId, StsTokenRevokeRequest request) {
+        return read(rawClient.revokeStsToken(grantId, request), StsAccessGrantRecord.class);
+    }
+
+    /** 按令牌或授权 ID 撤销 STS。 */
+    public StsAccessGrantRecord revokeStsToken(StsTokenRevokeRequest request) {
+        return read(rawClient.revokeStsToken(request), StsAccessGrantRecord.class);
+    }
+
     /** 只传 DID 时的节点发现快捷方法。 */
     public NodeRecord discoverNode(String did) {
         return read(rawClient.discoverNode(did), NodeRecord.class);
@@ -833,6 +877,52 @@ public final class TdsTypedSpaceClient {
 
     public record IdentityCredentialListResponse(Integer offset, Integer limit, Integer total,
             List<IdentityCredentialRecord> items, JsonNode raw) {
+    }
+
+    public record StsTokenIssueRequest(String grantId, String credentialId, String participantId,
+            String did, String partnerOrgId, String subjectOrgId, String requesterUserId,
+            String requesterOrgId, String audience, String scope, Integer ttlMinutes,
+            String businessRefType, String businessRefId, Map<String, Object> metadata) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StsTokenResponse(String grantId, String accessToken, String tokenFingerprint,
+            String tokenType, String credentialId, String subjectDid, String partnerOrgId,
+            String audience, String scope, String businessRefType, String businessRefId,
+            String issuedAt, String expiresAt) {
+    }
+
+    public record StsTokenIntrospectRequest(String token, String audience, String scope) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StsTokenIntrospectionResponse(Boolean active, String reason, String grantId,
+            String tokenType, String credentialId, String identityId, String participantId,
+            String subjectDid, String issuerDid, String partnerOrgId, String subjectOrgId,
+            String requesterUserId, String requesterOrgId, String audience, String scope,
+            String businessRefType, String businessRefId, String issuedAt, String expiresAt,
+            String status, Map<String, Object> metadata) {
+    }
+
+    public record StsTokenRevokeRequest(String grantId, String token, String reason) {
+    }
+
+    public record StsAccessGrantListRequest(String partnerOrgId, String credentialId, String subjectDid,
+            String status, String businessRefId, Integer offset, Integer limit) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StsAccessGrantRecord(String grantId, String credentialId, String identityId,
+            String participantId, String subjectDid, String issuerDid, String partnerOrgId,
+            String subjectOrgId, String requesterUserId, String requesterOrgId, String audience,
+            String scope, String tokenType, String tokenFingerprint, String businessRefType,
+            String businessRefId, String status, String issuedAt, String expiresAt,
+            String revokedAt, String revocationReason, String createTime, String updateTime,
+            Map<String, Object> metadata) {
+    }
+
+    public record StsAccessGrantListResponse(Integer offset, Integer limit, Integer total,
+            List<StsAccessGrantRecord> items, JsonNode raw) {
     }
 
     public record NodeListRequest(String keyword, Boolean includeInactive, Integer limit, Boolean includeLocal) {

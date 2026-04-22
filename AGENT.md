@@ -185,7 +185,8 @@
 2. 管理 `tds_identity.identity_credential_record`
 3. 维护 TDS 可信主体身份字段
 4. 签发、查询、撤销 VC 凭证
-5. 为 Connector 的 DCP/VC、谈判身份强校验和企业应用可信治理提供身份源
+5. 签发、introspect、查询、撤销 STS 访问令牌；明文 token 只在签发响应返回一次
+6. 为 Connector 的 DCP/VC、谈判身份强校验和企业应用可信治理提供身份源
 
 默认端口：`8092`
 详细规则见：`services/identity-service/AGENT.md`
@@ -257,9 +258,10 @@
 
 1. 所有写请求可携带 `X-Idempotency-Key`，同一租户、同一用户、同一路径、同一 key 在 TTL 内只能提交一次；Redis 不可用时自动放行并记录告警。
 2. 伙伴访问目录、创建申请、资产发布、订阅和交换前，必须通过 `TrustAccessGuardService` 校验 DID、VC 和 STS；内部员工走 IAM 信任域旁路。
-3. 目录资产支持 `ACTIVE / FROZEN / OFFLINE` 治理状态；默认目录查询不展示 `OFFLINE`，`APPLY` 视图仅展示 `ACTIVE + OPEN`。
-4. 冻结资产保留目录可见性但关闭新申请；下线资产从普通目录隐藏；恢复资产重新开放申请。
-5. 策略和合同模板由 `catalog_policy_contract_template` 维护，支持启用、停用和治理中心在线编辑。
+3. 企业协同空间不得自行生成可信数据空间 STS 明文令牌，必须通过 SDK 调用 Connector `/tds/identity/sts*`，由 `identity-service` 作为权威签发、校验和撤销边界。
+4. 目录资产支持 `ACTIVE / FROZEN / OFFLINE` 治理状态；默认目录查询不展示 `OFFLINE`，`APPLY` 视图仅展示 `ACTIVE + OPEN`。
+5. 冻结资产保留目录可见性但关闭新申请；下线资产从普通目录隐藏；恢复资产重新开放申请。
+6. 策略和合同模板由 `catalog_policy_contract_template` 维护，支持启用、停用和治理中心在线编辑。
 6. 数据申请创建时会自动写默认申请项和执行记录；审批通过后按 `executionType` 分流到交换或订阅。
 7. 订阅回调成功后触发钱包结算；失败回调按 `enterprise.callback.*` 配置自动重试。
 8. 登录会话和刷新令牌采用 Redis 优先、MySQL 兜底；登出时必须同时撤销 access token 和 refresh token。

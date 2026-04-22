@@ -399,6 +399,59 @@ public class TdsManagementApiController {
     }
 
     @POST
+    @Path("/identity/sts/issue")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response issueStsToken(Object request) {
+        return proxyIdentityPost("/sts/issue", request);
+    }
+
+    @POST
+    @Path("/identity/sts/introspect")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response introspectStsToken(Object request) {
+        return proxyIdentityPost("/sts/introspect", request);
+    }
+
+    @GET
+    @Path("/identity/sts")
+    public Response stsGrants(@QueryParam("partnerOrgId") String partnerOrgId,
+            @QueryParam("credentialId") String credentialId,
+            @QueryParam("subjectDid") String subjectDid,
+            @QueryParam("status") String status,
+            @QueryParam("businessRefId") String businessRefId,
+            @DefaultValue("0") @QueryParam("offset") int offset,
+            @DefaultValue("10") @QueryParam("limit") int limit) {
+        return proxyIdentityGet("/sts", Map.of(
+                "partnerOrgId", firstNonBlank(partnerOrgId),
+                "credentialId", firstNonBlank(credentialId),
+                "subjectDid", firstNonBlank(subjectDid),
+                "status", firstNonBlank(status),
+                "businessRefId", firstNonBlank(businessRefId),
+                "offset", String.valueOf(Math.max(0, offset)),
+                "limit", String.valueOf(Math.max(1, limit))));
+    }
+
+    @GET
+    @Path("/identity/sts/{grantId}")
+    public Response stsGrant(@PathParam("grantId") String grantId) {
+        return proxyIdentityGet("/sts/" + encodePathSegment(grantId), Map.of());
+    }
+
+    @POST
+    @Path("/identity/sts/{grantId}/revoke")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response revokeStsToken(@PathParam("grantId") String grantId, Object request) {
+        return proxyIdentityPost("/sts/" + encodePathSegment(grantId) + "/revoke", request);
+    }
+
+    @POST
+    @Path("/identity/sts/revoke")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response revokeStsToken(Object request) {
+        return proxyIdentityPost("/sts/revoke", request);
+    }
+
+    @POST
     @Path("/dids")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response registerDid(DidRegistrationRequest request) {

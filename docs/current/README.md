@@ -87,18 +87,15 @@
 建议阅读顺序：
 
 1. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
-2. [APISIX代理部署指南](/Users/guokemeng/own/code/dsp-connector/docs/current/APISIX代理部署指南.md)
-3. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
-4. [服务器部署与联盟链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/服务器部署与联盟链说明.md)
-5. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+2. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
+3. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
 
 这组文档回答：
 
 1. 镜像怎么推送到私服
 2. 生产 Linux 服务器上传哪些文件
 3. 单机演示、测试环境、试点环境怎么部署
-4. APISIX 怎么做统一入口
-5. 应用层和联盟链分离部署时，哪些文件必须同步
+4. 应用层和联盟链分离部署时，哪些文件必须同步
 
 ## 4. 联盟链与可信底座
 
@@ -110,14 +107,17 @@
 
 建议阅读顺序：
 
-1. [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
-2. [CentOS7联盟链部署命令清单](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/CentOS7联盟链部署命令清单.md)
+1. [联盟链从0到1搭建与机构入链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/联盟链从0到1搭建与机构入链说明.md)
+2. [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
+3. [CentOS7联盟链部署命令清单](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/CentOS7联盟链部署命令清单.md)
 
 这组文档回答：
 
 1. 本地链和测试服务器链怎么部署
 2. 证书、交易账户、RPC、合约地址怎么产出
 3. 业务部署包怎么复用链侧输出
+4. 别的机构只是业务接入，还是要正式成为联盟链节点
+5. 当前是否已经有联盟管理员审批入链功能
 
 ## 5. 业务与运营操作
 
@@ -159,7 +159,8 @@
 12. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/开链与关链流程实测对比.md)
 13. 要上生产 Linux 就读 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
 14. 要上测试环境也按 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md) 和 [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md) 执行，只是 `.env` 使用测试域名、测试镜像和测试密钥。
-15. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
+15. 要理解从 0 建链、机构入链和联盟管理员审批边界，就读 [联盟链从0到1搭建与机构入链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/联盟链从0到1搭建与机构入链说明.md)
+16. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 

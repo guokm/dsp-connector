@@ -42,4 +42,19 @@ public class TdsIdentityClient {
             TdsTypedSpaceClient.IdentityCredentialRevokeRequest request) {
         return client.revokeIdentityCredential(credentialId, request);
     }
+
+    public TdsTypedSpaceClient.StsTokenResponse issueStsToken(
+            TdsTypedSpaceClient.StsTokenIssueRequest request) {
+        return client.issueStsToken(request);
+    }
+
+    public TdsTypedSpaceClient.StsTokenIntrospectionResponse introspectStsToken(
+            TdsTypedSpaceClient.StsTokenIntrospectRequest request) {
+        return client.introspectStsToken(request);
+    }
+
+    public TdsTypedSpaceClient.StsAccessGrantRecord revokeStsToken(
+            TdsTypedSpaceClient.StsTokenRevokeRequest request) {
+        return client.revokeStsToken(request);
+    }
 }
