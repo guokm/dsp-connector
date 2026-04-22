@@ -27,6 +27,8 @@ const DEFAULT_ROUTE_ORDER = [
   "/approvals",
   "/tenant",
   "/partners",
+  "/identity",
+  "/wallet",
   "/subscriptions",
   "/governance",
   "/audit"

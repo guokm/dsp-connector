@@ -80,6 +80,17 @@
 9. Spring 服务必须保留 Actuator `health`、`metrics`、`prometheus` 和 `X-Request-Id`，便于监控、告警和日志追踪。
 10. 生产配置模板只允许放在 `infra/production/env.production.example` 一类示例文件中，真实密钥必须进入 Secret Manager / KMS / Vault 或部署环境变量。
 
+### 2.5 参与方部署形态规则
+
+空间参与方接入不能默认只有“全量部署”一种口径，后续设计和交付必须同时区分两类形态：
+
+1. 全量自治版：参与方本地部署 Connector、企业协同空间、身份服务、钱包服务、数据库、网关和必要链访问能力，适合大型企业、政企、金融和强私有化场景。
+2. 精简接入版：参与方本地只部署轻量 Connector / Edge Agent、数据源适配器、本地 `AssetDataAddress` 和密钥引用；身份验证、VC/STS、钱包结算、参与方目录、管理面和公共审计由云端服务托管。
+3. 精简版也必须支持发布本方资产、被其他空间发现、发现其他空间资产、发起合同协商和完成数据传输，不能降级为普通文件上传工具。
+4. 精简版默认口径是“控制面云端托管、数据源本地控制”；真实数据源地址、数据库密码、API Token 和 `AssetDataAddress` 不进入公开 Catalog。
+5. 精简版如需云端数据中转，必须具备加密、限时留存、自动清理、审计和可关闭能力。
+6. 两种形态的详细产品和部署设计见 [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)。
+
 ## 3. 当前技术基线
 
 1. Java：JDK 21
@@ -227,7 +238,8 @@
 6. 审批待办、审批实例、审批动作和状态流转
 7. 订阅任务、回调端点、回调日志、自动重试和钱包结算触发
 8. 可信身份治理，包括 trusted issuer、VC 凭证、STS 访问授权
-9. 企业门户前端，使用 Next.js + Ant Design
+9. 用户侧“我的可信身份”“我的钱包”和伙伴机构身份/钱包详情页签
+10. 企业门户前端，使用 Next.js + Ant Design
 
 最新业务硬规则：
 
@@ -239,6 +251,8 @@
 6. 数据申请创建时会自动写默认申请项和执行记录；审批通过后按 `executionType` 分流到交换或订阅。
 7. 订阅回调成功后触发钱包结算；失败回调按 `enterprise.callback.*` 配置自动重试。
 8. 登录会话和刷新令牌采用 Redis 优先、MySQL 兜底；登出时必须同时撤销 access token 和 refresh token。
+9. 企业协同空间用户侧钱包余额当前只能标记为 `LOCAL_LEDGER`，不得把本地 `wallet_settlement_record` 汇总展示为 wallet-service 实时余额。
+10. 伙伴用户只能查看本机构 DID、VC、STS、钱包账号和结算流水；跨机构访问必须由服务端拒绝，并保留刷新、校验、导出、复核等操作审计。
 
 默认端口：
 

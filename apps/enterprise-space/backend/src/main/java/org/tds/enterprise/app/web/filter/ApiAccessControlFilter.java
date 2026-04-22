@@ -29,6 +29,8 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
     private static final String ROLE_TRUST_MANAGER = "ROLE_TRUST_MANAGER";
     private static final String ROLE_SUBSCRIPTION_OPERATOR = "ROLE_SUBSCRIPTION_OPERATOR";
     private static final String ROLE_AUDITOR = "ROLE_AUDITOR";
+    private static final String ROLE_WALLET_MANAGER = "ROLE_WALLET_MANAGER";
+    private static final String ROLE_FINANCE_OPERATOR = "ROLE_FINANCE_OPERATOR";
 
     private static final List<String> PUBLIC_PATHS = List.of(
             "/actuator/**",
@@ -93,7 +95,7 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
         if (match(requestPath, "/api/enterprise-space/partner-user/**")
                 || match(requestPath, "/api/enterprise-space/partner-invitation/**")
                 || match(requestPath, "/api/enterprise-space/partner-organization/**")) {
-            return hasAnyRole(roleCodes, ROLE_PARTNER_ADMIN, ROLE_TRUST_MANAGER, ROLE_APPROVER);
+            return hasAnyRole(roleCodes, ROLE_PARTNER_ADMIN, ROLE_TRUST_MANAGER, ROLE_WALLET_MANAGER, ROLE_FINANCE_OPERATOR, ROLE_APPROVER);
         }
         if (match(requestPath, "/api/enterprise-space/tenant/**")
                 || match(requestPath, "/api/enterprise-space/department/**")
@@ -106,7 +108,7 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
         if (match(requestPath, "/api/enterprise-space/catalog-governance/**")
                 || match(requestPath, "/api/enterprise-space/integration-retry/**")
                 || match(requestPath, "/api/enterprise-space/wallet-settlement/**")) {
-            return hasAnyRole(roleCodes, ROLE_GOVERNANCE_MANAGER, ROLE_AUDITOR);
+            return hasAnyRole(roleCodes, ROLE_GOVERNANCE_MANAGER, ROLE_WALLET_MANAGER, ROLE_FINANCE_OPERATOR, ROLE_AUDITOR);
         }
         if (match(requestPath, "/api/enterprise-space/trust/**")) {
             return hasAnyRole(roleCodes, ROLE_TRUST_MANAGER, ROLE_AUDITOR);

@@ -1,11 +1,20 @@
 "use client";
 
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag } from "antd";
+import { DeleteOutlined, DownloadOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { App, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tabs, Tag } from "antd";
 import type { TabsProps } from "antd";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getMeProfile } from "@/lib/api/auth";
+import {
+  exportPartnerWalletAudit,
+  getPartnerTrustProfile,
+  getPartnerWallet,
+  issuePartnerCredential,
+  syncPartnerTrustProfile,
+  syncPartnerWallet,
+  updatePartnerWalletSettlementRatio
+} from "@/lib/api/identity-wallet";
 import {
   acceptPartnerInvite,
   completePartnerCertification,
@@ -22,9 +31,9 @@ import {
 } from "@/lib/api/partner";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
-import { MeProfile, PartnerInvitation, PartnerOrganization, PartnerUser } from "@/lib/types";
+import { MeProfile, MyWallet, PartnerInvitation, PartnerOrganization, PartnerUser, TrustProfile, WalletSettlementRecord } from "@/lib/types";
 
-type PartnerTabKey = "organization" | "invitation" | "user";
+type PartnerTabKey = "organization" | "trust" | "wallet" | "invitation" | "user";
 
 /**
  * 伙伴接入管理页。
@@ -44,6 +53,10 @@ export function PartnerManagementPage() {
   const [organizations, setOrganizations] = useState<PartnerOrganization[]>([]);
   const [invitations, setInvitations] = useState<PartnerInvitation[]>([]);
   const [users, setUsers] = useState<PartnerUser[]>([]);
+  const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
+  const [partnerTrustProfile, setPartnerTrustProfile] = useState<TrustProfile | null>(null);
+  const [partnerWallet, setPartnerWallet] = useState<MyWallet | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [editingOrganization, setEditingOrganization] = useState<PartnerOrganization | null>(null);
   const [editingUser, setEditingUser] = useState<PartnerUser | null>(null);
   const [orgModalOpen, setOrgModalOpen] = useState(false);
@@ -76,6 +89,11 @@ export function PartnerManagementPage() {
       setOrganizations(organizationPage.records);
       setInvitations(invitationPage.records);
       setUsers(userPage.records);
+      const nextSelectedOrgId = selectedOrgId || organizationPage.records[0]?.partnerOrgId || null;
+      setSelectedOrgId(nextSelectedOrgId);
+      if (nextSelectedOrgId) {
+        await loadPartnerDetails(nextSelectedOrgId);
+      }
     } catch (error) {
       clearSession();
       message.error(error instanceof Error ? error.message : "伙伴接入页面加载失败，请重新登录");
@@ -84,6 +102,111 @@ export function PartnerManagementPage() {
       setLoading(false);
     }
   }
+
+  async function loadPartnerDetails(partnerOrgId: string) {
+    setDetailLoading(true);
+    try {
+      const [trustProfile, walletProfile] = await Promise.all([
+        getPartnerTrustProfile(partnerOrgId),
+        getPartnerWallet(partnerOrgId)
+      ]);
+      setPartnerTrustProfile(trustProfile);
+      setPartnerWallet(walletProfile);
+    } catch (error) {
+      message.warning(error instanceof Error ? error.message : "伙伴身份/钱包详情加载失败");
+      setPartnerTrustProfile(null);
+      setPartnerWallet(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function handleSelectOrganization(partnerOrgId: string) {
+    setSelectedOrgId(partnerOrgId);
+    await loadPartnerDetails(partnerOrgId);
+  }
+
+  async function handleSyncPartnerTrust() {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const refreshed = await syncPartnerTrustProfile(selectedOrgId);
+      setPartnerTrustProfile(refreshed);
+      message.success("伙伴可信身份已同步");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴可信身份同步失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleIssuePartnerCredential() {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const refreshed = await issuePartnerCredential(selectedOrgId);
+      setPartnerTrustProfile(refreshed);
+      message.success("伙伴可信身份凭证已发起签发");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴可信身份凭证签发失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSyncPartnerWallet() {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const refreshed = await syncPartnerWallet(selectedOrgId);
+      setPartnerWallet(refreshed);
+      message.success("伙伴钱包已同步");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴钱包同步失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleExportPartnerWallet() {
+    if (!selectedOrgId || !partnerWallet) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await exportPartnerWalletAudit(selectedOrgId);
+      downloadPartnerWalletCsv(partnerWallet.recentRecords);
+      message.success("伙伴钱包台账已导出");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴钱包台账导出失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateSettlementRatio(value: number | null) {
+    if (!selectedOrgId || value == null) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const refreshed = await updatePartnerWalletSettlementRatio(selectedOrgId, value);
+      setPartnerWallet(refreshed);
+      message.success("分账比例已更新");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "分账比例更新失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const organizationOptions = organizations.map((item) => ({ label: `${item.name} / ${item.partnerOrgId}`, value: item.partnerOrgId }));
 
   async function handleSaveOrganization() {
     try {
@@ -333,6 +456,130 @@ export function PartnerManagementPage() {
                   </Space>
                 )
               }
+            ]}
+          />
+        </Card>
+      )
+    },
+    {
+      key: "trust",
+      label: "可信身份",
+      children: (
+        <Card bordered={false} loading={detailLoading} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
+            <div>
+              <div className="section-title">伙伴可信身份</div>
+              <div className="section-caption">查看伙伴 DID、VC 凭证与 STS 授权，不暴露底层私钥和原始令牌。</div>
+            </div>
+            <Space wrap>
+              <Select
+                style={{ width: 280 }}
+                value={selectedOrgId || undefined}
+                options={organizationOptions}
+                onChange={(value) => void handleSelectOrganization(value)}
+              />
+              <Button icon={<ReloadOutlined />} loading={saving} onClick={() => void handleSyncPartnerTrust()}>
+                同步
+              </Button>
+              <Button type="primary" icon={<SafetyCertificateOutlined />} loading={saving} onClick={() => void handleIssuePartnerCredential()}>
+                签发凭证
+              </Button>
+            </Space>
+          </div>
+
+          <Descriptions column={{ xs: 1, md: 2 }} style={{ marginTop: 18 }}>
+            <Descriptions.Item label="伙伴机构">{partnerTrustProfile?.partnerOrgId || "-"}</Descriptions.Item>
+            <Descriptions.Item label="机构名称">{partnerTrustProfile?.orgName || "-"}</Descriptions.Item>
+            <Descriptions.Item label="Participant">{partnerTrustProfile?.participantId || "-"}</Descriptions.Item>
+            <Descriptions.Item label="主体 DID">{partnerTrustProfile?.did || "-"}</Descriptions.Item>
+            <Descriptions.Item label="身份状态">
+              <Tag color={partnerTrustProfile?.identityStatus === "SYNCED" || partnerTrustProfile?.identityStatus === "ACTIVE" ? "green" : "gold"}>
+                {partnerTrustProfile?.identityStatus || "未同步"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label="当前凭证">{partnerTrustProfile?.credentialId || "-"}</Descriptions.Item>
+            <Descriptions.Item label="签发方">{partnerTrustProfile?.issuerDid || "-"}</Descriptions.Item>
+            <Descriptions.Item label="最近同步">{partnerTrustProfile?.lastSyncTime || "-"}</Descriptions.Item>
+          </Descriptions>
+
+          <Table
+            rowKey="credentialId"
+            style={{ marginTop: 16 }}
+            pagination={false}
+            dataSource={partnerTrustProfile?.credentials || []}
+            scroll={{ x: 900 }}
+            columns={[
+              { title: "凭证编号", dataIndex: "credentialId", width: 190 },
+              { title: "凭证类型", dataIndex: "credentialType", width: 210 },
+              { title: "凭证状态", dataIndex: "credentialStatus", width: 120, render: (value: string) => <Tag color={value === "ACTIVE" || value === "VALID" ? "green" : "gold"}>{value}</Tag> },
+              { title: "校验状态", dataIndex: "verifyStatus", width: 120, render: (value: string | null) => <Tag>{value || "UNVERIFIED"}</Tag> },
+              { title: "过期时间", dataIndex: "expirationDate", width: 180, render: (value: string | null) => value || "-" },
+              { title: "更新时间", dataIndex: "updatedAt", width: 150 }
+            ]}
+          />
+        </Card>
+      )
+    },
+    {
+      key: "wallet",
+      label: "机构钱包",
+      children: (
+        <Card bordered={false} loading={detailLoading} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
+            <div>
+              <div className="section-title">伙伴机构钱包</div>
+              <div className="section-caption">{partnerWallet?.ledgerSourceMessage || "按本地结算台账展示机构钱包流水。"}</div>
+            </div>
+            <Space wrap>
+              <Select
+                style={{ width: 280 }}
+                value={selectedOrgId || undefined}
+                options={organizationOptions}
+                onChange={(value) => void handleSelectOrganization(value)}
+              />
+              <InputNumber
+                min={0}
+                max={10000}
+                value={partnerWallet?.settlementRatioBps ?? undefined}
+                addonAfter="bps"
+                onPressEnter={(event) => void handleUpdateSettlementRatio(Number((event.target as HTMLInputElement).value))}
+              />
+              <Button icon={<ReloadOutlined />} loading={saving} onClick={() => void handleSyncPartnerWallet()}>
+                同步
+              </Button>
+              <Button type="primary" icon={<DownloadOutlined />} loading={saving} onClick={() => void handleExportPartnerWallet()}>
+                导出
+              </Button>
+            </Space>
+          </div>
+
+          <Descriptions column={{ xs: 1, md: 2 }} style={{ marginTop: 18 }}>
+            <Descriptions.Item label="钱包账号">{partnerWallet?.walletUserId || "-"}</Descriptions.Item>
+            <Descriptions.Item label="钱包状态">
+              <Tag color={partnerWallet?.walletStatus === "READY" ? "green" : "gold"}>{partnerWallet?.walletStatus || "未创建"}</Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label="累计结算">{partnerWallet ? `${partnerWallet.totalAmount} ${partnerWallet.currency}` : "-"}</Descriptions.Item>
+            <Descriptions.Item label="本地可见余额">{partnerWallet ? `${partnerWallet.balanceAmount} ${partnerWallet.currency}` : "-"}</Descriptions.Item>
+            <Descriptions.Item label="异常记录">{partnerWallet?.exceptionRecords ?? 0}</Descriptions.Item>
+            <Descriptions.Item label="最近同步">{partnerWallet?.lastSyncTime || "-"}</Descriptions.Item>
+          </Descriptions>
+
+          <Table
+            rowKey="settlementRecordId"
+            style={{ marginTop: 16 }}
+            pagination={false}
+            dataSource={partnerWallet?.recentRecords || []}
+            scroll={{ x: 1050 }}
+            columns={[
+              { title: "台账编号", dataIndex: "settlementRecordId", width: 150 },
+              { title: "业务类型", dataIndex: "businessType", width: 150 },
+              { title: "业务编号", dataIndex: "businessId", width: 170 },
+              { title: "钱包用户", dataIndex: "walletUserId", width: 180, render: (value: string | null) => value || "-" },
+              { title: "金额", dataIndex: "amount", width: 100 },
+              { title: "币种", dataIndex: "currency", width: 80 },
+              { title: "结算状态", dataIndex: "settlementStatus", width: 120, render: (value: string) => <Tag color={value === "FAILED" ? "red" : value === "SETTLED" ? "green" : "gold"}>{value}</Tag> },
+              { title: "对账状态", dataIndex: "reconciliationStatus", width: 120, render: (value: string) => <Tag color={value === "EXCEPTION" ? "red" : value === "MATCHED" ? "green" : "gold"}>{value}</Tag> },
+              { title: "更新时间", dataIndex: "updatedAt", width: 150 }
             ]}
           />
         </Card>
@@ -627,4 +874,37 @@ export function PartnerManagementPage() {
       </Modal>
     </ConsoleShell>
   );
+}
+
+function downloadPartnerWalletCsv(records: WalletSettlementRecord[]) {
+  const header = [
+    "settlementRecordId",
+    "businessType",
+    "businessId",
+    "partnerOrgId",
+    "walletUserId",
+    "settlementId",
+    "settlementStatus",
+    "rewardStatus",
+    "amount",
+    "currency",
+    "billPeriod",
+    "reconciliationStatus",
+    "updatedAt"
+  ];
+  const rows = records.map((record) =>
+    header
+      .map((key) => {
+        const value = String((record as unknown as Record<string, unknown>)[key] ?? "");
+        return `"${value.replaceAll("\"", "\"\"")}"`;
+      })
+      .join(",")
+  );
+  const blob = new Blob([[header.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "partner-wallet-settlements.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }

@@ -18,6 +18,8 @@ const CONSOLE_ROUTES = [
   "/approvals",
   "/tenant",
   "/partners",
+  "/identity",
+  "/wallet",
   "/subscriptions",
   "/governance",
   "/audit"

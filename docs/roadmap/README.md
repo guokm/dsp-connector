@@ -105,6 +105,26 @@
 3. 需要新增哪些菜单、页面、接口、权限和数据模型。
 4. 如何分 P0 / P1 / P2 落地。
 
+### 1.6 空间参与方部署方案
+
+适合对象：
+
+1. 产品负责人
+2. 架构师
+3. 交付和实施团队
+4. 轻量参与方接入团队
+
+建议阅读：
+
+1. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
+
+这份文档回答：
+
+1. 参与方为什么不一定都要全量部署 Connector、身份、钱包和企业协同空间。
+2. 全量自治版和精简接入版分别部署哪些组件。
+3. 精简版如何让身份验证、钱包结算、参与方目录和管理面走云端服务。
+4. 个人、小企业和大型企业分别应该选择哪种接入方式。
+
 ## 2. 建议阅读顺序
 
 如果你是管理层或项目发起人：
@@ -119,12 +139,14 @@
 3. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
 4. [生产级缺失功能清单](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
 5. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
+6. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
 
 如果你是交付、运维、项目经理：
 
 1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级建设蓝图-PPT逐页提纲版.md)
 2. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
 3. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
+4. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
 
 ## 3. 与 V1.0 文档的关系
 

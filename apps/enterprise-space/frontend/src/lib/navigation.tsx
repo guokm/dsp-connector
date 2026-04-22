@@ -7,9 +7,11 @@ import {
   DatabaseOutlined,
   FileSearchOutlined,
   FundProjectionScreenOutlined,
+  IdcardOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
-  TeamOutlined
+  TeamOutlined,
+  WalletOutlined
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 
@@ -24,6 +26,8 @@ const NAVIGATION_ICON_MAP: Record<string, ReactNode> = {
   "/approvals": <CheckCircleOutlined />,
   "/tenant": <SettingOutlined />,
   "/partners": <TeamOutlined />,
+  "/identity": <IdcardOutlined />,
+  "/wallet": <WalletOutlined />,
   "/subscriptions": <SafetyCertificateOutlined />,
   "/governance": <FundProjectionScreenOutlined />,
   "/audit": <AuditOutlined />
@@ -40,6 +44,8 @@ export const NAVIGATION_TITLE_MAP: Record<string, string> = {
   "/approvals": "待我审批",
   "/tenant": "租户组织",
   "/partners": "伙伴接入",
+  "/identity": "我的可信身份",
+  "/wallet": "我的钱包",
   "/subscriptions": "订阅管理",
   "/governance": "治理中心",
   "/audit": "审计中心"

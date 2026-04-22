@@ -196,7 +196,10 @@ Controller 只接收入参和声明接口，业务编排必须下沉到 applicat
 5. STS 授权只允许基于可用 VC 凭证签发，默认本地生成 Bearer token、hash 和 fingerprint。
 6. `TrustAccessGuardService` 是所有触达可信数据空间能力的伙伴访问守卫，不能绕过。
 7. 内部员工走企业 IAM 信任域旁路，但仍需保留审计上下文。
-8. 用户侧“我的可信身份”“我的钱包”和伙伴机构“机构钱包”尚未完整页面化；待建设设计见 `docs/roadmap/企业协同空间可信身份与钱包功能设计.md`。
+8. 用户侧 `/identity`、`/wallet` 已按 P0 接入本地可信身份与钱包底账；钱包余额必须标记为 `LOCAL_LEDGER`，不得伪装成 wallet-service 实时余额。
+9. `GET /api/enterprise-space/me/trust-profile`、`GET /api/enterprise-space/me/wallet` 是业务用户唯一入口，前端不得直连 `identity-service` 或 `wallet-service`。
+10. 伙伴机构可信身份和机构钱包通过 `/api/enterprise-space/partner-organization/{partnerOrgId}/trust-profile`、`/wallet` 聚合，伙伴用户只能访问本机构数据。
+11. 刷新可信身份、校验 VC、申请续期、同步钱包、导出钱包和申请结算复核都必须写操作审计。
 
 ## 6. 安全、会话与幂等
 
@@ -278,10 +281,12 @@ SQL 维护规则：
 6. `/publish`
 7. `/approvals`
 8. `/subscriptions`
-9. `/tenant`
-10. `/partners`
-11. `/governance`
-12. `/audit`
+9. `/identity`
+10. `/wallet`
+11. `/tenant`
+12. `/partners`
+13. `/governance`
+14. `/audit`
 
 API 封装规则：
 
@@ -291,11 +296,12 @@ API 封装规则：
 4. 目录接口放 `src/lib/api/catalog.ts`。
 5. 治理中心接口放 `src/lib/api/governance.ts`。
 6. 订阅接口放 `src/lib/api/subscription.ts`。
-7. 新增后端字段必须同步补 TypeScript 类型，不允许依赖 `any` 绕过。
+7. 用户侧可信身份和钱包接口放 `src/lib/api/identity-wallet.ts`。
+8. 新增后端字段必须同步补 TypeScript 类型，不允许依赖 `any` 绕过。
 
 前端性能规则：
 
-1. `npm run dev` 通过 `frontend/scripts/dev-with-warmup.mjs` 启动 Next dev，并在 Ready 后预热 `/home`、`/catalog`、`/applications`、`/publish`、`/approvals`、`/tenant`、`/partners`、`/subscriptions`、`/governance`、`/audit`，避免左侧菜单首次点击时才触发路由编译。
+1. `npm run dev` 通过 `frontend/scripts/dev-with-warmup.mjs` 启动 Next dev，并在 Ready 后预热 `/home`、`/catalog`、`/applications`、`/publish`、`/approvals`、`/tenant`、`/partners`、`/identity`、`/wallet`、`/subscriptions`、`/governance`、`/audit`，避免左侧菜单首次点击时才触发路由编译。
 2. `ConsoleShell` 会在浏览器空闲时预取菜单路由，并用 5 分钟 `sessionStorage` 缓存菜单和通知数据；修改菜单、通知或路由逻辑时必须同步检查这段缓存和预取逻辑。
 3. 首页和菜单页不要重新引入重量级图表库；确需引入时必须说明首屏和 dev 编译影响，并同步更新本文件。
 
@@ -348,6 +354,29 @@ API 封装规则：
 7. `POST /api/enterprise-space/trust/credential/revoke`
 8. `POST /api/enterprise-space/trust/sts/list`
 9. `POST /api/enterprise-space/trust/sts/issue`
+
+用户侧可信身份与钱包：
+
+1. `GET /api/enterprise-space/me/trust-profile`
+2. `POST /api/enterprise-space/me/trust-profile/refresh`
+3. `POST /api/enterprise-space/me/credential/verify`
+4. `POST /api/enterprise-space/me/credential/renew-request`
+5. `GET /api/enterprise-space/me/sts-grants`
+6. `GET /api/enterprise-space/me/wallet`
+7. `POST /api/enterprise-space/me/wallet/sync`
+8. `POST /api/enterprise-space/me/wallet/export`
+9. `POST /api/enterprise-space/me/wallet/settlements/list`
+10. `POST /api/enterprise-space/me/wallet/settlements/review-request`
+
+伙伴机构可信身份与钱包：
+
+1. `GET /api/enterprise-space/partner-organization/{partnerOrgId}/trust-profile`
+2. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/trust-profile/sync`
+3. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/credential/issue`
+4. `GET /api/enterprise-space/partner-organization/{partnerOrgId}/wallet`
+5. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/sync`
+6. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/export`
+7. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/settlement-ratio`
 
 申请与审批：
 

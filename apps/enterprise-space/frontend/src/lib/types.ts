@@ -762,6 +762,74 @@ export type StsToken = {
 };
 
 /**
+ * 当前主体可信身份聚合视图。
+ */
+export type TrustProfile = {
+  subjectType: string;
+  tenantId: string;
+  orgId: string;
+  orgName: string;
+  userId: string;
+  displayName: string;
+  partnerOrgId: string | null;
+  participantId: string | null;
+  did: string | null;
+  identityStatus: string | null;
+  certificationStatus: string | null;
+  credentialId: string | null;
+  issuerDid: string | null;
+  walletUserId: string | null;
+  walletStatus: string | null;
+  settlementRatioBps: number | null;
+  lastSyncTime: string;
+  ledgerSource: string;
+  statusMessage: string;
+  credentials: TrustedCredential[];
+  stsGrants: StsAccessGrant[];
+};
+
+/**
+ * 当前主体钱包聚合视图。
+ */
+export type MyWallet = {
+  subjectType: string;
+  tenantId: string;
+  orgId: string;
+  orgName: string;
+  partnerOrgId: string | null;
+  organizationName: string | null;
+  walletUserId: string | null;
+  walletStatus: string | null;
+  settlementRatioBps: number | null;
+  ledgerSource: string;
+  ledgerSourceMessage: string;
+  balanceAmount: number;
+  totalAmount: number;
+  settledAmount: number;
+  pendingAmount: number;
+  exceptionAmount: number;
+  currency: string;
+  totalRecords: number;
+  reconciledRecords: number;
+  exceptionRecords: number;
+  statusCounts: Record<string, number>;
+  recentRecords: WalletSettlementRecord[];
+  lastSyncTime: string;
+};
+
+/**
+ * 身份钱包操作结果。
+ */
+export type IdentityWalletOperation = {
+  operationId: string;
+  operationType: string;
+  subjectId: string;
+  status: string;
+  message: string;
+  operatedAt: string;
+};
+
+/**
  * 单项运维健康检查。
  */
 export type OperationalCheck = {

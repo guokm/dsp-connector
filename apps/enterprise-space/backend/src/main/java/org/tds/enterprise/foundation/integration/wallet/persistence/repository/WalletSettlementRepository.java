@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
@@ -87,25 +89,105 @@ public class WalletSettlementRepository {
         return PageResult.of(result.getRecords().stream().map(this::toVO).toList(), result.getTotal(), pageNo, pageSize);
     }
 
+    public PageResult<WalletSettlementRecordVO> pageByPartnerOrgId(String partnerOrgId, PageQueryDTO queryDTO) {
+        var pageNo = queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
+        var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
+        var page = new Page<WalletSettlementRecordEntity>(pageNo, pageSize);
+        var result = walletSettlementRecordMapper.selectPage(page, Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .eq(WalletSettlementRecordEntity::getPartnerOrgId, partnerOrgId)
+                .and(queryDTO != null && StringUtils.hasText(queryDTO.keyword()), wrapper -> wrapper
+                        .like(WalletSettlementRecordEntity::getBusinessId, queryDTO.keyword())
+                        .or()
+                        .like(WalletSettlementRecordEntity::getSettlementId, queryDTO.keyword()))
+                .eq(queryDTO != null && StringUtils.hasText(queryDTO.status()), WalletSettlementRecordEntity::getSettlementStatus, queryDTO.status())
+                .orderByDesc(WalletSettlementRecordEntity::getUpdatedAt));
+        return PageResult.of(result.getRecords().stream().map(this::toVO).toList(), result.getTotal(), pageNo, pageSize);
+    }
+
+    public PageResult<WalletSettlementRecordVO> pageByBusinessIds(List<String> businessIds, PageQueryDTO queryDTO) {
+        var pageNo = queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
+        var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
+        if (businessIds == null || businessIds.isEmpty()) {
+            return PageResult.of(List.of(), 0, pageNo, pageSize);
+        }
+        var page = new Page<WalletSettlementRecordEntity>(pageNo, pageSize);
+        var result = walletSettlementRecordMapper.selectPage(page, Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .in(WalletSettlementRecordEntity::getBusinessId, businessIds)
+                .and(queryDTO != null && StringUtils.hasText(queryDTO.keyword()), wrapper -> wrapper
+                        .like(WalletSettlementRecordEntity::getBusinessId, queryDTO.keyword())
+                        .or()
+                        .like(WalletSettlementRecordEntity::getSettlementId, queryDTO.keyword())
+                        .or()
+                        .like(WalletSettlementRecordEntity::getPartnerOrgId, queryDTO.keyword()))
+                .eq(queryDTO != null && StringUtils.hasText(queryDTO.status()), WalletSettlementRecordEntity::getSettlementStatus, queryDTO.status())
+                .orderByDesc(WalletSettlementRecordEntity::getUpdatedAt));
+        return PageResult.of(result.getRecords().stream().map(this::toVO).toList(), result.getTotal(), pageNo, pageSize);
+    }
+
+    public List<WalletSettlementRecordVO> listRecentByPartnerOrgId(String partnerOrgId, int limit) {
+        if (!StringUtils.hasText(partnerOrgId)) {
+            return List.of();
+        }
+        var wrapper = Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .eq(WalletSettlementRecordEntity::getPartnerOrgId, partnerOrgId)
+                .orderByDesc(WalletSettlementRecordEntity::getUpdatedAt);
+        if (limit > 0) {
+            wrapper.last("limit " + limit);
+        }
+        return walletSettlementRecordMapper.selectList(wrapper).stream().map(this::toVO).toList();
+    }
+
+    public List<WalletSettlementRecordVO> listRecentByBusinessIds(List<String> businessIds, int limit) {
+        if (businessIds == null || businessIds.isEmpty()) {
+            return List.of();
+        }
+        var wrapper = Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .in(WalletSettlementRecordEntity::getBusinessId, businessIds)
+                .orderByDesc(WalletSettlementRecordEntity::getUpdatedAt);
+        if (limit > 0) {
+            wrapper.last("limit " + limit);
+        }
+        return walletSettlementRecordMapper.selectList(wrapper).stream().map(this::toVO).toList();
+    }
+
+    public List<WalletSettlementRecordVO> listRecentAll(int limit) {
+        var wrapper = Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .orderByDesc(WalletSettlementRecordEntity::getUpdatedAt);
+        if (limit > 0) {
+            wrapper.last("limit " + limit);
+        }
+        return walletSettlementRecordMapper.selectList(wrapper).stream().map(this::toVO).toList();
+    }
+
+    public Optional<WalletSettlementRecordVO> findBySettlementRecordId(String settlementRecordId) {
+        if (!StringUtils.hasText(settlementRecordId)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(walletSettlementRecordMapper.selectOne(Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                        .eq(WalletSettlementRecordEntity::getSettlementRecordId, settlementRecordId)
+                        .last("limit 1")))
+                .map(this::toVO);
+    }
+
     public WalletSettlementSummaryVO summary() {
         var records = walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery());
-        var statusCounts = new LinkedHashMap<String, Long>();
-        var totalAmount = BigDecimal.ZERO;
-        var reconciled = 0L;
-        var exceptions = 0L;
-        for (var record : records) {
-            statusCounts.merge(defaultValue(record.getSettlementStatus(), "UNKNOWN"), 1L, Long::sum);
-            if (record.getAmount() != null) {
-                totalAmount = totalAmount.add(record.getAmount());
-            }
-            if ("MATCHED".equals(record.getReconciliationStatus())) {
-                reconciled++;
-            }
-            if ("EXCEPTION".equals(record.getReconciliationStatus())) {
-                exceptions++;
-            }
+        return summarize(records);
+    }
+
+    public WalletSettlementSummaryVO summaryByPartnerOrgId(String partnerOrgId) {
+        if (!StringUtils.hasText(partnerOrgId)) {
+            return summarize(List.of());
         }
-        return new WalletSettlementSummaryVO(records.size(), reconciled, exceptions, totalAmount, statusCounts);
+        return summarize(walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .eq(WalletSettlementRecordEntity::getPartnerOrgId, partnerOrgId)));
+    }
+
+    public WalletSettlementSummaryVO summaryByBusinessIds(List<String> businessIds) {
+        if (businessIds == null || businessIds.isEmpty()) {
+            return summarize(List.of());
+        }
+        return summarize(walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .in(WalletSettlementRecordEntity::getBusinessId, businessIds)));
     }
 
     public WalletSettlementSummaryVO reconcileAll() {
@@ -143,6 +225,26 @@ public class WalletSettlementRepository {
                 entity.getReconciledAt() == null ? "-" : entity.getReconciledAt().format(DISPLAY_TIME_FORMATTER),
                 entity.getErrorMessage(),
                 entity.getUpdatedAt() == null ? "-" : entity.getUpdatedAt().format(DISPLAY_TIME_FORMATTER));
+    }
+
+    private WalletSettlementSummaryVO summarize(List<WalletSettlementRecordEntity> records) {
+        var statusCounts = new LinkedHashMap<String, Long>();
+        var totalAmount = BigDecimal.ZERO;
+        var reconciled = 0L;
+        var exceptions = 0L;
+        for (var record : records) {
+            statusCounts.merge(defaultValue(record.getSettlementStatus(), "UNKNOWN"), 1L, Long::sum);
+            if (record.getAmount() != null) {
+                totalAmount = totalAmount.add(record.getAmount());
+            }
+            if ("MATCHED".equals(record.getReconciliationStatus())) {
+                reconciled++;
+            }
+            if ("EXCEPTION".equals(record.getReconciliationStatus())) {
+                exceptions++;
+            }
+        }
+        return new WalletSettlementSummaryVO(records.size(), reconciled, exceptions, totalAmount, statusCounts);
     }
 
     private String defaultValue(String value, String defaultValue) {

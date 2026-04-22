@@ -29,6 +29,7 @@ import org.tds.enterprise.domain.portal.infrastructure.persistence.entity.Partne
 import org.tds.enterprise.domain.portal.infrastructure.persistence.mapper.PartnerOrgInfoMapper;
 import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
+import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.foundation.security.PasswordSecurityService;
 import org.tds.enterprise.foundation.support.CodeListHelper;
 
@@ -286,6 +287,40 @@ public class PartnerRepository {
         return Optional.ofNullable(partnerOrgInfoMapper.selectOne(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
                         .eq(PartnerOrgInfoEntity::getPartnerOrgId, partnerOrgId)
                         .last("limit 1")));
+    }
+
+    public Optional<PartnerOrganizationVO> findOrganizationView(String partnerOrgId) {
+        return findOrganization(partnerOrgId).map(this::toPartnerOrganizationVO);
+    }
+
+    public PartnerOrganizationVO updateWalletSyncResult(
+            String partnerOrgId,
+            PartnerWalletSyncResult walletResult) {
+        var org = partnerOrgInfoMapper.selectOne(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
+                .eq(PartnerOrgInfoEntity::getPartnerOrgId, partnerOrgId)
+                .last("limit 1"));
+        if (org == null) {
+            throw new BusinessException("未找到伙伴机构");
+        }
+        org.setWalletUserId(walletResult == null ? org.getWalletUserId() : walletResult.walletUserId());
+        org.setWalletStatus(walletResult == null ? org.getWalletStatus() : walletResult.walletStatus());
+        org.setSettlementRatioBps(walletResult == null ? org.getSettlementRatioBps() : walletResult.settlementRatioBps());
+        org.setLastSyncTime(LocalDateTime.now());
+        partnerOrgInfoMapper.updateById(org);
+        return toPartnerOrganizationVO(org);
+    }
+
+    public PartnerOrganizationVO updateSettlementRatio(String partnerOrgId, Integer settlementRatioBps) {
+        var org = partnerOrgInfoMapper.selectOne(Wrappers.<PartnerOrgInfoEntity>lambdaQuery()
+                .eq(PartnerOrgInfoEntity::getPartnerOrgId, partnerOrgId)
+                .last("limit 1"));
+        if (org == null) {
+            throw new BusinessException("未找到伙伴机构");
+        }
+        org.setSettlementRatioBps(settlementRatioBps);
+        org.setLastSyncTime(LocalDateTime.now());
+        partnerOrgInfoMapper.updateById(org);
+        return toPartnerOrganizationVO(org);
     }
 
     private <T> Page<T> buildPage(PageQueryDTO queryDTO) {

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
@@ -177,6 +178,22 @@ public class TrustRepository {
                 .last("limit 1")));
     }
 
+    public Optional<TrustedCredentialVO> findCredential(String credentialId) {
+        return findCredentialEntity(credentialId).map(this::toCredentialVO);
+    }
+
+    public List<TrustedCredentialVO> listCredentialsByPartnerOrgId(String partnerOrgId) {
+        if (!StringUtils.hasText(partnerOrgId)) {
+            return List.of();
+        }
+        return trustedIdentityCredentialMapper.selectList(Wrappers.<TrustedIdentityCredentialEntity>lambdaQuery()
+                        .eq(TrustedIdentityCredentialEntity::getPartnerOrgId, partnerOrgId)
+                        .orderByDesc(TrustedIdentityCredentialEntity::getUpdatedAt))
+                .stream()
+                .map(this::toCredentialVO)
+                .toList();
+    }
+
     public Optional<TrustedIdentityCredentialEntity> findLatestUsableCredential(String partnerOrgId) {
         return Optional.ofNullable(trustedIdentityCredentialMapper.selectOne(Wrappers.<TrustedIdentityCredentialEntity>lambdaQuery()
                 .eq(TrustedIdentityCredentialEntity::getPartnerOrgId, partnerOrgId)
@@ -212,6 +229,39 @@ public class TrustRepository {
         }
         var result = stsAccessGrantMapper.selectPage(buildPage(queryDTO), wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toStsGrantVO).toList(), result.getTotal(), result.getCurrent(), result.getSize());
+    }
+
+    public PageResult<StsAccessGrantVO> pageStsGrantsByPartnerOrgId(String partnerOrgId, PageQueryDTO queryDTO) {
+        var wrapper = Wrappers.<StsAccessGrantEntity>lambdaQuery()
+                .eq(StsAccessGrantEntity::getPartnerOrgId, partnerOrgId)
+                .eq(hasStatus(queryDTO), StsAccessGrantEntity::getStatus, queryDTO.status())
+                .orderByDesc(StsAccessGrantEntity::getIssuedAt);
+        if (hasKeyword(queryDTO)) {
+            wrapper.and(item -> item
+                    .like(StsAccessGrantEntity::getGrantId, queryDTO.keyword())
+                    .or()
+                    .like(StsAccessGrantEntity::getAudience, queryDTO.keyword())
+                    .or()
+                    .like(StsAccessGrantEntity::getScope, queryDTO.keyword()));
+        }
+        var result = stsAccessGrantMapper.selectPage(buildPage(queryDTO), wrapper);
+        return PageResult.of(result.getRecords().stream().map(this::toStsGrantVO).toList(), result.getTotal(), result.getCurrent(), result.getSize());
+    }
+
+    public List<StsAccessGrantVO> listStsGrantsByPartnerOrgId(String partnerOrgId, int limit) {
+        if (!StringUtils.hasText(partnerOrgId)) {
+            return List.of();
+        }
+        var wrapper = Wrappers.<StsAccessGrantEntity>lambdaQuery()
+                .eq(StsAccessGrantEntity::getPartnerOrgId, partnerOrgId)
+                .orderByDesc(StsAccessGrantEntity::getIssuedAt);
+        if (limit > 0) {
+            wrapper.last("limit " + limit);
+        }
+        return stsAccessGrantMapper.selectList(wrapper)
+                .stream()
+                .map(this::toStsGrantVO)
+                .toList();
     }
 
     public StsAccessGrantVO saveStsGrant(StsAccessGrantEntity entity) {

@@ -13,6 +13,8 @@ public final class DataScopeSupport {
     private static final String ROLE_ASSET_PUBLISHER = "ROLE_ASSET_PUBLISHER";
     private static final String ROLE_DATA_APPLICANT = "ROLE_DATA_APPLICANT";
     private static final String ROLE_SUBSCRIPTION_OPERATOR = "ROLE_SUBSCRIPTION_OPERATOR";
+    private static final String ROLE_WALLET_MANAGER = "ROLE_WALLET_MANAGER";
+    private static final String ROLE_FINANCE_OPERATOR = "ROLE_FINANCE_OPERATOR";
 
     private DataScopeSupport() {
     }
@@ -29,7 +31,7 @@ public final class DataScopeSupport {
         return context != null
                 && StringUtils.hasText(context.orgId())
                 && !isPlatformAdmin(context)
-                && hasAnyRole(context.roleCodes(), ROLE_APPROVER, ROLE_PARTNER_ADMIN, ROLE_SUBSCRIPTION_OPERATOR);
+                && hasAnyRole(context.roleCodes(), ROLE_APPROVER, ROLE_PARTNER_ADMIN, ROLE_SUBSCRIPTION_OPERATOR, ROLE_WALLET_MANAGER, ROLE_FINANCE_OPERATOR);
     }
 
     public static boolean shouldFilterBySelf(TenantContext context) {
