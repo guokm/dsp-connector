@@ -9,12 +9,18 @@ import org.tds.enterprise.domain.audit.application.AuditTrailService;
 import org.tds.enterprise.domain.partner.contract.vo.PartnerOrganizationVO;
 import org.tds.enterprise.domain.partner.infrastructure.persistence.repository.PartnerRepository;
 import org.tds.enterprise.domain.trust.contract.dto.PartnerCredentialIssueRequestDTO;
+import org.tds.enterprise.domain.trust.contract.dto.PartnerCredentialRevokeRequestDTO;
+import org.tds.enterprise.domain.trust.contract.dto.PartnerStsIssueRequestDTO;
+import org.tds.enterprise.domain.trust.contract.dto.StsTokenIssueDTO;
 import org.tds.enterprise.domain.trust.contract.dto.TrustedCredentialIssueDTO;
+import org.tds.enterprise.domain.trust.contract.dto.TrustedCredentialRevokeDTO;
 import org.tds.enterprise.domain.trust.contract.vo.IdentityWalletOperationVO;
 import org.tds.enterprise.domain.trust.contract.vo.StsAccessGrantVO;
+import org.tds.enterprise.domain.trust.contract.vo.StsTokenVO;
 import org.tds.enterprise.domain.trust.contract.vo.TrustProfileVO;
 import org.tds.enterprise.domain.trust.contract.vo.TrustedCredentialVO;
 import org.tds.enterprise.domain.trust.infrastructure.persistence.repository.TrustRepository;
+import org.tds.enterprise.domain.trust.infrastructure.persistence.repository.TrustSubjectProfileRepository;
 import org.tds.enterprise.foundation.api.PageResult;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.exception.BusinessException;
@@ -31,16 +37,19 @@ public class TrustProfileQueryService {
 
     private final PartnerRepository partnerRepository;
     private final TrustRepository trustRepository;
+    private final TrustSubjectProfileRepository trustSubjectProfileRepository;
     private final TrustManagementService trustManagementService;
     private final AuditTrailService auditTrailService;
 
     public TrustProfileQueryService(
             PartnerRepository partnerRepository,
             TrustRepository trustRepository,
+            TrustSubjectProfileRepository trustSubjectProfileRepository,
             TrustManagementService trustManagementService,
             AuditTrailService auditTrailService) {
         this.partnerRepository = partnerRepository;
         this.trustRepository = trustRepository;
+        this.trustSubjectProfileRepository = trustSubjectProfileRepository;
         this.trustManagementService = trustManagementService;
         this.auditTrailService = auditTrailService;
     }
@@ -157,12 +166,72 @@ public class TrustProfileQueryService {
         return buildPartnerProfile(context, partnerOrgId);
     }
 
+    public TrustProfileVO verifyPartnerCredential(String partnerOrgId, String credentialId) {
+        var context = requireAuthenticated();
+        assertCanViewPartnerOrg(context, partnerOrgId);
+        assertCredentialBelongsToPartner(partnerOrgId, credentialId);
+        trustManagementService.verifyCredential(credentialId);
+        auditTrailService.recordOperation(
+                "PARTNER_TRUST_PROFILE",
+                partnerOrgId,
+                "校验伙伴可信身份凭证",
+                context.displayName(),
+                "SUCCESS",
+                "伙伴机构 %s 的凭证 %s 已完成校验".formatted(partnerOrgId, credentialId));
+        return buildPartnerProfile(context, partnerOrgId);
+    }
+
+    public TrustProfileVO revokePartnerCredential(String partnerOrgId, PartnerCredentialRevokeRequestDTO command) {
+        var context = requireAuthenticated();
+        assertCanViewPartnerOrg(context, partnerOrgId);
+        var credentialId = command == null ? null : command.credentialId();
+        if (!StringUtils.hasText(credentialId)) {
+            throw new BusinessException("凭证编号不能为空");
+        }
+        assertCredentialBelongsToPartner(partnerOrgId, credentialId);
+        var reason = StringUtils.hasText(command.reason()) ? command.reason() : "伙伴机构详情页撤销凭证";
+        trustManagementService.revokeCredential(new TrustedCredentialRevokeDTO(credentialId, reason));
+        auditTrailService.recordOperation(
+                "PARTNER_TRUST_PROFILE",
+                partnerOrgId,
+                "撤销伙伴可信身份凭证",
+                context.displayName(),
+                "SUCCESS",
+                "伙伴机构 %s 的凭证 %s 已撤销".formatted(partnerOrgId, credentialId));
+        return buildPartnerProfile(context, partnerOrgId);
+    }
+
+    public StsTokenVO issuePartnerStsToken(String partnerOrgId, PartnerStsIssueRequestDTO command) {
+        var context = requireAuthenticated();
+        assertCanViewPartnerOrg(context, partnerOrgId);
+        var payload = command == null
+                ? new PartnerStsIssueRequestDTO(null, null, null, null)
+                : command;
+        var token = trustManagementService.issueStsToken(new StsTokenIssueDTO(
+                partnerOrgId,
+                payload.credentialId(),
+                resolveText(payload.audience(), "tds-catalog-api"),
+                resolveText(payload.scope(), "catalog:read application:create subscription:create exchange:start"),
+                payload.ttlMinutes()));
+        auditTrailService.recordOperation(
+                "PARTNER_TRUST_PROFILE",
+                partnerOrgId,
+                "签发伙伴 STS 访问授权",
+                context.displayName(),
+                "SUCCESS",
+                "伙伴机构 %s 已签发 STS 授权 %s".formatted(partnerOrgId, token.grantId()));
+        return token;
+    }
+
     private TrustProfileVO buildPartnerProfile(TenantContext context, String partnerOrgId) {
         var organization = partnerRepository.findOrganizationView(partnerOrgId)
                 .orElseThrow(() -> new BusinessException("未找到伙伴机构"));
         var credentials = trustRepository.listCredentialsByPartnerOrgId(partnerOrgId);
-        var latestCredential = credentials.isEmpty() ? null : credentials.get(0);
-        return new TrustProfileVO(
+        var latestCredential = credentials.stream()
+                .filter(this::isUsableCredential)
+                .findFirst()
+                .orElse(credentials.isEmpty() ? null : credentials.get(0));
+        var profile = new TrustProfileVO(
                 "PARTNER_ORG",
                 context.tenantId(),
                 organization.partnerOrgId(),
@@ -184,10 +253,12 @@ public class TrustProfileQueryService {
                 resolvePartnerStatusMessage(organization, latestCredential),
                 credentials,
                 trustRepository.listStsGrantsByPartnerOrgId(partnerOrgId, RECENT_GRANT_LIMIT));
+        trustSubjectProfileRepository.upsertFromProfile(profile);
+        return profile;
     }
 
     private TrustProfileVO buildInternalProfile(TenantContext context) {
-        return new TrustProfileVO(
+        var profile = new TrustProfileVO(
                 "INTERNAL_USER",
                 context.tenantId(),
                 context.orgId(),
@@ -209,6 +280,8 @@ public class TrustProfileQueryService {
                 "企业内部用户由统一 IAM 信任域承接，伙伴 VC 凭证仅对伙伴机构展示。",
                 List.of(),
                 List.of());
+        trustSubjectProfileRepository.upsertFromProfile(profile);
+        return profile;
     }
 
     private String resolvePartnerStatusMessage(PartnerOrganizationVO organization, TrustedCredentialVO credential) {
@@ -222,6 +295,14 @@ public class TrustProfileQueryService {
             return "可信身份凭证可用，已具备可信数据空间访问资格。";
         }
         return "可信身份凭证存在，但建议执行校验或续期检查。";
+    }
+
+    private boolean isUsableCredential(TrustedCredentialVO credential) {
+        if (credential == null || !StringUtils.hasText(credential.credentialStatus())) {
+            return false;
+        }
+        var status = credential.credentialStatus();
+        return "ACTIVE".equalsIgnoreCase(status) || "VALID".equalsIgnoreCase(status) || "SYNCED".equalsIgnoreCase(status);
     }
 
     private TenantContext requireAuthenticated() {
@@ -239,6 +320,21 @@ public class TrustProfileQueryService {
         if ("PARTNER".equalsIgnoreCase(context.userType()) && !partnerOrgId.equals(context.orgId())) {
             throw new BusinessException("无权查看其他伙伴机构的可信身份");
         }
+    }
+
+    private void assertCredentialBelongsToPartner(String partnerOrgId, String credentialId) {
+        if (!StringUtils.hasText(credentialId)) {
+            throw new BusinessException("凭证编号不能为空");
+        }
+        var credential = trustRepository.findCredentialEntity(credentialId)
+                .orElseThrow(() -> new BusinessException("未找到可信身份凭证"));
+        if (!partnerOrgId.equals(credential.getPartnerOrgId())) {
+            throw new BusinessException("凭证不属于当前伙伴机构");
+        }
+    }
+
+    private String resolveText(String value, String fallback) {
+        return StringUtils.hasText(value) ? value : fallback;
     }
 
     private String resolveSubjectId(TenantContext context) {

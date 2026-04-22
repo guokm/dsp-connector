@@ -54,6 +54,10 @@ public class AuditTrailService {
         return auditTrailRepository.pageOperationAudits(queryDTO);
     }
 
+    public PageResult<?> listOperationAuditsByBusinessId(String businessId, PageQueryDTO queryDTO) {
+        return auditTrailRepository.pageOperationAuditsByBusinessId(businessId, queryDTO);
+    }
+
     public PageResult<?> listNotifications(PageQueryDTO queryDTO, String recipient) {
         return auditTrailRepository.pageNotifications(queryDTO, recipient);
     }

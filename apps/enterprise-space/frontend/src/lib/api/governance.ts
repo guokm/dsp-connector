@@ -10,8 +10,14 @@ import {
   StsToken,
   TrustedCredential,
   TrustedIssuer,
+  WalletBillingStatement,
+  WalletSettlementAppealRequest,
+  WalletSettlementExportRecord,
   WalletSettlementRecord,
-  WalletSettlementSummary
+  WalletSettlementRule,
+  WalletSettlementReviewRequest,
+  WalletSettlementSummary,
+  WalletSubjectView
 } from "@/lib/types";
 
 /**
@@ -70,6 +76,134 @@ export function reconcileWalletSettlements() {
 }
 
 /**
+ * 查询钱包结算复核申请。
+ */
+export function getWalletSettlementReviewList(payload: { status?: string; keyword?: string } = {}) {
+  return request<PageResult<WalletSettlementReviewRequest>>("/api/enterprise-space/wallet-settlement/review/list", {
+    method: "POST",
+    body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
+  });
+}
+
+/**
+ * 处理钱包结算复核申请。
+ */
+export function resolveWalletSettlementReview(payload: { reviewRequestId: string; reviewResult?: string; reviewComment?: string }) {
+  return request<WalletSettlementReviewRequest>("/api/enterprise-space/wallet-settlement/review/resolve", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 生成钱包账单。
+ */
+export function generateWalletStatement(payload: { partnerOrgId: string; billPeriod?: string; billCycle?: string; currency?: string }) {
+  return request<WalletBillingStatement>("/api/enterprise-space/wallet-settlement/statement/generate", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 查询钱包账单中心。
+ */
+export function getWalletStatementList(payload: { status?: string; keyword?: string } = {}) {
+  return request<PageResult<WalletBillingStatement>>("/api/enterprise-space/wallet-settlement/statement/list", {
+    method: "POST",
+    body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
+  });
+}
+
+/**
+ * 创建钱包结算导出记录。
+ */
+export function createWalletSettlementExport(payload: {
+  exportType: string;
+  statementId?: string;
+  settlementRecordId?: string;
+  fileFormat?: string;
+}) {
+  return request<WalletSettlementExportRecord>("/api/enterprise-space/wallet-settlement/export/create", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 查询钱包结算导出记录。
+ */
+export function getWalletSettlementExportList(payload: { status?: string; keyword?: string } = {}) {
+  return request<PageResult<WalletSettlementExportRecord>>("/api/enterprise-space/wallet-settlement/export/list", {
+    method: "POST",
+    body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
+  });
+}
+
+/**
+ * 查询钱包结算异常申诉。
+ */
+export function getWalletSettlementAppealList(payload: { status?: string; keyword?: string } = {}) {
+  return request<PageResult<WalletSettlementAppealRequest>>("/api/enterprise-space/wallet-settlement/appeal/list", {
+    method: "POST",
+    body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
+  });
+}
+
+/**
+ * 处理钱包结算异常申诉。
+ */
+export function resolveWalletSettlementAppeal(payload: { appealRequestId: string; appealResult?: string; appealComment?: string }) {
+  return request<WalletSettlementAppealRequest>("/api/enterprise-space/wallet-settlement/appeal/resolve", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 保存钱包结算规则。
+ */
+export function saveWalletSettlementRule(payload: {
+  ruleId?: string;
+  partnerOrgId?: string;
+  subjectType?: string;
+  currency?: string;
+  billCycle?: string;
+  settlementRatioBps?: number;
+  minSettlementAmount?: number;
+  autoReconcileFlag?: boolean;
+  multiCurrencyFlag?: boolean;
+  status?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+}) {
+  return request<WalletSettlementRule>("/api/enterprise-space/wallet-settlement/rule/save", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 查询钱包结算规则。
+ */
+export function getWalletSettlementRuleList(payload: { status?: string; keyword?: string } = {}) {
+  return request<PageResult<WalletSettlementRule>>("/api/enterprise-space/wallet-settlement/rule/list", {
+    method: "POST",
+    body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
+  });
+}
+
+/**
+ * 查询机构、用户、应用三级钱包视图。
+ */
+export function getWalletSubjectViews(payload: { keyword?: string } = {}) {
+  return request<WalletSubjectView[]>("/api/enterprise-space/wallet-settlement/subject-wallets", {
+    method: "POST",
+    body: JSON.stringify({ pageNo: 1, pageSize: 100, ...payload })
+  });
+}
+
+/**
  * 查询可信签发方列表。
  */
 export function getTrustedIssuerList(payload: { status?: string; keyword?: string } = {}) {
@@ -119,6 +253,16 @@ export function issueTrustedCredential(payload: {
 export function verifyTrustedCredential(credentialId: string) {
   return request<TrustedCredential>(
     `/api/enterprise-space/trust/credential/verify?credentialId=${encodeURIComponent(credentialId)}`,
+    { method: "POST" }
+  );
+}
+
+/**
+ * 扫描即将过期的可信身份凭证。
+ */
+export function scanExpiringTrustedCredentials(days = 30) {
+  return request<{ scanDays: number; matchedCredentials: number }>(
+    `/api/enterprise-space/trust/credential/expiry-scan?days=${encodeURIComponent(String(days))}`,
     { method: "POST" }
   );
 }

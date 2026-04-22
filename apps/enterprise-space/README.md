@@ -15,6 +15,7 @@
 1. [AGENT.md](/Users/guokemeng/own/code/dsp-connector/apps/enterprise-space/AGENT.md)
 2. [生产级架构蓝图与模块拆分.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
 3. [企业统一身份与内外部协同应用模块完整设计.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业统一身份与内外部协同应用模块完整设计.md)
+4. [企业协同空间可信身份与钱包功能设计.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
 
 ## 3. 技术选型
 
@@ -34,9 +35,8 @@
 1. Next.js
 2. TypeScript
 3. Ant Design
-4. Ant Design ProComponents
-5. Ant Design Charts / ECharts
-6. Tailwind CSS（可选，仅做少量布局微调）
+4. 当前不依赖 `@ant-design/pro-components` 和 `@ant-design/charts`
+5. Tailwind CSS（可选，仅做少量布局微调）
 
 ## 4. 部署形态
 
@@ -109,6 +109,11 @@
 16. 集成补偿任务已补齐 Outbox 事件编号、死信原因与死信时间，便于生产排障和重放
 17. 钱包结算已补齐账期、对账状态、对账摘要和批量对账接口
 18. STS 授权已补齐 DCP 证明编号、证明状态和证明摘要，用于可信访问链路追踪
+19. 可信主体业务快照 `trust_subject_profile` 已落库，聚合查询会同步内部/伙伴可信身份状态
+20. 钱包账户展示快照 `wallet_account_snapshot` 已接入 wallet-service，同步失败时保留本地账本降级说明
+21. 钱包结算复核表 `wallet_settlement_review_request` 已落库，用户/伙伴复核申请进入治理中心处理闭环
+22. 可信凭证到期扫描和提醒接口已补齐
+23. 钱包账单中心、结算单/发票导出、异常申诉、结算规则和三级钱包视图已补齐
 
 ### 7.2 前端
 
@@ -132,6 +137,11 @@
 18. 治理中心补偿任务页已展示 Outbox 事件、死信原因和死信时间
 19. 治理中心钱包结算页已展示对账摘要，并支持手工触发批量对账
 20. 治理中心 STS 授权页已展示 DCP 证明信息
+21. 我的可信身份页已展示凭证到期提醒
+22. 我的钱包页已支持结算流水关键字和状态筛选
+23. 治理中心已支持可信凭证到期扫描和钱包结算人工复核处理
+24. 治理中心钱包结算页已支持账单生成、结算单/发票导出、异常申诉处理、规则维护和机构/用户/应用三级视图
+25. 我的钱包页已支持对单笔结算发起复核和异常申诉
 
 ## 8. 订阅回调验签约定
 
@@ -157,7 +167,9 @@
 7. 前端数据申请页：`http://localhost:3000/applications`
 8. 前端资产发布页：`http://localhost:3000/publish`
 9. 前端待我审批页：`http://localhost:3000/approvals`
-10. 前端治理中心：`http://localhost:3000/governance`
+10. 前端我的可信身份：`http://localhost:3000/identity`
+11. 前端我的钱包：`http://localhost:3000/wallet`
+12. 前端治理中心：`http://localhost:3000/governance`
 
 ## 10. 启动脚本
 

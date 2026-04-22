@@ -4,6 +4,7 @@ import {
   ApiOutlined,
   CheckCircleOutlined,
   CloudServerOutlined,
+  DownloadOutlined,
   KeyOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
@@ -11,7 +12,7 @@ import {
   ThunderboltOutlined,
   WarningOutlined
 } from "@ant-design/icons";
-import { App, Button, Card, Col, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Table, Tabs, Tag } from "antd";
+import { App, Button, Card, Col, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag } from "antd";
 import type { TabsProps } from "antd";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -20,6 +21,7 @@ import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { getMeProfile } from "@/lib/api/auth";
 import { getCatalogList } from "@/lib/api/catalog";
 import {
+  createWalletSettlementExport,
   disableCatalogTemplate,
   enableCatalogTemplate,
   freezeCatalogAsset,
@@ -30,8 +32,15 @@ import {
   getIntegrationRetryTaskList,
   getTrustedCredentialList,
   getTrustedIssuerList,
+  generateWalletStatement,
+  getWalletSettlementAppealList,
+  getWalletSettlementExportList,
   getWalletSettlementList,
+  getWalletSettlementRuleList,
+  getWalletSettlementReviewList,
   getWalletSettlementSummary,
+  getWalletStatementList,
+  getWalletSubjectViews,
   issueStsToken,
   issueTrustedCredential,
   reconcileWalletSettlements,
@@ -42,8 +51,12 @@ import {
   runCatalogQualityCheck,
   saveCatalogExecutionRule,
   saveCatalogTemplate,
+  scanExpiringTrustedCredentials,
   verifyTrustedCredential,
-  retryIntegrationTaskNow
+  resolveWalletSettlementAppeal,
+  resolveWalletSettlementReview,
+  retryIntegrationTaskNow,
+  saveWalletSettlementRule
 } from "@/lib/api/governance";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
 import {
@@ -56,8 +69,14 @@ import {
   StsAccessGrant,
   TrustedCredential,
   TrustedIssuer,
+  WalletBillingStatement,
+  WalletSettlementAppealRequest,
+  WalletSettlementExportRecord,
   WalletSettlementRecord,
-  WalletSettlementSummary
+  WalletSettlementRule,
+  WalletSettlementReviewRequest,
+  WalletSettlementSummary,
+  WalletSubjectView
 } from "@/lib/types";
 
 /**
@@ -69,12 +88,20 @@ export function GovernancePage() {
   const [credentialForm] = Form.useForm();
   const [stsForm] = Form.useForm();
   const [templateForm] = Form.useForm();
+  const [statementForm] = Form.useForm();
+  const [ruleForm] = Form.useForm();
   const [profile, setProfile] = useState<MeProfile | null>(getProfile());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [retryTasks, setRetryTasks] = useState<IntegrationRetryTask[]>([]);
   const [settlements, setSettlements] = useState<WalletSettlementRecord[]>([]);
+  const [settlementReviews, setSettlementReviews] = useState<WalletSettlementReviewRequest[]>([]);
+  const [walletStatements, setWalletStatements] = useState<WalletBillingStatement[]>([]);
+  const [settlementExports, setSettlementExports] = useState<WalletSettlementExportRecord[]>([]);
+  const [settlementAppeals, setSettlementAppeals] = useState<WalletSettlementAppealRequest[]>([]);
+  const [settlementRules, setSettlementRules] = useState<WalletSettlementRule[]>([]);
+  const [subjectWallets, setSubjectWallets] = useState<WalletSubjectView[]>([]);
   const [settlementSummary, setSettlementSummary] = useState<WalletSettlementSummary | null>(null);
   const [issuers, setIssuers] = useState<TrustedIssuer[]>([]);
   const [credentials, setCredentials] = useState<TrustedCredential[]>([]);
@@ -86,6 +113,8 @@ export function GovernancePage() {
   const [credentialModalOpen, setCredentialModalOpen] = useState(false);
   const [stsModalOpen, setStsModalOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [statementModalOpen, setStatementModalOpen] = useState(false);
+  const [ruleModalOpen, setRuleModalOpen] = useState(false);
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -98,6 +127,8 @@ export function GovernancePage() {
   const retryRiskCount = retryTasks.filter((item) => ["PENDING", "FAILED", "PROCESSING"].includes(item.taskStatus)).length;
   const settlementFailedCount = settlements.filter((item) => item.settlementStatus === "FAILED").length;
   const settlementExceptionCount = settlementSummary?.exceptionRecords ?? settlements.filter((item) => item.reconciliationStatus === "EXCEPTION").length;
+  const pendingSettlementReviewCount = settlementReviews.filter((item) => item.reviewStatus === "PENDING").length;
+  const pendingSettlementAppealCount = settlementAppeals.filter((item) => item.appealStatus === "PENDING").length;
   const activeCredentialCount = credentials.filter((item) => ["ACTIVE", "VALID", "SYNCED"].includes(item.credentialStatus)).length;
   const activeStsCount = stsGrants.filter((item) => item.status === "ACTIVE").length;
   const passedCheckCount = functionalChecks?.checks.filter((item) => item.status === "PASS").length ?? 0;
@@ -117,6 +148,48 @@ export function GovernancePage() {
     }
     return settlements.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
   }, [keyword, settlements]);
+
+  const filteredSettlementReviews = useMemo(() => {
+    if (!keyword.trim()) {
+      return settlementReviews;
+    }
+    return settlementReviews.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
+  }, [keyword, settlementReviews]);
+
+  const filteredWalletStatements = useMemo(() => {
+    if (!keyword.trim()) {
+      return walletStatements;
+    }
+    return walletStatements.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
+  }, [keyword, walletStatements]);
+
+  const filteredSettlementExports = useMemo(() => {
+    if (!keyword.trim()) {
+      return settlementExports;
+    }
+    return settlementExports.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
+  }, [keyword, settlementExports]);
+
+  const filteredSettlementAppeals = useMemo(() => {
+    if (!keyword.trim()) {
+      return settlementAppeals;
+    }
+    return settlementAppeals.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
+  }, [keyword, settlementAppeals]);
+
+  const filteredSettlementRules = useMemo(() => {
+    if (!keyword.trim()) {
+      return settlementRules;
+    }
+    return settlementRules.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
+  }, [keyword, settlementRules]);
+
+  const filteredSubjectWallets = useMemo(() => {
+    if (!keyword.trim()) {
+      return subjectWallets;
+    }
+    return subjectWallets.filter((item) => JSON.stringify(item).toLowerCase().includes(keyword.toLowerCase()));
+  }, [keyword, subjectWallets]);
 
   const filteredIssuers = useMemo(() => {
     if (!keyword.trim()) {
@@ -168,6 +241,12 @@ export function GovernancePage() {
         retryPage,
         settlementPage,
         settlementSummaryResult,
+        settlementReviewPage,
+        statementPage,
+        exportPage,
+        appealPage,
+        rulePage,
+        subjectWalletResult,
         issuerPage,
         credentialPage,
         stsPage,
@@ -182,6 +261,12 @@ export function GovernancePage() {
         getIntegrationRetryTaskList(),
         getWalletSettlementList(),
         getWalletSettlementSummary(),
+        getWalletSettlementReviewList(),
+        getWalletStatementList(),
+        getWalletSettlementExportList(),
+        getWalletSettlementAppealList(),
+        getWalletSettlementRuleList(),
+        getWalletSubjectViews(),
         getTrustedIssuerList(),
         getTrustedCredentialList(),
         getStsGrantList(),
@@ -197,6 +282,12 @@ export function GovernancePage() {
       setRetryTasks(retryPage.records);
       setSettlements(settlementPage.records);
       setSettlementSummary(settlementSummaryResult);
+      setSettlementReviews(settlementReviewPage.records);
+      setWalletStatements(statementPage.records);
+      setSettlementExports(exportPage.records);
+      setSettlementAppeals(appealPage.records);
+      setSettlementRules(rulePage.records);
+      setSubjectWallets(subjectWalletResult);
       setIssuers(issuerPage.records);
       setCredentials(credentialPage.records);
       setStsGrants(stsPage.records);
@@ -224,6 +315,19 @@ export function GovernancePage() {
       await loadPage();
     } catch (error) {
       message.error(error instanceof Error ? error.message : "可信签发方刷新失败");
+    }
+  }
+
+  async function handleScanExpiringCredentials() {
+    try {
+      setSaving(true);
+      const result = await scanExpiringTrustedCredentials(30);
+      message.success(`凭证到期扫描完成，命中 ${result.matchedCredentials} 张`);
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "凭证到期扫描失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -332,6 +436,93 @@ export function GovernancePage() {
       await loadPage();
     } catch (error) {
       message.error(error instanceof Error ? error.message : "钱包结算对账失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleResolveSettlementReview(record: WalletSettlementReviewRequest, reviewResult: "APPROVED" | "REJECTED") {
+    try {
+      setSaving(true);
+      await resolveWalletSettlementReview({
+        reviewRequestId: record.reviewRequestId,
+        reviewResult,
+        reviewComment: reviewResult === "APPROVED" ? "治理中心确认复核通过" : "治理中心驳回复核申请"
+      });
+      message.success("钱包结算复核已处理");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "钱包结算复核处理失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleGenerateStatement() {
+    try {
+      const values = await statementForm.validateFields();
+      setSaving(true);
+      await generateWalletStatement(values);
+      message.success("钱包账单已生成");
+      setStatementModalOpen(false);
+      statementForm.resetFields();
+      await loadPage();
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateSettlementExport(statement: WalletBillingStatement, exportType: "SETTLEMENT_NOTE" | "INVOICE") {
+    try {
+      setSaving(true);
+      await createWalletSettlementExport({
+        exportType,
+        statementId: statement.statementId,
+        fileFormat: exportType === "INVOICE" ? "PDF" : "CSV"
+      });
+      message.success(exportType === "INVOICE" ? "发票导出记录已生成" : "结算单导出记录已生成");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "结算导出生成失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleResolveSettlementAppeal(record: WalletSettlementAppealRequest, appealResult: "APPROVED" | "REJECTED") {
+    try {
+      setSaving(true);
+      await resolveWalletSettlementAppeal({
+        appealRequestId: record.appealRequestId,
+        appealResult,
+        appealComment: appealResult === "APPROVED" ? "财务确认申诉有效，进入补偿处理" : "财务确认申诉不成立"
+      });
+      message.success("结算申诉已处理");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "结算申诉处理失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveSettlementRule() {
+    try {
+      const values = await ruleForm.validateFields();
+      setSaving(true);
+      await saveWalletSettlementRule(values);
+      message.success("钱包结算规则已保存");
+      setRuleModalOpen(false);
+      ruleForm.resetFields();
+      await loadPage();
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(error.message);
+      }
     } finally {
       setSaving(false);
     }
@@ -672,6 +863,9 @@ export function GovernancePage() {
                 <div className="section-caption">对接底座 Identity Issuer，维护当前企业信任的 VC 签发方。</div>
               </div>
               <Space>
+                <Button icon={<WarningOutlined />} loading={saving} onClick={() => void handleScanExpiringCredentials()}>
+                  扫描到期
+                </Button>
                 <Button icon={<ReloadOutlined />} onClick={() => void handleRefreshIssuer()}>
                   刷新签发方
                 </Button>
@@ -756,6 +950,10 @@ export function GovernancePage() {
                   render: (value: string | null) => <Tag color={verifyStatusColor(value)}>{value || "UNVERIFIED"}</Tag>
                 },
                 { title: "过期时间", dataIndex: "expirationDate", width: 170 },
+                { title: "到期提醒", dataIndex: "expirationDate", width: 130, render: (value: string | null) => {
+                  const expiry = formatCredentialExpiry(value);
+                  return <Tag color={expiry.color}>{expiry.shortLabel}</Tag>;
+                } },
                 { title: "回执摘要", dataIndex: "rawSummary", ellipsis: true },
                 {
                   title: "操作",
@@ -867,9 +1065,43 @@ export function GovernancePage() {
                 <div className="section-title">钱包结算对账</div>
                 <div className="section-caption">将本地业务台账与可信数据空间钱包/激励状态对齐，异常进入人工复核口径。</div>
               </div>
-              <Button type="primary" loading={saving} onClick={() => void handleReconcileSettlements()}>
-                执行对账
-              </Button>
+              <Space>
+                <Button
+                  icon={<SaveOutlined />}
+                  onClick={() => {
+                    statementForm.setFieldsValue({
+                      partnerOrgId: "partner-org-001",
+                      billPeriod: currentBillPeriod(),
+                      billCycle: "MONTHLY",
+                      currency: "POINT"
+                    });
+                    setStatementModalOpen(true);
+                  }}
+                >
+                  生成账单
+                </Button>
+                <Button
+                  onClick={() => {
+                    ruleForm.setFieldsValue({
+                      partnerOrgId: "partner-org-001",
+                      subjectType: "PARTNER_ORG",
+                      currency: "POINT",
+                      billCycle: "MONTHLY",
+                      settlementRatioBps: 10000,
+                      minSettlementAmount: 0,
+                      autoReconcileFlag: true,
+                      multiCurrencyFlag: false,
+                      status: "ENABLED"
+                    });
+                    setRuleModalOpen(true);
+                  }}
+                >
+                  新增规则
+                </Button>
+                <Button type="primary" loading={saving} onClick={() => void handleReconcileSettlements()}>
+                  执行对账
+                </Button>
+              </Space>
             </div>
             <Row gutter={16}>
               <Col span={6}>
@@ -885,6 +1117,63 @@ export function GovernancePage() {
                 <HealthMiniCard title="结算金额" value={settlementSummary?.totalAmount ?? 0} tone="#0958D9" />
               </Col>
             </Row>
+            <div style={{ marginTop: 12 }}>
+              <Row gutter={16}>
+                <Col span={8}>
+                  <HealthMiniCard title="待复核申请" value={pendingSettlementReviewCount} tone={pendingSettlementReviewCount > 0 ? "#FA8C16" : "#52C41A"} />
+                </Col>
+                <Col span={8}>
+                  <HealthMiniCard title="待处理申诉" value={pendingSettlementAppealCount} tone={pendingSettlementAppealCount > 0 ? "#FA8C16" : "#52C41A"} />
+                </Col>
+                <Col span={8}>
+                  <HealthMiniCard title="账单数量" value={walletStatements.length} tone="#1677FF" />
+                </Col>
+              </Row>
+            </div>
+          </Card>
+
+          <Card bordered={false} className="governance-panel-card">
+            <div className="section-title" style={{ marginBottom: 12 }}>账单中心</div>
+            <Table
+              rowKey="statementId"
+              loading={loading}
+              pagination={{ pageSize: 6 }}
+              dataSource={filteredWalletStatements}
+              columns={[
+                { title: "账单编号", dataIndex: "statementNo", width: 180 },
+                { title: "伙伴机构", dataIndex: "partnerOrgId", width: 150 },
+                { title: "账期", dataIndex: "billPeriod", width: 100 },
+                { title: "周期", dataIndex: "billCycle", width: 110 },
+                { title: "币种", dataIndex: "currency", width: 90 },
+                { title: "流水", dataIndex: "recordCount", width: 90 },
+                { title: "总金额", width: 130, render: (_, record: WalletBillingStatement) => `${record.totalAmount} ${record.currency}` },
+                { title: "已结算", dataIndex: "settledAmount", width: 120 },
+                { title: "待结算", dataIndex: "pendingAmount", width: 120 },
+                { title: "异常", dataIndex: "exceptionAmount", width: 120 },
+                {
+                  title: "状态",
+                  dataIndex: "statementStatus",
+                  width: 130,
+                  render: (value: string) => <Tag color={value === "NEEDS_REVIEW" ? "gold" : "green"}>{value}</Tag>
+                },
+                { title: "生成时间", dataIndex: "generatedAt", width: 160 },
+                {
+                  title: "导出",
+                  key: "actions",
+                  width: 190,
+                  render: (_, record: WalletBillingStatement) => (
+                    <Space>
+                      <Button size="small" icon={<DownloadOutlined />} loading={saving} onClick={() => void handleCreateSettlementExport(record, "SETTLEMENT_NOTE")}>
+                        结算单
+                      </Button>
+                      <Button size="small" loading={saving} onClick={() => void handleCreateSettlementExport(record, "INVOICE")}>
+                        发票
+                      </Button>
+                    </Space>
+                  )
+                }
+              ]}
+            />
           </Card>
 
           <Card bordered={false} className="governance-panel-card">
@@ -927,6 +1216,230 @@ export function GovernancePage() {
               ]}
             />
           </Card>
+
+          <Card bordered={false} className="governance-panel-card">
+            <div className="section-title" style={{ marginBottom: 12 }}>结算单与发票导出</div>
+            <Table
+              rowKey="exportId"
+              loading={loading}
+              pagination={{ pageSize: 6 }}
+              dataSource={filteredSettlementExports}
+              columns={[
+                { title: "导出编号", dataIndex: "exportId", width: 150 },
+                {
+                  title: "类型",
+                  dataIndex: "exportType",
+                  width: 130,
+                  render: (value: string) => <Tag color={value === "INVOICE" ? "purple" : "blue"}>{value}</Tag>
+                },
+                { title: "账单", dataIndex: "statementId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "台账", dataIndex: "settlementRecordId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "伙伴机构", dataIndex: "partnerOrgId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "账期", dataIndex: "billPeriod", width: 100 },
+                { title: "文件", dataIndex: "fileName", width: 230 },
+                {
+                  title: "状态",
+                  dataIndex: "exportStatus",
+                  width: 120,
+                  render: (value: string) => <Tag color={value === "GENERATED" ? "green" : "gold"}>{value}</Tag>
+                },
+                { title: "发起人", dataIndex: "requesterName", width: 120 },
+                { title: "生成时间", dataIndex: "generatedAt", width: 160 }
+              ]}
+            />
+          </Card>
+
+          <Card bordered={false} className="governance-panel-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <div className="section-title">人工复核申请</div>
+                <div className="section-caption">用户侧或伙伴侧提交的结算复核进入这里，由治理/财务角色统一处理。</div>
+              </div>
+              <Tag color={pendingSettlementReviewCount > 0 ? "gold" : "green"}>待处理 {pendingSettlementReviewCount}</Tag>
+            </div>
+            <Table
+              rowKey="reviewRequestId"
+              loading={loading}
+              pagination={{ pageSize: 6 }}
+              dataSource={filteredSettlementReviews}
+              columns={[
+                { title: "申请编号", dataIndex: "reviewRequestId", width: 170 },
+                { title: "台账编号", dataIndex: "settlementRecordId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "伙伴机构", dataIndex: "partnerOrgId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "申请人", dataIndex: "requesterName", width: 120 },
+                { title: "申请类型", dataIndex: "requesterType", width: 110 },
+                {
+                  title: "状态",
+                  dataIndex: "reviewStatus",
+                  width: 110,
+                  render: (value: string) => <Tag color={reviewStatusColor(value)}>{value}</Tag>
+                },
+                { title: "原因", dataIndex: "reason", ellipsis: true },
+                { title: "处理人", dataIndex: "reviewerName", width: 120, render: (value: string | null) => value || "-" },
+                { title: "处理结果", dataIndex: "reviewResult", width: 120, render: (value: string | null) => value || "-" },
+                { title: "申请时间", dataIndex: "createdAt", width: 170 },
+                {
+                  title: "操作",
+                  key: "actions",
+                  width: 160,
+                  render: (_, record: WalletSettlementReviewRequest) => (
+                    <Space>
+                      <Button
+                        size="small"
+                        type="primary"
+                        loading={saving}
+                        disabled={record.reviewStatus !== "PENDING"}
+                        onClick={() => void handleResolveSettlementReview(record, "APPROVED")}
+                      >
+                        通过
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        loading={saving}
+                        disabled={record.reviewStatus !== "PENDING"}
+                        onClick={() => void handleResolveSettlementReview(record, "REJECTED")}
+                      >
+                        驳回
+                      </Button>
+                    </Space>
+                  )
+                }
+              ]}
+            />
+          </Card>
+
+          <Card bordered={false} className="governance-panel-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <div className="section-title">异常申诉</div>
+                <div className="section-caption">业务用户对钱包结算异常发起申诉后，由财务/钱包运营统一裁定。</div>
+              </div>
+              <Tag color={pendingSettlementAppealCount > 0 ? "gold" : "green"}>待处理 {pendingSettlementAppealCount}</Tag>
+            </div>
+            <Table
+              rowKey="appealRequestId"
+              loading={loading}
+              pagination={{ pageSize: 6 }}
+              dataSource={filteredSettlementAppeals}
+              columns={[
+                { title: "申诉编号", dataIndex: "appealRequestId", width: 170 },
+                { title: "台账编号", dataIndex: "settlementRecordId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "账单编号", dataIndex: "statementId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "伙伴机构", dataIndex: "partnerOrgId", width: 150, render: (value: string | null) => value || "-" },
+                { title: "申请人", dataIndex: "requesterName", width: 120 },
+                {
+                  title: "状态",
+                  dataIndex: "appealStatus",
+                  width: 110,
+                  render: (value: string) => <Tag color={reviewStatusColor(value)}>{value}</Tag>
+                },
+                { title: "原因", dataIndex: "reason", ellipsis: true },
+                { title: "处理人", dataIndex: "resolverName", width: 120, render: (value: string | null) => value || "-" },
+                { title: "处理结果", dataIndex: "appealResult", width: 120, render: (value: string | null) => value || "-" },
+                { title: "申请时间", dataIndex: "createdAt", width: 170 },
+                {
+                  title: "操作",
+                  key: "actions",
+                  width: 160,
+                  render: (_, record: WalletSettlementAppealRequest) => (
+                    <Space>
+                      <Button
+                        size="small"
+                        type="primary"
+                        loading={saving}
+                        disabled={record.appealStatus !== "PENDING"}
+                        onClick={() => void handleResolveSettlementAppeal(record, "APPROVED")}
+                      >
+                        通过
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        loading={saving}
+                        disabled={record.appealStatus !== "PENDING"}
+                        onClick={() => void handleResolveSettlementAppeal(record, "REJECTED")}
+                      >
+                        驳回
+                      </Button>
+                    </Space>
+                  )
+                }
+              ]}
+            />
+          </Card>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Card bordered={false} className="governance-panel-card">
+                <div className="section-title" style={{ marginBottom: 12 }}>结算规则</div>
+                <Table
+                  rowKey="ruleId"
+                  loading={loading}
+                  pagination={{ pageSize: 5 }}
+                  dataSource={filteredSettlementRules}
+                  columns={[
+                    { title: "规则", dataIndex: "ruleId", width: 140 },
+                    { title: "伙伴机构", dataIndex: "partnerOrgId", width: 140, render: (value: string | null) => value || "GLOBAL" },
+                    { title: "币种", dataIndex: "currency", width: 80 },
+                    { title: "周期", dataIndex: "billCycle", width: 100 },
+                    { title: "比例", dataIndex: "settlementRatioBps", width: 100, render: (value: number) => `${value / 100}%` },
+                    {
+                      title: "状态",
+                      dataIndex: "status",
+                      width: 100,
+                      render: (value: string) => <Tag color={value === "ENABLED" ? "green" : "default"}>{value}</Tag>
+                    },
+                    {
+                      title: "操作",
+                      key: "actions",
+                      width: 90,
+                      render: (_, record: WalletSettlementRule) => (
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            ruleForm.setFieldsValue(record);
+                            setRuleModalOpen(true);
+                          }}
+                        >
+                          编辑
+                        </Button>
+                      )
+                    }
+                  ]}
+                />
+              </Card>
+            </Col>
+            <Col span={12}>
+              <Card bordered={false} className="governance-panel-card">
+                <div className="section-title" style={{ marginBottom: 12 }}>三级钱包视图</div>
+                <Table
+                  rowKey={(record) => `${record.subjectType}-${record.subjectId}`}
+                  loading={loading}
+                  pagination={{ pageSize: 5 }}
+                  dataSource={filteredSubjectWallets}
+                  columns={[
+                    {
+                      title: "主体",
+                      width: 170,
+                      render: (_, record: WalletSubjectView) => (
+                        <Space size={4} wrap>
+                          <Tag color={subjectTypeColor(record.subjectType)}>{record.subjectType}</Tag>
+                          <span>{record.subjectName}</span>
+                        </Space>
+                      )
+                    },
+                    { title: "伙伴机构", dataIndex: "partnerOrgId", width: 130, render: (value: string | null) => value || "-" },
+                    { title: "钱包账号", dataIndex: "walletUserId", width: 150, render: (value: string | null) => value || "-" },
+                    { title: "余额", width: 120, render: (_, record: WalletSubjectView) => `${record.balanceAmount} ${record.currency}` },
+                    { title: "待处理", dataIndex: "pendingAmount", width: 100 },
+                    { title: "异常", dataIndex: "exceptionAmount", width: 100 },
+                    { title: "流水", dataIndex: "recordCount", width: 80 }
+                  ]}
+                />
+              </Card>
+            </Col>
+          </Row>
         </Space>
       )
     }
@@ -1079,6 +1592,115 @@ export function GovernancePage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <Modal
+        title="生成钱包账单"
+        open={statementModalOpen}
+        confirmLoading={saving}
+        onOk={() => void handleGenerateStatement()}
+        onCancel={() => {
+          setStatementModalOpen(false);
+          statementForm.resetFields();
+        }}
+        okText="生成"
+        cancelText="取消"
+      >
+        <Form form={statementForm} layout="vertical">
+          <Form.Item name="partnerOrgId" label="伙伴机构编号" rules={[{ required: true, message: "请输入伙伴机构编号" }]}>
+            <Input placeholder="例如 partner-org-001" />
+          </Form.Item>
+          <Form.Item name="billPeriod" label="账期" rules={[{ required: true, message: "请输入账期" }]}>
+            <Input placeholder="例如 202604" />
+          </Form.Item>
+          <Form.Item name="billCycle" label="结算周期" rules={[{ required: true, message: "请选择结算周期" }]}>
+            <Select
+              options={[
+                { label: "月结", value: "MONTHLY" },
+                { label: "周结", value: "WEEKLY" },
+                { label: "日结", value: "DAILY" }
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="currency" label="币种" rules={[{ required: true, message: "请选择币种" }]}>
+            <Select
+              options={[
+                { label: "POINT", value: "POINT" },
+                { label: "CNY", value: "CNY" },
+                { label: "TOKEN", value: "TOKEN" }
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={ruleForm.getFieldValue("ruleId") ? "编辑钱包结算规则" : "新增钱包结算规则"}
+        open={ruleModalOpen}
+        confirmLoading={saving}
+        onOk={() => void handleSaveSettlementRule()}
+        onCancel={() => {
+          setRuleModalOpen(false);
+          ruleForm.resetFields();
+        }}
+        okText="保存"
+        cancelText="取消"
+      >
+        <Form form={ruleForm} layout="vertical">
+          <Form.Item name="ruleId" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name="partnerOrgId" label="伙伴机构编号">
+            <Input placeholder="为空时作为全局规则" />
+          </Form.Item>
+          <Form.Item name="subjectType" label="主体类型" rules={[{ required: true, message: "请选择主体类型" }]}>
+            <Select
+              options={[
+                { label: "机构钱包", value: "PARTNER_ORG" },
+                { label: "用户钱包", value: "USER" },
+                { label: "应用钱包", value: "APPLICATION" }
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="currency" label="币种" rules={[{ required: true, message: "请选择币种" }]}>
+            <Select
+              options={[
+                { label: "POINT", value: "POINT" },
+                { label: "CNY", value: "CNY" },
+                { label: "TOKEN", value: "TOKEN" }
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="billCycle" label="结算周期" rules={[{ required: true, message: "请选择结算周期" }]}>
+            <Select
+              options={[
+                { label: "月结", value: "MONTHLY" },
+                { label: "周结", value: "WEEKLY" },
+                { label: "日结", value: "DAILY" }
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="settlementRatioBps" label="分账比例 bps" rules={[{ required: true, message: "请输入分账比例" }]}>
+            <InputNumber min={0} max={10000} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="minSettlementAmount" label="最低结算金额">
+            <InputNumber min={0} precision={2} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="autoReconcileFlag" label="自动对账" valuePropName="checked">
+            <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+          </Form.Item>
+          <Form.Item name="multiCurrencyFlag" label="多币种" valuePropName="checked">
+            <Switch checkedChildren="允许" unCheckedChildren="不允许" />
+          </Form.Item>
+          <Form.Item name="status" label="状态" rules={[{ required: true, message: "请选择状态" }]}>
+            <Select
+              options={[
+                { label: "启用", value: "ENABLED" },
+                { label: "停用", value: "DISABLED" }
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </ConsoleShell>
   );
 }
@@ -1087,6 +1709,11 @@ function mergeCatalogAssets(records: CatalogAsset[]) {
   const assetMap = new Map<string, CatalogAsset>();
   records.forEach((item) => assetMap.set(item.assetId, item));
   return Array.from(assetMap.values());
+}
+
+function currentBillPeriod() {
+  const now = new Date();
+  return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function MetricCard({ icon, title, value, suffix }: { icon: ReactNode; title: string; value: number; suffix: string }) {
@@ -1180,7 +1807,54 @@ function reconciliationStatusColor(status: string) {
   if (status === "EXCEPTION") {
     return "red";
   }
+  if (status === "MANUAL_REVIEW") {
+    return "gold";
+  }
+  return "blue";
+}
+
+function reviewStatusColor(status: string) {
+  if (status === "RESOLVED" || status === "APPROVED") {
+    return "green";
+  }
+  if (status === "REJECTED") {
+    return "red";
+  }
   return "gold";
+}
+
+function subjectTypeColor(subjectType: string) {
+  if (subjectType === "PARTNER_ORG") {
+    return "blue";
+  }
+  if (subjectType === "USER") {
+    return "green";
+  }
+  return "cyan";
+}
+
+function formatCredentialExpiry(expirationDate: string | null) {
+  if (!expirationDate) {
+    return { shortLabel: "未配置", color: "default" };
+  }
+  const expiration = new Date(expirationDate);
+  if (Number.isNaN(expiration.getTime())) {
+    return { shortLabel: "异常", color: "red" };
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  expiration.setHours(0, 0, 0, 0);
+  const daysLeft = Math.ceil((expiration.getTime() - today.getTime()) / 86_400_000);
+  if (daysLeft < 0) {
+    return { shortLabel: "已过期", color: "red" };
+  }
+  if (daysLeft <= 7) {
+    return { shortLabel: `${daysLeft} 天`, color: "red" };
+  }
+  if (daysLeft <= 30) {
+    return { shortLabel: `${daysLeft} 天`, color: "gold" };
+  }
+  return { shortLabel: `${daysLeft} 天`, color: "green" };
 }
 
 function qualityStatusColor(status?: string | null) {

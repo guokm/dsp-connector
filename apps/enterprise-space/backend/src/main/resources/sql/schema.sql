@@ -390,6 +390,50 @@ create table if not exists sts_access_grant (
     key idx_sts_access_grant_credential (credential_id)
 ) comment='STS 访问授权表';
 
+create table if not exists trust_subject_profile (
+    id bigint primary key auto_increment comment '主键',
+    subject_id varchar(64) not null comment '可信主体编号',
+    subject_type varchar(32) not null comment '主体类型',
+    tenant_id varchar(64) not null comment '租户编号',
+    org_id varchar(64) null comment '组织编号',
+    user_id varchar(64) null comment '用户编号',
+    partner_org_id varchar(64) null comment '伙伴机构编号',
+    display_name varchar(128) not null comment '展示名称',
+    participant_id varchar(128) null comment '可信空间参与方编号',
+    did varchar(128) null comment '主体 DID',
+    identity_status varchar(32) not null comment '身份状态',
+    default_credential_id varchar(128) null comment '默认凭证编号',
+    wallet_user_id varchar(64) null comment '钱包账号',
+    wallet_status varchar(32) null comment '钱包状态',
+    settlement_ratio_bps int null comment '分账比例 bps',
+    last_identity_synced_at datetime null comment '身份最近同步时间',
+    last_wallet_synced_at datetime null comment '钱包最近同步时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_trust_subject_profile_subject (subject_id),
+    key idx_trust_subject_profile_partner (partner_org_id),
+    key idx_trust_subject_profile_user (user_id)
+) comment='可信主体聚合快照表';
+
+create table if not exists wallet_account_snapshot (
+    id bigint primary key auto_increment comment '主键',
+    wallet_user_id varchar(64) not null comment '钱包用户编号',
+    owner_subject_id varchar(64) not null comment '归属可信主体编号',
+    owner_type varchar(32) not null comment '归属类型',
+    wallet_status varchar(32) not null comment '钱包状态',
+    currency varchar(16) not null comment '币种',
+    available_balance decimal(18,2) null comment '可用余额',
+    frozen_balance decimal(18,2) null comment '冻结余额',
+    pending_amount decimal(18,2) null comment '待结算金额',
+    last_synced_at datetime null comment '最近同步时间',
+    source varchar(32) not null comment '来源',
+    raw_summary varchar(512) null comment '来源摘要',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_wallet_account_snapshot_wallet (wallet_user_id),
+    key idx_wallet_account_snapshot_owner (owner_subject_id)
+) comment='钱包账户展示快照表';
+
 create table if not exists wallet_settlement_record (
     id bigint primary key auto_increment comment '主键',
     settlement_record_id varchar(64) not null comment '结算台账编号',
@@ -411,6 +455,121 @@ create table if not exists wallet_settlement_record (
     updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
     unique key uk_wallet_settlement_record_settlement_record_id (settlement_record_id)
 ) comment='钱包结算台账表';
+
+create table if not exists wallet_settlement_review_request (
+    id bigint primary key auto_increment comment '主键',
+    review_request_id varchar(64) not null comment '复核申请编号',
+    settlement_record_id varchar(64) null comment '结算台账编号',
+    partner_org_id varchar(64) null comment '伙伴机构编号',
+    requester_user_id varchar(64) null comment '申请人编号',
+    requester_name varchar(64) not null comment '申请人',
+    requester_type varchar(32) not null comment '申请人类型',
+    reason varchar(512) null comment '申请原因',
+    review_status varchar(32) not null comment '复核状态',
+    reviewer_name varchar(64) null comment '复核人',
+    review_result varchar(32) null comment '复核结果',
+    review_comment varchar(512) null comment '复核意见',
+    resolved_at datetime null comment '处理时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_wallet_settlement_review_request_id (review_request_id),
+    key idx_wallet_settlement_review_settlement (settlement_record_id),
+    key idx_wallet_settlement_review_partner (partner_org_id),
+    key idx_wallet_settlement_review_status (review_status)
+) comment='钱包结算复核申请表';
+
+create table if not exists wallet_billing_statement (
+    id bigint primary key auto_increment comment '主键',
+    statement_id varchar(64) not null comment '账单编号',
+    statement_no varchar(64) not null comment '账单展示编号',
+    partner_org_id varchar(64) not null comment '伙伴机构编号',
+    wallet_user_id varchar(64) null comment '钱包用户编号',
+    subject_type varchar(32) not null comment '账单主体类型',
+    bill_period varchar(16) not null comment '账期',
+    bill_cycle varchar(32) not null comment '结算周期',
+    currency varchar(16) not null comment '币种',
+    record_count int not null default 0 comment '台账笔数',
+    total_amount decimal(18,2) not null default 0 comment '总金额',
+    settled_amount decimal(18,2) not null default 0 comment '已结算金额',
+    pending_amount decimal(18,2) not null default 0 comment '待结算金额',
+    exception_amount decimal(18,2) not null default 0 comment '异常金额',
+    statement_status varchar(32) not null comment '账单状态',
+    generated_by varchar(64) not null comment '生成操作人',
+    generated_at datetime not null comment '生成时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_wallet_billing_statement_id (statement_id),
+    unique key uk_wallet_billing_statement_period (partner_org_id, bill_period, currency),
+    key idx_wallet_billing_statement_status (statement_status)
+) comment='钱包账单中心表';
+
+create table if not exists wallet_settlement_export_record (
+    id bigint primary key auto_increment comment '主键',
+    export_id varchar(64) not null comment '导出编号',
+    export_type varchar(32) not null comment '导出类型',
+    statement_id varchar(64) null comment '账单编号',
+    settlement_record_id varchar(64) null comment '结算台账编号',
+    partner_org_id varchar(64) null comment '伙伴机构编号',
+    bill_period varchar(16) null comment '账期',
+    currency varchar(16) null comment '币种',
+    file_name varchar(128) not null comment '文件名',
+    file_format varchar(16) not null comment '文件格式',
+    export_status varchar(32) not null comment '导出状态',
+    download_url varchar(255) null comment '下载地址或内部对象标识',
+    requester_user_id varchar(64) null comment '请求用户编号',
+    requester_name varchar(64) not null comment '请求人',
+    generated_at datetime not null comment '生成时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    unique key uk_wallet_settlement_export_id (export_id),
+    key idx_wallet_settlement_export_statement (statement_id),
+    key idx_wallet_settlement_export_partner (partner_org_id),
+    key idx_wallet_settlement_export_status (export_status)
+) comment='钱包结算导出记录表';
+
+create table if not exists wallet_settlement_appeal_request (
+    id bigint primary key auto_increment comment '主键',
+    appeal_request_id varchar(64) not null comment '申诉编号',
+    settlement_record_id varchar(64) null comment '结算台账编号',
+    statement_id varchar(64) null comment '账单编号',
+    partner_org_id varchar(64) null comment '伙伴机构编号',
+    requester_user_id varchar(64) null comment '申请人编号',
+    requester_name varchar(64) not null comment '申请人',
+    requester_type varchar(32) not null comment '申请人类型',
+    reason varchar(512) null comment '申诉原因',
+    appeal_status varchar(32) not null comment '申诉状态',
+    resolver_name varchar(64) null comment '处理人',
+    appeal_result varchar(32) null comment '处理结果',
+    appeal_comment varchar(512) null comment '处理意见',
+    resolved_at datetime null comment '处理时间',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_wallet_settlement_appeal_id (appeal_request_id),
+    key idx_wallet_settlement_appeal_settlement (settlement_record_id),
+    key idx_wallet_settlement_appeal_partner (partner_org_id),
+    key idx_wallet_settlement_appeal_status (appeal_status)
+) comment='钱包结算异常申诉表';
+
+create table if not exists wallet_settlement_rule (
+    id bigint primary key auto_increment comment '主键',
+    rule_id varchar(64) not null comment '规则编号',
+    partner_org_id varchar(64) null comment '伙伴机构编号，为空表示全局规则',
+    subject_type varchar(32) not null comment '主体类型',
+    currency varchar(16) not null comment '币种',
+    bill_cycle varchar(32) not null comment '账期周期',
+    settlement_ratio_bps int not null default 10000 comment '分账比例，万分比',
+    min_settlement_amount decimal(18,2) not null default 0 comment '最低结算金额',
+    auto_reconcile_flag tinyint(1) not null default 1 comment '是否自动对账',
+    multi_currency_flag tinyint(1) not null default 0 comment '是否允许多币种',
+    status varchar(32) not null comment '规则状态',
+    effective_from varchar(32) null comment '生效开始',
+    effective_to varchar(32) null comment '生效结束',
+    updated_by varchar(64) not null comment '更新人',
+    created_at datetime not null default current_timestamp comment '创建时间',
+    updated_at datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    unique key uk_wallet_settlement_rule_id (rule_id),
+    key idx_wallet_settlement_rule_partner (partner_org_id),
+    key idx_wallet_settlement_rule_status (status)
+) comment='钱包结算规则表';
 
 create table if not exists partner_invitation_record (
     id bigint primary key auto_increment comment '主键',

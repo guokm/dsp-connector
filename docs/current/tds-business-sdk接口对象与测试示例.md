@@ -79,6 +79,8 @@
 | `getTokens(...)` | `GET /tds/tokens` | `TokenListRequest` | `TokenOverview` | `WalletTypedClientExamplesTest#getTokens_example` |
 | `getToken(...)` | `GET /tds/tokens/{nodeAddress}` | `String nodeAddress` | `TokenOverview` | `WalletTypedClientExamplesTest#getToken_example` |
 
+`WalletAccountRecord` 当前关键字段包括 `walletUserId`、`walletDid`、`walletAddress`、`connectorDid`、`connectorId`、`connectorName`、`walletName`、`publisherOrgId`、`settlementRatioBps`、`enabled`、`balance`、`status`、`createTime`、`updateTime`。`balance` 和 `status` 用于业务侧展示 wallet-service 快照，不代表企业应用可直接改写钱包主账本。
+
 ## 5. 资产、策略、合同定义接口
 
 | SDK 方法 | 后端接口 | 请求对象 | 响应对象 | 测试示例 |

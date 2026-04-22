@@ -159,6 +159,18 @@ public class WalletSettlementRepository {
         return walletSettlementRecordMapper.selectList(wrapper).stream().map(this::toVO).toList();
     }
 
+    public List<WalletSettlementRecordVO> listByFilters(String partnerOrgId, String billPeriod, String currency, int limit) {
+        var wrapper = Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .eq(StringUtils.hasText(partnerOrgId), WalletSettlementRecordEntity::getPartnerOrgId, partnerOrgId)
+                .eq(StringUtils.hasText(billPeriod), WalletSettlementRecordEntity::getBillPeriod, billPeriod)
+                .eq(StringUtils.hasText(currency), WalletSettlementRecordEntity::getCurrency, currency)
+                .orderByDesc(WalletSettlementRecordEntity::getUpdatedAt);
+        if (limit > 0) {
+            wrapper.last("limit " + limit);
+        }
+        return walletSettlementRecordMapper.selectList(wrapper).stream().map(this::toVO).toList();
+    }
+
     public Optional<WalletSettlementRecordVO> findBySettlementRecordId(String settlementRecordId) {
         if (!StringUtils.hasText(settlementRecordId)) {
             return Optional.empty();
@@ -167,6 +179,17 @@ public class WalletSettlementRepository {
                         .eq(WalletSettlementRecordEntity::getSettlementRecordId, settlementRecordId)
                         .last("limit 1")))
                 .map(this::toVO);
+    }
+
+    public void markManualReview(String settlementRecordId, String message) {
+        if (!StringUtils.hasText(settlementRecordId)) {
+            return;
+        }
+        walletSettlementRecordMapper.update(null, Wrappers.<WalletSettlementRecordEntity>lambdaUpdate()
+                .set(WalletSettlementRecordEntity::getReconciliationStatus, "MANUAL_REVIEW")
+                .set(WalletSettlementRecordEntity::getReconciliationMessage, StringUtils.hasText(message) ? message : "已进入人工复核")
+                .set(WalletSettlementRecordEntity::getUpdatedAt, LocalDateTime.now())
+                .eq(WalletSettlementRecordEntity::getSettlementRecordId, settlementRecordId));
     }
 
     public WalletSettlementSummaryVO summary() {
@@ -195,6 +218,31 @@ public class WalletSettlementRepository {
                 .ne(WalletSettlementRecordEntity::getReconciliationStatus, "MATCHED")
                 .or()
                 .isNull(WalletSettlementRecordEntity::getReconciliationStatus));
+        reconcile(records);
+        return summary();
+    }
+
+    public WalletSettlementSummaryVO reconcileByPartnerOrgId(String partnerOrgId) {
+        if (!StringUtils.hasText(partnerOrgId)) {
+            return summarize(List.of());
+        }
+        var records = walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .eq(WalletSettlementRecordEntity::getPartnerOrgId, partnerOrgId));
+        reconcile(records);
+        return summaryByPartnerOrgId(partnerOrgId);
+    }
+
+    public WalletSettlementSummaryVO reconcileByBusinessIds(List<String> businessIds) {
+        if (businessIds == null || businessIds.isEmpty()) {
+            return summarize(List.of());
+        }
+        var records = walletSettlementRecordMapper.selectList(Wrappers.<WalletSettlementRecordEntity>lambdaQuery()
+                .in(WalletSettlementRecordEntity::getBusinessId, businessIds));
+        reconcile(records);
+        return summaryByBusinessIds(businessIds);
+    }
+
+    private void reconcile(List<WalletSettlementRecordEntity> records) {
         var now = LocalDateTime.now();
         for (var record : records) {
             var matched = "SETTLED".equals(record.getSettlementStatus()) || "SUCCESS".equals(record.getSettlementStatus()) || "RECORDED".equals(record.getSettlementStatus());
@@ -204,7 +252,6 @@ public class WalletSettlementRepository {
             record.setUpdatedAt(now);
             walletSettlementRecordMapper.updateById(record);
         }
-        return summary();
     }
 
     private WalletSettlementRecordVO toVO(WalletSettlementRecordEntity entity) {

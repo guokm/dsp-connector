@@ -97,7 +97,30 @@ public class AuditTrailRepository {
         var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
         var page = new Page<OperationAuditLogEntity>(pageNo, pageSize);
         var result = operationAuditLogMapper.selectPage(page, Wrappers.<OperationAuditLogEntity>lambdaQuery()
-                .like(queryDTO != null && queryDTO.keyword() != null && !queryDTO.keyword().isBlank(), OperationAuditLogEntity::getOperationName, queryDTO.keyword())
+                .and(queryDTO != null && queryDTO.keyword() != null && !queryDTO.keyword().isBlank(), wrapper -> wrapper
+                        .like(OperationAuditLogEntity::getOperationName, queryDTO.keyword())
+                        .or()
+                        .like(OperationAuditLogEntity::getBusinessId, queryDTO.keyword())
+                        .or()
+                        .like(OperationAuditLogEntity::getBusinessType, queryDTO.keyword())
+                        .or()
+                        .like(OperationAuditLogEntity::getOperatorName, queryDTO.keyword()))
+                .orderByDesc(OperationAuditLogEntity::getCreatedAt));
+        return PageResult.of(result.getRecords(), result.getTotal(), pageNo, pageSize);
+    }
+
+    public PageResult<OperationAuditLogEntity> pageOperationAuditsByBusinessId(String businessId, PageQueryDTO queryDTO) {
+        var pageNo = queryDTO == null || queryDTO.pageNo() == null || queryDTO.pageNo() <= 0 ? 1 : queryDTO.pageNo();
+        var pageSize = queryDTO == null || queryDTO.pageSize() == null || queryDTO.pageSize() <= 0 ? 10 : queryDTO.pageSize();
+        var page = new Page<OperationAuditLogEntity>(pageNo, pageSize);
+        var result = operationAuditLogMapper.selectPage(page, Wrappers.<OperationAuditLogEntity>lambdaQuery()
+                .eq(OperationAuditLogEntity::getBusinessId, businessId)
+                .and(queryDTO != null && queryDTO.keyword() != null && !queryDTO.keyword().isBlank(), wrapper -> wrapper
+                        .like(OperationAuditLogEntity::getOperationName, queryDTO.keyword())
+                        .or()
+                        .like(OperationAuditLogEntity::getBusinessType, queryDTO.keyword())
+                        .or()
+                        .like(OperationAuditLogEntity::getOperatorName, queryDTO.keyword()))
                 .orderByDesc(OperationAuditLogEntity::getCreatedAt));
         return PageResult.of(result.getRecords(), result.getTotal(), pageNo, pageSize);
     }

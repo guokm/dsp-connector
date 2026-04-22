@@ -875,7 +875,7 @@ public final class TdsTypedSpaceClient {
     public record WalletAccountRecord(Long id, String walletUserId, String walletDid, String walletAddress,
             String connectorDid, String connectorId, String connectorName, String walletName,
             String publisherOrgId, Integer settlementRatioBps, Boolean enabled,
-            String createTime, String updateTime) {
+            Long balance, String status, String createTime, String updateTime) {
     }
 
     public record WalletListResponse(List<WalletAccountRecord> items, JsonNode raw) {

@@ -84,6 +84,56 @@ public class TdsWalletIntegrationService {
         }
     }
 
+    public TdsTypedSpaceClient.WalletAccountRecord getWalletAccount(String walletUserId) {
+        var context = requestContextBuilder.buildCurrent();
+        var start = System.currentTimeMillis();
+        try {
+            var response = walletClient.getWallet(new TdsTypedSpaceClient.WalletLookupRequest(
+                    walletUserId,
+                    integrationProperties.getConnectorDid(),
+                    context.tenantId()));
+            auditLogger.log(new IntegrationAuditRecord(
+                    context.requestId(),
+                    context.tenantId(),
+                    context.orgId(),
+                    context.userId(),
+                    "PARTNER_WALLET",
+                    walletUserId,
+                    "TDS",
+                    "getWallet",
+                    "walletUserId=%s".formatted(walletUserId),
+                    response == null ? null : "status=%s,balance=%s".formatted(response.status(), response.balance()),
+                    response != null,
+                    null,
+                    System.currentTimeMillis() - start));
+            return response;
+        } catch (RuntimeException exception) {
+            auditLogger.log(new IntegrationAuditRecord(
+                    context.requestId(),
+                    context.tenantId(),
+                    context.orgId(),
+                    context.userId(),
+                    "PARTNER_WALLET",
+                    walletUserId,
+                    "TDS",
+                    "getWallet",
+                    "walletUserId=%s".formatted(walletUserId),
+                    null,
+                    false,
+                    exception.getMessage(),
+                    System.currentTimeMillis() - start));
+            throw exception;
+        }
+    }
+
+    public TdsTypedSpaceClient.WalletSettlementListResponse listWalletSettlements(String walletUserId, int limit) {
+        return walletClient.listWalletSettlements(new TdsTypedSpaceClient.WalletSettlementListRequest(
+                walletUserId,
+                integrationProperties.getConnectorDid(),
+                requestContextBuilder.buildCurrent().tenantId(),
+                limit));
+    }
+
     public TdsTypedSpaceClient.WalletSettlementRecord triggerSettlement(
             org.tds.enterprise.foundation.integration.context.TdsRequestContext context,
             String businessId,

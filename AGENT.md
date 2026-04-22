@@ -1,6 +1,6 @@
 # TDS 可信数据空间项目全局档案 (ROOT AGENT)
 
-> 更新时间：2026-04-21
+> 更新时间：2026-04-22
 > 本文件是整个仓库的长期上下文入口。任何 AI 开发助手、研发人员或交付人员进入本仓库时，应先阅读本文件，再阅读目标模块目录下的 `AGENT.md`、`README.md` 和设计文档。
 
 ## 1. 项目总定位
@@ -53,11 +53,12 @@
 1. `services/edc-connector` 负责底座运行时和 `/tds/*` 管理能力，不承接企业门户的员工、伙伴、审批 UI 业务。
 2. `apps/enterprise-space` 负责企业统一身份、门户、申请、审批、订阅、治理视图和业务化封装，不直接改写 EDC 原生协议模型。
 3. `services/wallet-service` 是钱包主档、充值和用户分账的唯一服务边界；Connector 只通过远程客户端转发或触发。
-4. `services/identity-service` 是 TDS 可信身份主档、VC 凭证和签发状态的独立服务边界；企业应用侧只做可信治理台账和业务校验编排。
-5. `packages/tds-business-sdk` 是业务系统集成首选入口；新增对外 `/tds/*` 或关键 `/v3/*` 能力时，优先补 typed client 和示例测试。
-6. `apps/internal-console` 是底座运营控制台；`apps/enterprise-space/frontend` 是企业门户，两套前端不要混用路由和接口职责。
-7. `infra/blockchain` 只维护链、合约和链部署脚本，不承载业务数据库状态机。
-8. `tools/mock-warehouse` 只作为本地联调数仓，不应放入生产业务规则。
+4. `apps/enterprise-space` 可以维护账单中心、结算单/发票导出、异常申诉、结算规则和三级钱包视图等企业运营表，但只能基于业务台账展示和审计，不得改写钱包主账本余额。
+5. `services/identity-service` 是 TDS 可信身份主档、VC 凭证和签发状态的独立服务边界；企业应用侧只做可信治理台账和业务校验编排。
+6. `packages/tds-business-sdk` 是业务系统集成首选入口；新增对外 `/tds/*` 或关键 `/v3/*` 能力时，优先补 typed client 和示例测试。
+7. `apps/internal-console` 是底座运营控制台；`apps/enterprise-space/frontend` 是企业门户，两套前端不要混用路由和接口职责。
+8. `infra/blockchain` 只维护链、合约和链部署脚本，不承载业务数据库状态机。
+9. `tools/mock-warehouse` 只作为本地联调数仓，不应放入生产业务规则。
 
 ### 2.3 可信与审计规则
 
@@ -90,6 +91,17 @@
 4. 精简版默认口径是“控制面云端托管、数据源本地控制”；真实数据源地址、数据库密码、API Token 和 `AssetDataAddress` 不进入公开 Catalog。
 5. 精简版如需云端数据中转，必须具备加密、限时留存、自动清理、审计和可关闭能力。
 6. 两种形态的详细产品和部署设计见 [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)。
+
+### 2.6 政府/信创部署规则
+
+政府部门、事业单位、政企专网和信创云场景不能把普通生产部署包装成信创部署，必须遵守以下规则：
+
+1. 政府交付必须使用明确的 `xc-*` profile，例如 `xc-dameng`、`xc-sm`、`xc-arm64`、`xc-offline`；未完成适配的 profile 只能标为“待验证”，不得写成已支持。
+2. 新增或修改 Dockerfile、Compose、部署脚本、生产环境变量时，必须支持国产 OS 基础镜像、内网镜像仓库和目标 CPU 架构覆盖。
+3. 新增或修改数据库表、SQL、MyBatis 查询、初始化数据或迁移脚本时，必须判断国产数据库兼容性；只支持 MySQL/Postgres 的写法必须在对应文档里说明原因和替换计划。
+4. 业务摘要、签名、加密、VC、STS、链上存证、订阅回调和钱包结算不得新增散落的 `MessageDigest` / 固定 `SHA-256` 依赖，必须走可切换 SM3 / SM2 / SM4 的统一密码服务或明确标注兼容原因。
+5. 政府部署包必须同时通过生产 P0 readiness 和信创专项 readiness；默认密码、Mock 身份、自动建表、inline SQL、公网下载、通用镜像和 `tools/mock-warehouse` 都不得进入正式交付步骤。
+6. 信创适配、国产数据库、国密、离线供应链、目标 OS/CPU 或政府部署口径发生变化时，必须同步更新 [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md) 以及受影响模块的 `AGENT.md`。
 
 ## 3. 当前技术基线
 
@@ -251,8 +263,8 @@
 6. 数据申请创建时会自动写默认申请项和执行记录；审批通过后按 `executionType` 分流到交换或订阅。
 7. 订阅回调成功后触发钱包结算；失败回调按 `enterprise.callback.*` 配置自动重试。
 8. 登录会话和刷新令牌采用 Redis 优先、MySQL 兜底；登出时必须同时撤销 access token 和 refresh token。
-9. 企业协同空间用户侧钱包余额当前只能标记为 `LOCAL_LEDGER`，不得把本地 `wallet_settlement_record` 汇总展示为 wallet-service 实时余额。
-10. 伙伴用户只能查看本机构 DID、VC、STS、钱包账号和结算流水；跨机构访问必须由服务端拒绝，并保留刷新、校验、导出、复核等操作审计。
+9. 企业协同空间用户侧钱包余额优先展示 `wallet_account_snapshot` 中的 wallet-service 同步快照；底座不可用时才标记为 `LOCAL_LEDGER` 并按本地 `wallet_settlement_record` 汇总兜底，不得混淆账本来源。
+10. 伙伴用户只能查看本机构 DID、VC、STS、钱包账号和结算流水；跨机构访问必须由服务端拒绝，并保留刷新、校验、签发 STS、撤销、对账、导出、复核等操作审计。
 
 默认端口：
 
@@ -404,6 +416,13 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 8. 企业应用层已形成统一身份、租户组织、门户、目录、申请、审批、订阅、治理和可信身份闭环。
 
 ## 10. 最近一次全局逻辑变更摘要
+
+2026-04-22，企业协同空间可信身份与钱包闭环增强：
+
+1. 企业应用新增可信主体快照、钱包账户快照和钱包结算复核申请表。
+2. `tds-business-sdk` 的钱包账号响应补充余额和状态字段，企业应用可同步 wallet-service 快照并在不可用时降级本地账本。
+3. 企业应用补齐凭证到期扫描提醒、我的身份到期展示、我的钱包流水筛选和治理中心结算复核处理。
+4. 可信身份与钱包详细验收口径以 `docs/roadmap/企业协同空间可信身份与钱包功能设计.md` 和 `apps/enterprise-space/AGENT.md` 为准。
 
 2026-04-21，本仓库完成生产级 Monorepo 目录重组，并补齐 P0 生产基线：
 

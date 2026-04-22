@@ -1,7 +1,7 @@
 "use client";
 
 import { DownloadOutlined, ReloadOutlined, SafetyCertificateOutlined, WalletOutlined } from "@ant-design/icons";
-import { App, Button, Card, Col, Descriptions, Row, Space, Spin, Statistic, Table, Tag } from "antd";
+import { App, Button, Card, Col, Descriptions, Input, Row, Select, Space, Spin, Statistic, Table, Tag } from "antd";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -11,6 +11,8 @@ import {
   exportMyWalletAudit,
   getMyWallet,
   getMyWalletSettlements,
+  reconcileMyWallet,
+  requestMySettlementAppeal,
   requestMySettlementReview,
   syncMyWallet
 } from "@/lib/api/identity-wallet";
@@ -26,6 +28,8 @@ export function MyWalletPage() {
   const [profile, setProfile] = useState<MeProfile | null>(getProfile());
   const [wallet, setWallet] = useState<MyWallet | null>(null);
   const [settlements, setSettlements] = useState<WalletSettlementRecord[]>([]);
+  const [settlementKeyword, setSettlementKeyword] = useState("");
+  const [settlementStatus, setSettlementStatus] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [operating, setOperating] = useState(false);
 
@@ -43,7 +47,7 @@ export function MyWalletPage() {
       const [currentProfile, currentWallet, settlementPage] = await Promise.all([
         getMeProfile(),
         getMyWallet(),
-        getMyWalletSettlements()
+        getMyWalletSettlements({ keyword: settlementKeyword, status: settlementStatus })
       ]);
       setProfile(currentProfile);
       saveProfile(currentProfile);
@@ -62,7 +66,7 @@ export function MyWalletPage() {
     setOperating(true);
     try {
       const synced = await syncMyWallet();
-      const settlementPage = await getMyWalletSettlements();
+      const settlementPage = await getMyWalletSettlements({ keyword: settlementKeyword, status: settlementStatus });
       setWallet(synced);
       setSettlements(settlementPage.records);
       message.success("钱包已同步");
@@ -86,6 +90,24 @@ export function MyWalletPage() {
     }
   }
 
+  async function handleReconcile() {
+    setOperating(true);
+    try {
+      const summary = await reconcileMyWallet();
+      const [currentWallet, settlementPage] = await Promise.all([
+        getMyWallet(),
+        getMyWalletSettlements({ keyword: settlementKeyword, status: settlementStatus })
+      ]);
+      setWallet(currentWallet);
+      setSettlements(settlementPage.records);
+      message.success(`钱包对账完成，异常 ${summary.exceptionRecords} 笔`);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "钱包对账失败");
+    } finally {
+      setOperating(false);
+    }
+  }
+
   async function handleReview(record: WalletSettlementRecord) {
     setOperating(true);
     try {
@@ -96,6 +118,22 @@ export function MyWalletPage() {
       message.success("结算复核申请已提交");
     } catch (error) {
       message.error(error instanceof Error ? error.message : "复核申请提交失败");
+    } finally {
+      setOperating(false);
+    }
+  }
+
+  async function handleAppeal(record: WalletSettlementRecord) {
+    setOperating(true);
+    try {
+      await requestMySettlementAppeal({
+        settlementRecordId: record.settlementRecordId,
+        reason: `用户侧异常申诉：${record.settlementStatus}/${record.reconciliationStatus}`
+      });
+      message.success("结算异常申诉已提交");
+      await loadPage();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "申诉提交失败");
     } finally {
       setOperating(false);
     }
@@ -165,6 +203,11 @@ export function MyWalletPage() {
                 <Button icon={<ReloadOutlined />} loading={operating} onClick={() => void handleSync()}>
                   同步
                 </Button>
+                {canReconcileWallet(profile) ? (
+                  <Button icon={<SafetyCertificateOutlined />} loading={operating} onClick={() => void handleReconcile()}>
+                    对账
+                  </Button>
+                ) : null}
                 <Button type="primary" icon={<DownloadOutlined />} loading={operating} onClick={() => void handleExport()}>
                   导出
                 </Button>
@@ -186,7 +229,32 @@ export function MyWalletPage() {
       </Row>
 
       <Card bordered={false} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)", marginTop: 16 }}>
-        <div className="section-title">结算流水</div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+          <div className="section-title">结算流水</div>
+          <Space wrap>
+            <Input.Search
+              allowClear
+              placeholder="业务编号 / 结算编号"
+              value={settlementKeyword}
+              onChange={(event) => setSettlementKeyword(event.target.value)}
+              onSearch={() => void loadPage()}
+              style={{ width: 220 }}
+            />
+            <Select
+              allowClear
+              placeholder="结算状态"
+              value={settlementStatus}
+              onChange={(value) => setSettlementStatus(value)}
+              options={[
+                { label: "已结算", value: "SETTLED" },
+                { label: "失败", value: "FAILED" },
+                { label: "待处理", value: "PENDING" }
+              ]}
+              style={{ width: 128 }}
+            />
+            <Button onClick={() => void loadPage()}>筛选</Button>
+          </Space>
+        </div>
         <Table
           rowKey="settlementRecordId"
           style={{ marginTop: 16 }}
@@ -207,11 +275,16 @@ export function MyWalletPage() {
             {
               title: "操作",
               key: "actions",
-              width: 120,
+              width: 170,
               render: (_, record: WalletSettlementRecord) => (
-                <Button size="small" loading={operating} onClick={() => void handleReview(record)}>
-                  复核
-                </Button>
+                <Space>
+                  <Button size="small" loading={operating} onClick={() => void handleReview(record)}>
+                    复核
+                  </Button>
+                  <Button size="small" danger loading={operating} onClick={() => void handleAppeal(record)}>
+                    申诉
+                  </Button>
+                </Space>
               )
             }
           ]}
@@ -255,6 +328,17 @@ function reconcileColor(status: string) {
     return "green";
   }
   return status === "EXCEPTION" ? "red" : "gold";
+}
+
+function canReconcileWallet(profile: MeProfile | null) {
+  const roles = profile?.roleCodes || [];
+  return roles.some((role) => [
+    "ROLE_PLATFORM_ADMIN",
+    "ROLE_PARTNER_ADMIN",
+    "ROLE_GOVERNANCE_MANAGER",
+    "ROLE_WALLET_MANAGER",
+    "ROLE_FINANCE_OPERATOR"
+  ].includes(role));
 }
 
 function downloadSettlementsCsv(records: WalletSettlementRecord[]) {

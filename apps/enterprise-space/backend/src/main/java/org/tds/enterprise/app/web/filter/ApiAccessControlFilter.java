@@ -127,7 +127,9 @@ public class ApiAccessControlFilter extends OncePerRequestFilter {
                     ROLE_TENANT_ADMIN,
                     ROLE_GOVERNANCE_MANAGER,
                     ROLE_TRUST_MANAGER,
-                    ROLE_SUBSCRIPTION_OPERATOR);
+                    ROLE_SUBSCRIPTION_OPERATOR,
+                    ROLE_WALLET_MANAGER,
+                    ROLE_FINANCE_OPERATOR);
         }
         return true;
     }

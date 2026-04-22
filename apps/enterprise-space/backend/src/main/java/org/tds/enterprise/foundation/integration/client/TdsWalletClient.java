@@ -15,6 +15,15 @@ public class TdsWalletClient {
         return client.upsertWallet(request);
     }
 
+    public TdsTypedSpaceClient.WalletAccountRecord getWallet(TdsTypedSpaceClient.WalletLookupRequest request) {
+        return client.getWallet(request);
+    }
+
+    public TdsTypedSpaceClient.WalletSettlementListResponse listWalletSettlements(
+            TdsTypedSpaceClient.WalletSettlementListRequest request) {
+        return client.listWalletSettlements(request);
+    }
+
     public TdsTypedSpaceClient.WalletSettlementRecord triggerWalletSettlement(
             TdsTypedSpaceClient.WalletSettlementTriggerRequest request) {
         return client.triggerWalletSettlement(request);

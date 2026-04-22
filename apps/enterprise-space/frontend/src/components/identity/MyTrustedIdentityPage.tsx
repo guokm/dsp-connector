@@ -100,6 +100,8 @@ export function MyTrustedIdentityPage() {
     );
   }
 
+  const credentialExpiry = resolveCredentialExpiry(trustProfile.credentials, trustProfile.credentialId);
+
   return (
     <ConsoleShell
       selectedKey="/identity"
@@ -130,6 +132,9 @@ export function MyTrustedIdentityPage() {
               </Descriptions.Item>
               <Descriptions.Item label="当前凭证">{trustProfile.credentialId || "-"}</Descriptions.Item>
               <Descriptions.Item label="签发方">{trustProfile.issuerDid || "-"}</Descriptions.Item>
+              <Descriptions.Item label="到期提醒">
+                <Tag color={credentialExpiry.color}>{credentialExpiry.label}</Tag>
+              </Descriptions.Item>
               <Descriptions.Item label="钱包账号">{trustProfile.walletUserId || "-"}</Descriptions.Item>
               <Descriptions.Item label="最近同步">{trustProfile.lastSyncTime || "-"}</Descriptions.Item>
             </Descriptions>
@@ -140,6 +145,7 @@ export function MyTrustedIdentityPage() {
             <Space direction="vertical" size={18} style={{ width: "100%" }}>
               <TrustSignal icon={<SafetyCertificateOutlined />} label="VC 凭证" value={String(trustProfile.credentials.length)} tone="#1677FF" />
               <TrustSignal icon={<CheckCircleOutlined />} label="STS 授权" value={String(trustProfile.stsGrants.length)} tone="#52C41A" />
+              <TrustSignal icon={<SafetyCertificateOutlined />} label="凭证到期" value={credentialExpiry.shortLabel} tone={credentialExpiry.tone} />
               <TrustSignal icon={<SyncOutlined />} label="台账来源" value={trustProfile.ledgerSource} tone="#FAAD14" />
             </Space>
           </Card>
@@ -161,6 +167,10 @@ export function MyTrustedIdentityPage() {
             { title: "状态", dataIndex: "credentialStatus", width: 120, render: (value: string) => <Tag color={credentialColor(value)}>{value}</Tag> },
             { title: "校验", dataIndex: "verifyStatus", width: 120, render: (value: string | null) => <Tag color={verifyColor(value)}>{value || "UNVERIFIED"}</Tag> },
             { title: "过期时间", dataIndex: "expirationDate", width: 180, render: (value: string | null) => value || "-" },
+            { title: "到期提醒", dataIndex: "expirationDate", width: 130, render: (value: string | null) => {
+              const expiry = formatCredentialExpiry(value);
+              return <Tag color={expiry.color}>{expiry.shortLabel}</Tag>;
+            } },
             {
               title: "操作",
               key: "actions",
@@ -242,4 +252,35 @@ function verifyColor(status: string | null) {
     return "green";
   }
   return status.includes("INVALID") || status.includes("REVOKED") ? "red" : "gold";
+}
+
+function resolveCredentialExpiry(credentials: TrustedCredential[], credentialId: string | null) {
+  const activeCredential = credentials.find((item) => item.credentialId === credentialId)
+    ?? credentials.find((item) => ["ACTIVE", "VALID", "SYNCED"].includes(item.credentialStatus))
+    ?? credentials[0];
+  return formatCredentialExpiry(activeCredential?.expirationDate ?? null);
+}
+
+function formatCredentialExpiry(expirationDate: string | null) {
+  if (!expirationDate) {
+    return { label: "未配置过期时间", shortLabel: "未配置", color: "default", tone: "#86909C" };
+  }
+  const expiration = new Date(expirationDate);
+  if (Number.isNaN(expiration.getTime())) {
+    return { label: "过期时间异常", shortLabel: "异常", color: "red", tone: "#FF4D4F" };
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  expiration.setHours(0, 0, 0, 0);
+  const daysLeft = Math.ceil((expiration.getTime() - today.getTime()) / 86_400_000);
+  if (daysLeft < 0) {
+    return { label: `已过期 ${Math.abs(daysLeft)} 天`, shortLabel: "已过期", color: "red", tone: "#FF4D4F" };
+  }
+  if (daysLeft <= 7) {
+    return { label: `${daysLeft} 天内过期，建议立即续期`, shortLabel: `${daysLeft} 天`, color: "red", tone: "#FF4D4F" };
+  }
+  if (daysLeft <= 30) {
+    return { label: `${daysLeft} 天内过期`, shortLabel: `${daysLeft} 天`, color: "gold", tone: "#FAAD14" };
+  }
+  return { label: `${daysLeft} 天后过期`, shortLabel: `${daysLeft} 天`, color: "green", tone: "#52C41A" };
 }

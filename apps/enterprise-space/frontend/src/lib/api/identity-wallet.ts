@@ -2,10 +2,13 @@ import { request } from "@/lib/request";
 import {
   IdentityWalletOperation,
   MyWallet,
+  OperationAuditRecord,
   PageResult,
   StsAccessGrant,
+  StsToken,
   TrustProfile,
-  WalletSettlementRecord
+  WalletSettlementRecord,
+  WalletSettlementSummary
 } from "@/lib/types";
 
 /**
@@ -67,6 +70,15 @@ export function syncMyWallet() {
 }
 
 /**
+ * 执行我的钱包对账。
+ */
+export function reconcileMyWallet() {
+  return request<WalletSettlementSummary>("/api/enterprise-space/me/wallet/reconcile", {
+    method: "POST"
+  });
+}
+
+/**
  * 记录我的钱包导出动作。
  */
 export function exportMyWalletAudit() {
@@ -90,6 +102,16 @@ export function getMyWalletSettlements(payload: { status?: string; keyword?: str
  */
 export function requestMySettlementReview(payload: { settlementRecordId?: string; reason?: string }) {
   return request<IdentityWalletOperation>("/api/enterprise-space/me/wallet/settlements/review-request", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+/**
+ * 发起结算异常申诉。
+ */
+export function requestMySettlementAppeal(payload: { settlementRecordId: string; statementId?: string; reason?: string }) {
+  return request<IdentityWalletOperation>("/api/enterprise-space/me/wallet/settlements/appeal-request", {
     method: "POST",
     body: JSON.stringify(payload)
   });
@@ -129,6 +151,45 @@ export function issuePartnerCredential(partnerOrgId: string) {
 }
 
 /**
+ * 校验伙伴机构可信身份凭证。
+ */
+export function verifyPartnerCredential(partnerOrgId: string, credentialId: string) {
+  return request<TrustProfile>(
+    `/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/credential/verify?credentialId=${encodeURIComponent(credentialId)}`,
+    { method: "POST" }
+  );
+}
+
+/**
+ * 撤销伙伴机构可信身份凭证。
+ */
+export function revokePartnerCredential(partnerOrgId: string, payload: { credentialId: string; reason?: string }) {
+  return request<TrustProfile>(
+    `/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/credential/revoke`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+}
+
+/**
+ * 签发伙伴机构 STS 临时访问授权。
+ */
+export function issuePartnerStsToken(
+  partnerOrgId: string,
+  payload: { credentialId?: string; audience?: string; scope?: string; ttlMinutes?: number } = {}
+) {
+  return request<StsToken>(
+    `/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/sts/issue`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+}
+
+/**
  * 查询伙伴机构钱包。
  */
 export function getPartnerWallet(partnerOrgId: string) {
@@ -142,6 +203,16 @@ export function syncPartnerWallet(partnerOrgId: string) {
   return request<MyWallet>(`/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/wallet/sync`, {
     method: "POST"
   });
+}
+
+/**
+ * 执行伙伴机构钱包对账。
+ */
+export function reconcilePartnerWallet(partnerOrgId: string) {
+  return request<WalletSettlementSummary>(
+    `/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/wallet/reconcile`,
+    { method: "POST" }
+  );
 }
 
 /**
@@ -163,6 +234,32 @@ export function updatePartnerWalletSettlementRatio(partnerOrgId: string, settlem
     {
       method: "POST",
       body: JSON.stringify({ settlementRatioBps })
+    }
+  );
+}
+
+/**
+ * 发起伙伴机构钱包结算复核。
+ */
+export function requestPartnerSettlementReview(partnerOrgId: string, payload: { settlementRecordId?: string; reason?: string }) {
+  return request<IdentityWalletOperation>(
+    `/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/wallet/settlements/review-request`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+}
+
+/**
+ * 查询伙伴机构身份钱包操作审计。
+ */
+export function getPartnerIdentityWalletAuditRecords(partnerOrgId: string, payload: { keyword?: string } = {}) {
+  return request<PageResult<OperationAuditRecord>>(
+    `/api/enterprise-space/partner-organization/${encodeURIComponent(partnerOrgId)}/audit-records`,
+    {
+      method: "POST",
+      body: JSON.stringify({ pageNo: 1, pageSize: 50, ...payload })
     }
   );
 }

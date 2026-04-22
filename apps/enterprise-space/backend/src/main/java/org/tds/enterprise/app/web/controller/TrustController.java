@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.tds.enterprise.domain.trust.application.TrustCredentialExpiryReminder;
 import org.tds.enterprise.domain.trust.application.TrustManagementService;
 import org.tds.enterprise.domain.trust.contract.dto.StsTokenIssueDTO;
 import org.tds.enterprise.domain.trust.contract.dto.TrustedCredentialIssueDTO;
@@ -25,9 +26,13 @@ import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 @Tag(name = "可信身份治理", description = "可信签发方、VC 凭证生命周期与 STS 票据接口")
 public class TrustController {
     private final TrustManagementService trustManagementService;
+    private final TrustCredentialExpiryReminder trustCredentialExpiryReminder;
 
-    public TrustController(TrustManagementService trustManagementService) {
+    public TrustController(
+            TrustManagementService trustManagementService,
+            TrustCredentialExpiryReminder trustCredentialExpiryReminder) {
         this.trustManagementService = trustManagementService;
+        this.trustCredentialExpiryReminder = trustCredentialExpiryReminder;
     }
 
     @GetMapping("/issuer/status")
@@ -82,5 +87,11 @@ public class TrustController {
     @Operation(summary = "基于可信身份凭证签发 STS 访问票据")
     public ApiResponse<?> issueStsToken(@Valid @RequestBody StsTokenIssueDTO command) {
         return ApiResponse.success(trustManagementService.issueStsToken(command));
+    }
+
+    @PostMapping("/credential/expiry-scan")
+    @Operation(summary = "扫描即将过期的可信身份凭证")
+    public ApiResponse<?> scanExpiringCredentials(@RequestParam(defaultValue = "30") int days) {
+        return ApiResponse.success(trustCredentialExpiryReminder.scanExpiringCredentials(days));
     }
 }

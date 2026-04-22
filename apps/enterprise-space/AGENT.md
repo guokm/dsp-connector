@@ -1,6 +1,6 @@
 # 企业空间应用项目档案 (ENTERPRISE-SPACE AGENT)
 
-> 更新时间：2026-04-21
+> 更新时间：2026-04-22
 > 本文件记录 `apps/enterprise-space` 的长期上下文、业务规则和维护约束。凡是修改本模块的后端服务、前端页面、SQL、身份规则、审批状态机、订阅回调或可信校验逻辑，必须同步更新本文件。
 
 ## 1. 模块定位
@@ -196,10 +196,19 @@ Controller 只接收入参和声明接口，业务编排必须下沉到 applicat
 5. STS 授权只允许基于可用 VC 凭证签发，默认本地生成 Bearer token、hash 和 fingerprint。
 6. `TrustAccessGuardService` 是所有触达可信数据空间能力的伙伴访问守卫，不能绕过。
 7. 内部员工走企业 IAM 信任域旁路，但仍需保留审计上下文。
-8. 用户侧 `/identity`、`/wallet` 已按 P0 接入本地可信身份与钱包底账；钱包余额必须标记为 `LOCAL_LEDGER`，不得伪装成 wallet-service 实时余额。
+8. 用户侧 `/identity`、`/wallet` 已接入可信身份、VC、STS、钱包快照和本地结算底账；钱包余额优先展示 wallet-service 快照，不可用时必须标记为 `LOCAL_LEDGER` 兜底来源。
 9. `GET /api/enterprise-space/me/trust-profile`、`GET /api/enterprise-space/me/wallet` 是业务用户唯一入口，前端不得直连 `identity-service` 或 `wallet-service`。
 10. 伙伴机构可信身份和机构钱包通过 `/api/enterprise-space/partner-organization/{partnerOrgId}/trust-profile`、`/wallet` 聚合，伙伴用户只能访问本机构数据。
 11. 刷新可信身份、校验 VC、申请续期、同步钱包、导出钱包和申请结算复核都必须写操作审计。
+12. `trust_subject_profile` 是企业空间可信主体业务快照，`TrustProfileQueryService` 每次聚合内部/伙伴可信身份时必须刷新该表。
+13. VC 到期扫描由 `TrustCredentialExpiryReminder` 执行，命中 30 天内过期凭证时必须通知平台管理员并写操作审计。
+14. `wallet_account_snapshot` 只保存 wallet-service 展示快照，不承担钱包主账本职责。
+15. `wallet_settlement_review_request` 是结算异常人工复核入口；用户侧、伙伴侧提交复核后，结算台账应进入 `MANUAL_REVIEW` 口径，治理中心处理闭环。
+16. `wallet_billing_statement` 是企业空间账单中心表，只汇总 `wallet_settlement_record` 可见台账，不直接改写 wallet-service 余额。
+17. `wallet_settlement_export_record` 记录结算单、发票等导出动作；导出必须写操作审计，文件对象可使用内部对象标识，不在企业空间存私密账本原件。
+18. `wallet_settlement_appeal_request` 是异常申诉入口；用户侧申诉必须关联结算台账，提交后同步把台账标记为 `MANUAL_REVIEW`。
+19. `wallet_settlement_rule` 承载企业空间的财务制度配置，包括主体类型、币种、账期周期、分账比例、最低结算金额、自动对账和多币种开关；它不能替代 wallet-service 的真实分账账本。
+20. 治理中心的钱包结算页必须同时展示台账、复核、账单、导出、申诉、规则和机构/用户/应用三级钱包视图，写接口必须限定平台管理员、伙伴管理员、治理、钱包或财务角色。
 
 ## 6. 安全、会话与幂等
 
@@ -246,19 +255,23 @@ SQL 文件：
 4. `trusted_issuer_registry`
 5. `trusted_identity_credential`
 6. `sts_access_grant`
-7. `data_application_order`
-8. `application_item`
-9. `application_attachment`
-10. `application_execution_record`
-11. `workflow_template`
-12. `workflow_instance`
-13. `workflow_task`
-14. `subscription_task`
-15. `subscription_endpoint`
-16. `subscription_callback_log`
-17. `user_session_token`
-18. `user_refresh_token`
-19. `login_ticket`
+7. `trust_subject_profile`
+8. `wallet_account_snapshot`
+9. `wallet_settlement_record`
+10. `wallet_settlement_review_request`
+11. `data_application_order`
+12. `application_item`
+13. `application_attachment`
+14. `application_execution_record`
+15. `workflow_template`
+16. `workflow_instance`
+17. `workflow_task`
+18. `subscription_task`
+19. `subscription_endpoint`
+20. `subscription_callback_log`
+21. `user_session_token`
+22. `user_refresh_token`
+23. `login_ticket`
 
 SQL 维护规则：
 
@@ -309,11 +322,12 @@ API 封装规则：
 
 1. 补偿任务
 2. 钱包结算
-3. 可信签发方
-4. VC 凭证生命周期
-5. STS 访问授权
-6. 目录冻结、下线、恢复
-7. 策略/合同模板维护
+3. 钱包结算人工复核
+4. 可信签发方
+5. VC 凭证生命周期和到期扫描
+6. STS 访问授权
+7. 目录冻结、下线、恢复
+8. 策略/合同模板维护
 
 ## 9. 关键后端接口
 
@@ -352,8 +366,17 @@ API 封装规则：
 5. `POST /api/enterprise-space/trust/credential/issue`
 6. `POST /api/enterprise-space/trust/credential/verify`
 7. `POST /api/enterprise-space/trust/credential/revoke`
-8. `POST /api/enterprise-space/trust/sts/list`
-9. `POST /api/enterprise-space/trust/sts/issue`
+8. `POST /api/enterprise-space/trust/credential/expiry-scan`
+9. `POST /api/enterprise-space/trust/sts/list`
+10. `POST /api/enterprise-space/trust/sts/issue`
+
+钱包结算治理：
+
+1. `POST /api/enterprise-space/wallet-settlement/list`
+2. `POST /api/enterprise-space/wallet-settlement/summary`
+3. `POST /api/enterprise-space/wallet-settlement/reconcileAll`
+4. `POST /api/enterprise-space/wallet-settlement/review/list`
+5. `POST /api/enterprise-space/wallet-settlement/review/resolve`
 
 用户侧可信身份与钱包：
 
@@ -364,19 +387,26 @@ API 封装规则：
 5. `GET /api/enterprise-space/me/sts-grants`
 6. `GET /api/enterprise-space/me/wallet`
 7. `POST /api/enterprise-space/me/wallet/sync`
-8. `POST /api/enterprise-space/me/wallet/export`
-9. `POST /api/enterprise-space/me/wallet/settlements/list`
-10. `POST /api/enterprise-space/me/wallet/settlements/review-request`
+8. `POST /api/enterprise-space/me/wallet/reconcile`
+9. `POST /api/enterprise-space/me/wallet/export`
+10. `POST /api/enterprise-space/me/wallet/settlements/list`
+11. `POST /api/enterprise-space/me/wallet/settlements/review-request`
 
 伙伴机构可信身份与钱包：
 
 1. `GET /api/enterprise-space/partner-organization/{partnerOrgId}/trust-profile`
 2. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/trust-profile/sync`
 3. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/credential/issue`
-4. `GET /api/enterprise-space/partner-organization/{partnerOrgId}/wallet`
-5. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/sync`
-6. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/export`
-7. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/settlement-ratio`
+4. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/credential/verify`
+5. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/credential/revoke`
+6. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/sts/issue`
+7. `GET /api/enterprise-space/partner-organization/{partnerOrgId}/wallet`
+8. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/sync`
+9. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/reconcile`
+10. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/export`
+11. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/settlement-ratio`
+12. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/wallet/settlements/review-request`
+13. `POST /api/enterprise-space/partner-organization/{partnerOrgId}/audit-records`
 
 申请与审批：
 
@@ -474,6 +504,14 @@ mvn -q -DskipTests package -f apps/enterprise-space/backend/pom.xml
 5. Password：`rootroot`
 
 ## 12. 最近一次逻辑变更摘要
+
+2026-04-22，按《企业协同空间可信身份与钱包功能设计》补齐身份钱包闭环：
+
+1. 新增 `trust_subject_profile`，可信主体聚合查询会同步内部/伙伴可信身份业务快照。
+2. 新增 `wallet_account_snapshot`，同步机构钱包时优先拉取 wallet-service 钱包状态和余额，失败时保留本地台账兜底并标识来源。
+3. 新增 `wallet_settlement_review_request`，用户侧和伙伴侧复核申请会进入治理中心处理闭环，并将关联结算标记为 `MANUAL_REVIEW`。
+4. 新增可信凭证到期扫描接口和定时提醒，治理中心和我的可信身份页面展示凭证到期口径。
+5. 治理中心新增钱包人工复核列表和处理动作，我的钱包页面新增流水关键字/状态筛选。
 
 2026-04-21，前端菜单访问性能调整：
 

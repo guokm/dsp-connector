@@ -65,12 +65,13 @@ npm run build --prefix apps/internal-console
 4. [docs/roadmap/README.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/README.md)：生产级建设蓝图和实施计划
 5. [docs/current/生产级P0基线与验证.md](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)：生产模式、启动护栏、观测和验证口径
 
-## 企业协同空间 P0 用户入口
+## 企业协同空间身份与钱包入口
 
-企业协同空间已提供用户侧可信身份和钱包视图：
+企业协同空间已提供用户侧和治理侧可信身份/钱包视图：
 
-1. `/identity`：我的可信身份，展示本机构 DID、VC 凭证、校验状态和 STS 授权。
-2. `/wallet`：我的钱包，展示本地 `wallet_settlement_record` 汇总余额、结算流水、导出和复核入口。
-3. `/partners`：伙伴接入页包含“可信身份”和“机构钱包”页签，用于平台或伙伴管理员查看机构 DID、VC、钱包账号和分账比例。
+1. `/identity`：我的可信身份，展示本机构 DID、VC 凭证、到期提醒、校验状态、续期申请和 STS 授权。
+2. `/wallet`：我的钱包，展示 wallet-service 快照或本地 `wallet_settlement_record` 兜底余额、结算流水筛选、对账、导出和复核入口。
+3. `/partners`：伙伴接入页包含“可信身份”和“机构钱包”页签，用于平台或伙伴管理员查看机构 DID、VC、STS、钱包账号、分账比例、对账和复核动作。
+4. `/governance`：治理中心包含可信凭证到期扫描、钱包结算对账和人工复核处理入口。
 
-钱包余额当前来源为 `LOCAL_LEDGER`，只代表企业应用本地结算台账汇总；后续接入 `wallet-service` 实时余额时必须在接口和页面上保留来源标识。
+钱包余额优先来自 `wallet-service` 同步到 `wallet_account_snapshot` 的展示快照；底座不可用时降级为 `LOCAL_LEDGER`，页面和接口必须保留来源标识，不得把本地台账汇总伪装为钱包主账本。

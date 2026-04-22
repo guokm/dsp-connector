@@ -13,6 +13,7 @@ import org.tds.enterprise.domain.trust.application.TrustProfileQueryService;
 import org.tds.enterprise.foundation.api.ApiResponse;
 import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.integration.wallet.application.MyWalletQueryService;
+import org.tds.enterprise.foundation.integration.wallet.contract.dto.SettlementAppealRequestDTO;
 import org.tds.enterprise.foundation.integration.wallet.contract.dto.SettlementReviewRequestDTO;
 
 /**
@@ -95,6 +96,12 @@ public class MeController {
         return ApiResponse.success(myWalletQueryService.syncCurrentWallet());
     }
 
+    @PostMapping("/wallet/reconcile")
+    @Operation(summary = "执行我的钱包对账")
+    public ApiResponse<?> reconcileWallet() {
+        return ApiResponse.success(myWalletQueryService.reconcileCurrentWallet());
+    }
+
     @PostMapping("/wallet/export")
     @Operation(summary = "审计我的钱包导出动作")
     public ApiResponse<?> exportWallet() {
@@ -111,5 +118,11 @@ public class MeController {
     @Operation(summary = "发起我的钱包结算复核")
     public ApiResponse<?> requestSettlementReview(@RequestBody(required = false) SettlementReviewRequestDTO command) {
         return ApiResponse.success(myWalletQueryService.requestSettlementReview(command));
+    }
+
+    @PostMapping("/wallet/settlements/appeal-request")
+    @Operation(summary = "发起我的钱包结算异常申诉")
+    public ApiResponse<?> requestSettlementAppeal(@RequestBody(required = false) SettlementAppealRequestDTO command) {
+        return ApiResponse.success(myWalletQueryService.requestSettlementAppeal(command));
     }
 }

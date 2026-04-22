@@ -1,6 +1,6 @@
 # TDS 可信数据空间底座 V2.0 文档总索引
 
-> 更新时间：2026-04-19  
+> 更新时间：2026-04-22  
 > 适用范围：面向“多上游数仓 + 多下游应用 + 多伙伴接入”的生产级建设规划
 
 这套 V2.0 文档不再聚焦“怎么把单条链路跑通”，而是聚焦：
@@ -125,6 +125,24 @@
 3. 精简版如何让身份验证、钱包结算、参与方目录和管理面走云端服务。
 4. 个人、小企业和大型企业分别应该选择哪种接入方式。
 
+### 1.7 政府信创部署差距与计划
+
+适合对象：
+
+1. 政府项目售前和方案负责人
+2. 架构师、安全负责人和交付经理
+3. 信创、等保、密评、离线交付团队
+
+建议阅读：
+
+1. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
+
+这份文档回答：
+
+1. 当前代码和部署包为什么还不能直接声明满足政府信创部署要求。
+2. Docker 镜像、国产数据库、SQL 方言、国密、离线供应链和网关中间件分别缺什么。
+3. 如何按 P0 / P1 / P2 / P3 / P4 分阶段改造和验收。
+
 ## 2. 建议阅读顺序
 
 如果你是管理层或项目发起人：
@@ -140,6 +158,7 @@
 4. [生产级缺失功能清单](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
 5. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
 6. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
+7. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
 
 如果你是交付、运维、项目经理：
 
@@ -147,6 +166,7 @@
 2. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
 3. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
 4. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
+5. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
 
 ## 3. 与 V1.0 文档的关系
 

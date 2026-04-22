@@ -1,6 +1,6 @@
 "use client";
 
-import { DeleteOutlined, DownloadOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, DownloadOutlined, FileDoneOutlined, KeyOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { App, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tabs, Tag } from "antd";
 import type { TabsProps } from "antd";
 import { useEffect, useState } from "react";
@@ -8,12 +8,18 @@ import { useRouter } from "next/navigation";
 import { getMeProfile } from "@/lib/api/auth";
 import {
   exportPartnerWalletAudit,
+  getPartnerIdentityWalletAuditRecords,
   getPartnerTrustProfile,
   getPartnerWallet,
   issuePartnerCredential,
+  issuePartnerStsToken,
+  reconcilePartnerWallet,
+  requestPartnerSettlementReview,
+  revokePartnerCredential,
   syncPartnerTrustProfile,
   syncPartnerWallet,
-  updatePartnerWalletSettlementRatio
+  updatePartnerWalletSettlementRatio,
+  verifyPartnerCredential
 } from "@/lib/api/identity-wallet";
 import {
   acceptPartnerInvite,
@@ -31,9 +37,9 @@ import {
 } from "@/lib/api/partner";
 import { ConsoleShell } from "@/components/layout/ConsoleShell";
 import { clearSession, getAccessToken, getProfile, saveProfile } from "@/lib/session";
-import { MeProfile, MyWallet, PartnerInvitation, PartnerOrganization, PartnerUser, TrustProfile, WalletSettlementRecord } from "@/lib/types";
+import { MeProfile, MyWallet, OperationAuditRecord, PartnerInvitation, PartnerOrganization, PartnerUser, TrustProfile, TrustedCredential, WalletSettlementRecord } from "@/lib/types";
 
-type PartnerTabKey = "organization" | "trust" | "wallet" | "invitation" | "user";
+type PartnerTabKey = "organization" | "trust" | "wallet" | "audit" | "invitation" | "user";
 
 /**
  * 伙伴接入管理页。
@@ -56,6 +62,7 @@ export function PartnerManagementPage() {
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
   const [partnerTrustProfile, setPartnerTrustProfile] = useState<TrustProfile | null>(null);
   const [partnerWallet, setPartnerWallet] = useState<MyWallet | null>(null);
+  const [partnerAudits, setPartnerAudits] = useState<OperationAuditRecord[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [editingOrganization, setEditingOrganization] = useState<PartnerOrganization | null>(null);
   const [editingUser, setEditingUser] = useState<PartnerUser | null>(null);
@@ -106,16 +113,19 @@ export function PartnerManagementPage() {
   async function loadPartnerDetails(partnerOrgId: string) {
     setDetailLoading(true);
     try {
-      const [trustProfile, walletProfile] = await Promise.all([
+      const [trustProfile, walletProfile, auditPage] = await Promise.all([
         getPartnerTrustProfile(partnerOrgId),
-        getPartnerWallet(partnerOrgId)
+        getPartnerWallet(partnerOrgId),
+        getPartnerIdentityWalletAuditRecords(partnerOrgId)
       ]);
       setPartnerTrustProfile(trustProfile);
       setPartnerWallet(walletProfile);
+      setPartnerAudits(auditPage.records);
     } catch (error) {
       message.warning(error instanceof Error ? error.message : "伙伴身份/钱包详情加载失败");
       setPartnerTrustProfile(null);
       setPartnerWallet(null);
+      setPartnerAudits([]);
     } finally {
       setDetailLoading(false);
     }
@@ -158,6 +168,72 @@ export function PartnerManagementPage() {
     }
   }
 
+  async function handleVerifyPartnerCredential(credentialId: string) {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const refreshed = await verifyPartnerCredential(selectedOrgId, credentialId);
+      setPartnerTrustProfile(refreshed);
+      message.success("伙伴可信身份凭证已校验");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴可信身份凭证校验失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRevokePartnerCredential(credentialId: string) {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const refreshed = await revokePartnerCredential(selectedOrgId, {
+        credentialId,
+        reason: "伙伴接入页撤销凭证"
+      });
+      setPartnerTrustProfile(refreshed);
+      message.success("伙伴可信身份凭证已撤销");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴可信身份凭证撤销失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleIssuePartnerSts(credentialId?: string) {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const token = await issuePartnerStsToken(selectedOrgId, {
+        credentialId,
+        audience: "tds-catalog-api",
+        scope: "catalog:read application:create subscription:create exchange:start",
+        ttlMinutes: 60
+      });
+      Modal.success({
+        title: "STS 访问授权已签发",
+        content: (
+          <Space direction="vertical" size={8}>
+            <span>授权编号：{token.grantId}</span>
+            <span>令牌指纹：{token.tokenFingerprint}</span>
+            <span>过期时间：{token.expiresAt}</span>
+            <span style={{ wordBreak: "break-all" }}>访问令牌：{token.accessToken}</span>
+          </Space>
+        )
+      });
+      await loadPartnerDetails(selectedOrgId);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "STS 访问授权签发失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSyncPartnerWallet() {
     if (!selectedOrgId) {
       return;
@@ -174,6 +250,23 @@ export function PartnerManagementPage() {
     }
   }
 
+  async function handleReconcilePartnerWallet() {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const summary = await reconcilePartnerWallet(selectedOrgId);
+      const refreshed = await getPartnerWallet(selectedOrgId);
+      setPartnerWallet(refreshed);
+      message.success(`伙伴钱包对账完成，异常 ${summary.exceptionRecords} 笔`);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴钱包对账失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleExportPartnerWallet() {
     if (!selectedOrgId || !partnerWallet) {
       return;
@@ -185,6 +278,24 @@ export function PartnerManagementPage() {
       message.success("伙伴钱包台账已导出");
     } catch (error) {
       message.error(error instanceof Error ? error.message : "伙伴钱包台账导出失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReviewPartnerSettlement(record: WalletSettlementRecord) {
+    if (!selectedOrgId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await requestPartnerSettlementReview(selectedOrgId, {
+        settlementRecordId: record.settlementRecordId,
+        reason: `伙伴机构页复核：${record.settlementStatus}/${record.reconciliationStatus}`
+      });
+      message.success("伙伴钱包结算复核已提交");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "伙伴钱包结算复核提交失败");
     } finally {
       setSaving(false);
     }
@@ -484,6 +595,9 @@ export function PartnerManagementPage() {
               <Button type="primary" icon={<SafetyCertificateOutlined />} loading={saving} onClick={() => void handleIssuePartnerCredential()}>
                 签发凭证
               </Button>
+              <Button icon={<KeyOutlined />} loading={saving} onClick={() => void handleIssuePartnerSts(partnerTrustProfile?.credentialId || undefined)}>
+                签发 STS
+              </Button>
             </Space>
           </div>
 
@@ -514,7 +628,31 @@ export function PartnerManagementPage() {
               { title: "凭证状态", dataIndex: "credentialStatus", width: 120, render: (value: string) => <Tag color={value === "ACTIVE" || value === "VALID" ? "green" : "gold"}>{value}</Tag> },
               { title: "校验状态", dataIndex: "verifyStatus", width: 120, render: (value: string | null) => <Tag>{value || "UNVERIFIED"}</Tag> },
               { title: "过期时间", dataIndex: "expirationDate", width: 180, render: (value: string | null) => value || "-" },
-              { title: "更新时间", dataIndex: "updatedAt", width: 150 }
+              { title: "更新时间", dataIndex: "updatedAt", width: 150 },
+              {
+                title: "操作",
+                key: "actions",
+                fixed: "right",
+                width: 230,
+                render: (_, record: TrustedCredential) => (
+                  <Space>
+                    <Button size="small" icon={<CheckCircleOutlined />} loading={saving} onClick={() => void handleVerifyPartnerCredential(record.credentialId)}>
+                      校验
+                    </Button>
+                    <Button size="small" icon={<KeyOutlined />} loading={saving} onClick={() => void handleIssuePartnerSts(record.credentialId)}>
+                      STS
+                    </Button>
+                    <Popconfirm
+                      title="确认撤销该凭证？"
+                      onConfirm={() => void handleRevokePartnerCredential(record.credentialId)}
+                    >
+                      <Button size="small" danger icon={<CloseCircleOutlined />} loading={saving}>
+                        撤销
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                )
+              }
             ]}
           />
         </Card>
@@ -546,6 +684,9 @@ export function PartnerManagementPage() {
               />
               <Button icon={<ReloadOutlined />} loading={saving} onClick={() => void handleSyncPartnerWallet()}>
                 同步
+              </Button>
+              <Button icon={<FileDoneOutlined />} loading={saving} onClick={() => void handleReconcilePartnerWallet()}>
+                对账
               </Button>
               <Button type="primary" icon={<DownloadOutlined />} loading={saving} onClick={() => void handleExportPartnerWallet()}>
                 导出
@@ -579,7 +720,59 @@ export function PartnerManagementPage() {
               { title: "币种", dataIndex: "currency", width: 80 },
               { title: "结算状态", dataIndex: "settlementStatus", width: 120, render: (value: string) => <Tag color={value === "FAILED" ? "red" : value === "SETTLED" ? "green" : "gold"}>{value}</Tag> },
               { title: "对账状态", dataIndex: "reconciliationStatus", width: 120, render: (value: string) => <Tag color={value === "EXCEPTION" ? "red" : value === "MATCHED" ? "green" : "gold"}>{value}</Tag> },
-              { title: "更新时间", dataIndex: "updatedAt", width: 150 }
+              { title: "更新时间", dataIndex: "updatedAt", width: 150 },
+              {
+                title: "操作",
+                key: "actions",
+                fixed: "right",
+                width: 110,
+                render: (_, record: WalletSettlementRecord) => (
+                  <Button size="small" loading={saving} onClick={() => void handleReviewPartnerSettlement(record)}>
+                    复核
+                  </Button>
+                )
+              }
+            ]}
+          />
+        </Card>
+      )
+    },
+    {
+      key: "audit",
+      label: "审计记录",
+      children: (
+        <Card bordered={false} loading={detailLoading} style={{ borderRadius: 12, boxShadow: "0 8px 24px rgba(29, 33, 41, 0.06)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
+            <div>
+              <div className="section-title">身份钱包操作审计</div>
+              <div className="section-caption">查看当前伙伴机构身份同步、凭证、STS、钱包对账、导出和复核记录。</div>
+            </div>
+            <Space wrap>
+              <Select
+                style={{ width: 280 }}
+                value={selectedOrgId || undefined}
+                options={organizationOptions}
+                onChange={(value) => void handleSelectOrganization(value)}
+              />
+              <Button icon={<ReloadOutlined />} loading={detailLoading} onClick={() => selectedOrgId && void loadPartnerDetails(selectedOrgId)}>
+                刷新
+              </Button>
+            </Space>
+          </div>
+          <Table
+            rowKey="operationId"
+            style={{ marginTop: 16 }}
+            pagination={false}
+            dataSource={partnerAudits}
+            scroll={{ x: 980 }}
+            columns={[
+              { title: "操作编号", dataIndex: "operationId", width: 150 },
+              { title: "业务类型", dataIndex: "businessType", width: 170 },
+              { title: "操作名称", dataIndex: "operationName", width: 190 },
+              { title: "操作人", dataIndex: "operatorName", width: 130 },
+              { title: "结果", dataIndex: "resultStatus", width: 100, render: (value: string) => <Tag color={value === "SUCCESS" ? "green" : "red"}>{value}</Tag> },
+              { title: "摘要", dataIndex: "detailSummary", width: 260, ellipsis: true },
+              { title: "时间", dataIndex: "createdAt", width: 180 }
             ]}
           />
         </Card>

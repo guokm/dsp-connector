@@ -19,10 +19,17 @@ import org.tds.enterprise.foundation.contract.dto.PageQueryDTO;
 import org.tds.enterprise.foundation.exception.BusinessException;
 import org.tds.enterprise.foundation.exception.UnauthorizedException;
 import org.tds.enterprise.foundation.integration.service.TdsWalletIntegrationService;
+import org.tds.enterprise.foundation.integration.wallet.contract.dto.SettlementAppealRequestDTO;
 import org.tds.enterprise.foundation.integration.wallet.contract.dto.SettlementReviewRequestDTO;
+import org.tds.enterprise.foundation.integration.wallet.contract.dto.SettlementReviewResolveDTO;
 import org.tds.enterprise.foundation.integration.wallet.contract.vo.MyWalletVO;
+import org.tds.enterprise.foundation.integration.wallet.contract.vo.WalletAccountSnapshotVO;
 import org.tds.enterprise.foundation.integration.wallet.contract.vo.WalletSettlementRecordVO;
+import org.tds.enterprise.foundation.integration.wallet.contract.vo.WalletSettlementReviewRequestVO;
 import org.tds.enterprise.foundation.integration.wallet.contract.vo.WalletSettlementSummaryVO;
+import org.tds.enterprise.foundation.integration.wallet.persistence.repository.WalletAccountSnapshotRepository;
+import org.tds.enterprise.foundation.integration.wallet.persistence.repository.WalletSettlementAppealRepository;
+import org.tds.enterprise.foundation.integration.wallet.persistence.repository.WalletSettlementReviewRequestRepository;
 import org.tds.enterprise.foundation.integration.wallet.persistence.repository.WalletSettlementRepository;
 import org.tds.enterprise.foundation.tenant.DataScopeSupport;
 import org.tds.enterprise.foundation.tenant.TenantContext;
@@ -35,9 +42,17 @@ import org.tds.enterprise.foundation.tenant.TenantContextHolder;
 public class MyWalletQueryService {
     private static final int RECENT_RECORD_LIMIT = 200;
     private static final String LOCAL_LEDGER_MESSAGE = "当前余额按本地 wallet_settlement_record 汇总，来源标记为 LOCAL_LEDGER，不等同 wallet-service 实时余额。";
+    private static final String ROLE_PLATFORM_ADMIN = "ROLE_PLATFORM_ADMIN";
+    private static final String ROLE_PARTNER_ADMIN = "ROLE_PARTNER_ADMIN";
+    private static final String ROLE_GOVERNANCE_MANAGER = "ROLE_GOVERNANCE_MANAGER";
+    private static final String ROLE_WALLET_MANAGER = "ROLE_WALLET_MANAGER";
+    private static final String ROLE_FINANCE_OPERATOR = "ROLE_FINANCE_OPERATOR";
 
     private final PartnerRepository partnerRepository;
     private final WalletSettlementRepository walletSettlementRepository;
+    private final WalletAccountSnapshotRepository walletAccountSnapshotRepository;
+    private final WalletSettlementReviewRequestRepository walletSettlementReviewRequestRepository;
+    private final WalletSettlementAppealRepository walletSettlementAppealRepository;
     private final DataApplicationOrderMapper dataApplicationOrderMapper;
     private final TdsWalletIntegrationService tdsWalletIntegrationService;
     private final AuditTrailService auditTrailService;
@@ -45,11 +60,17 @@ public class MyWalletQueryService {
     public MyWalletQueryService(
             PartnerRepository partnerRepository,
             WalletSettlementRepository walletSettlementRepository,
+            WalletAccountSnapshotRepository walletAccountSnapshotRepository,
+            WalletSettlementReviewRequestRepository walletSettlementReviewRequestRepository,
+            WalletSettlementAppealRepository walletSettlementAppealRepository,
             DataApplicationOrderMapper dataApplicationOrderMapper,
             TdsWalletIntegrationService tdsWalletIntegrationService,
             AuditTrailService auditTrailService) {
         this.partnerRepository = partnerRepository;
         this.walletSettlementRepository = walletSettlementRepository;
+        this.walletAccountSnapshotRepository = walletAccountSnapshotRepository;
+        this.walletSettlementReviewRequestRepository = walletSettlementReviewRequestRepository;
+        this.walletSettlementAppealRepository = walletSettlementAppealRepository;
         this.dataApplicationOrderMapper = dataApplicationOrderMapper;
         this.tdsWalletIntegrationService = tdsWalletIntegrationService;
         this.auditTrailService = auditTrailService;
@@ -108,19 +129,92 @@ public class MyWalletQueryService {
             var record = walletSettlementRepository.findBySettlementRecordId(settlementRecordId)
                     .orElseThrow(() -> new BusinessException("未找到结算台账"));
             assertCanViewSettlement(context, record);
+            walletSettlementRepository.markManualReview(settlementRecordId, "用户侧发起结算复核：" + resolveReviewReason(command));
         }
+        var review = walletSettlementReviewRequestRepository.create(
+                settlementRecordId,
+                null,
+                resolveReviewReason(command),
+                context);
         auditTrailService.recordOperation(
                 "WALLET_SETTLEMENT_REVIEW",
-                StringUtils.hasText(settlementRecordId) ? settlementRecordId : resolveSubjectId(context),
+                StringUtils.hasText(settlementRecordId) ? settlementRecordId : review.reviewRequestId(),
                 "发起结算复核",
                 context.displayName(),
                 "SUCCESS",
-                StringUtils.hasText(command == null ? null : command.reason()) ? command.reason() : "用户侧发起结算复核");
+                review.reason());
         auditTrailService.notifyUser(
                 "平台管理员",
                 "钱包结算复核申请",
                 "%s 发起了钱包结算复核。".formatted(context.displayName()));
-        return operation("SETTLEMENT_REVIEW_REQUEST", StringUtils.hasText(settlementRecordId) ? settlementRecordId : resolveSubjectId(context), "结算复核申请已提交");
+        return operation("SETTLEMENT_REVIEW_REQUEST", review.reviewRequestId(), "结算复核申请已提交");
+    }
+
+    public IdentityWalletOperationVO requestSettlementAppeal(SettlementAppealRequestDTO command) {
+        var context = requireAuthenticated();
+        var settlementRecordId = command == null ? null : command.settlementRecordId();
+        if (!StringUtils.hasText(settlementRecordId)) {
+            throw new BusinessException("申诉必须关联结算台账");
+        }
+        var record = walletSettlementRepository.findBySettlementRecordId(settlementRecordId)
+                .orElseThrow(() -> new BusinessException("未找到结算台账"));
+        assertCanViewSettlement(context, record);
+        walletSettlementRepository.markManualReview(settlementRecordId, "用户侧发起结算申诉：" + resolveAppealReason(command));
+        var appeal = walletSettlementAppealRepository.create(
+                settlementRecordId,
+                command == null ? null : command.statementId(),
+                record.partnerOrgId(),
+                resolveAppealReason(command),
+                context);
+        auditTrailService.recordOperation(
+                "WALLET_SETTLEMENT_APPEAL",
+                settlementRecordId,
+                "发起结算申诉",
+                context.displayName(),
+                "SUCCESS",
+                appeal.reason());
+        auditTrailService.notifyUser(
+                "财务/结算人员",
+                "钱包结算异常申诉",
+                "%s 发起了钱包结算异常申诉。".formatted(context.displayName()));
+        return operation("SETTLEMENT_APPEAL_REQUEST", appeal.appealRequestId(), "结算申诉已提交");
+    }
+
+    public PageResult<WalletSettlementReviewRequestVO> reviewRequests(PageQueryDTO queryDTO) {
+        requireAuthenticated();
+        return walletSettlementReviewRequestRepository.page(queryDTO);
+    }
+
+    public WalletSettlementReviewRequestVO resolveReviewRequest(SettlementReviewResolveDTO command) {
+        var context = requireAuthenticated();
+        requireWalletReconcileRole(context);
+        var result = walletSettlementReviewRequestRepository.resolve(command, context.displayName());
+        auditTrailService.recordOperation(
+                "WALLET_SETTLEMENT_REVIEW",
+                result.reviewRequestId(),
+                "处理钱包结算复核",
+                context.displayName(),
+                "SUCCESS",
+                StringUtils.hasText(command == null ? null : command.reviewComment()) ? command.reviewComment() : "复核已处理");
+        return result;
+    }
+
+    public WalletSettlementSummaryVO reconcileCurrentWallet() {
+        var context = requireAuthenticated();
+        requireWalletReconcileRole(context);
+        var summary = "PARTNER".equalsIgnoreCase(context.userType())
+                ? walletSettlementRepository.reconcileByPartnerOrgId(context.orgId())
+                : DataScopeSupport.isPlatformAdmin(context)
+                        ? walletSettlementRepository.reconcileAll()
+                        : walletSettlementRepository.reconcileByBusinessIds(visibleApplicationOrderNos(context));
+        auditTrailService.recordOperation(
+                "MY_WALLET",
+                resolveSubjectId(context),
+                "执行我的钱包对账",
+                context.displayName(),
+                "SUCCESS",
+                "钱包对账完成，异常记录 %d 笔".formatted(summary.exceptionRecords()));
+        return summary;
     }
 
     public MyWalletVO partnerWallet(String partnerOrgId) {
@@ -146,6 +240,13 @@ public class MyWalletQueryService {
                 organization.getName(),
                 organization.getDid());
         partnerRepository.updateWalletSyncResult(partnerOrgId, result);
+        refreshWalletServiceSnapshot(
+                result.walletUserId(),
+                partnerOrgId,
+                "PARTNER_ORG",
+                result.walletStatus(),
+                BigDecimal.ZERO,
+                "同步伙伴钱包后刷新 wallet-service 钱包快照");
         auditTrailService.recordOperation(
                 "PARTNER_WALLET",
                 partnerOrgId,
@@ -154,6 +255,21 @@ public class MyWalletQueryService {
                 "SUCCESS",
                 "伙伴机构 %s 钱包状态：%s".formatted(partnerOrgId, result.walletStatus()));
         return partnerWallet(partnerOrgId);
+    }
+
+    public WalletSettlementSummaryVO reconcilePartnerWallet(String partnerOrgId) {
+        var context = requireAuthenticated();
+        assertCanViewPartnerOrg(context, partnerOrgId);
+        requireWalletReconcileRole(context);
+        var summary = walletSettlementRepository.reconcileByPartnerOrgId(partnerOrgId);
+        auditTrailService.recordOperation(
+                "PARTNER_WALLET",
+                partnerOrgId,
+                "执行伙伴钱包对账",
+                context.displayName(),
+                "SUCCESS",
+                "伙伴机构 %s 对账完成，异常记录 %d 笔".formatted(partnerOrgId, summary.exceptionRecords()));
+        return summary;
     }
 
     public MyWalletVO updatePartnerSettlementRatio(String partnerOrgId, Integer settlementRatioBps) {
@@ -186,6 +302,39 @@ public class MyWalletQueryService {
         return operation("PARTNER_WALLET_EXPORT", partnerOrgId, "伙伴钱包台账导出动作已记录");
     }
 
+    public IdentityWalletOperationVO requestPartnerSettlementReview(String partnerOrgId, SettlementReviewRequestDTO command) {
+        var context = requireAuthenticated();
+        assertCanViewPartnerOrg(context, partnerOrgId);
+        var settlementRecordId = command == null ? null : command.settlementRecordId();
+        if (StringUtils.hasText(settlementRecordId)) {
+            var record = walletSettlementRepository.findBySettlementRecordId(settlementRecordId)
+                    .orElseThrow(() -> new BusinessException("未找到结算台账"));
+            if (!partnerOrgId.equals(record.partnerOrgId())) {
+                throw new BusinessException("结算台账不属于当前伙伴机构");
+            }
+            walletSettlementRepository.markManualReview(settlementRecordId, "伙伴机构页签发起结算复核：" + resolveReviewReason(command));
+        }
+        var review = walletSettlementReviewRequestRepository.create(
+                settlementRecordId,
+                partnerOrgId,
+                resolveReviewReason(command),
+                context);
+        auditTrailService.recordOperation(
+                "PARTNER_WALLET",
+                partnerOrgId,
+                "发起伙伴钱包结算复核",
+                context.displayName(),
+                "SUCCESS",
+                "%s；台账编号：%s".formatted(
+                        StringUtils.hasText(command == null ? null : command.reason()) ? command.reason() : "伙伴机构页签发起结算复核",
+                        StringUtils.hasText(settlementRecordId) ? settlementRecordId : "-"));
+        auditTrailService.notifyUser(
+                "平台管理员",
+                "伙伴钱包结算复核申请",
+                "%s 发起了伙伴机构 %s 的结算复核。".formatted(context.displayName(), partnerOrgId));
+        return operation("PARTNER_SETTLEMENT_REVIEW_REQUEST", review.reviewRequestId(), "伙伴结算复核申请已提交");
+    }
+
     private MyWalletVO buildInternalWallet(TenantContext context) {
         var records = DataScopeSupport.isPlatformAdmin(context)
                 ? walletSettlementRepository.listRecentAll(RECENT_RECORD_LIMIT)
@@ -209,6 +358,11 @@ public class MyWalletQueryService {
             WalletSettlementSummaryVO summary) {
         var amounts = summarizeAmounts(records);
         var currency = resolveCurrency(records);
+        var snapshot = resolveWalletSnapshot(subjectType, organization, amounts, currency);
+        var ledgerSource = snapshot == null ? "LOCAL_LEDGER" : snapshot.source();
+        var balanceAmount = snapshot != null && "WALLET_SERVICE".equalsIgnoreCase(snapshot.source()) && snapshot.availableBalance() != null
+                ? snapshot.availableBalance()
+                : amounts.settledAmount();
         return new MyWalletVO(
                 subjectType,
                 context.tenantId(),
@@ -219,9 +373,9 @@ public class MyWalletQueryService {
                 organization == null ? null : organization.walletUserId(),
                 organization == null ? "LOCAL_LEDGER_VIEW" : organization.walletStatus(),
                 organization == null ? null : organization.settlementRatioBps(),
-                "LOCAL_LEDGER",
-                LOCAL_LEDGER_MESSAGE,
-                amounts.settledAmount(),
+                ledgerSource,
+                resolveLedgerMessage(snapshot),
+                balanceAmount,
                 summary.totalAmount(),
                 amounts.settledAmount(),
                 amounts.pendingAmount(),
@@ -232,7 +386,92 @@ public class MyWalletQueryService {
                 summary.exceptionRecords(),
                 summary.statusCounts(),
                 records,
-                organization == null ? LocalDateTime.now().toString() : organization.lastSyncTime());
+                snapshot != null && StringUtils.hasText(snapshot.lastSyncedAt()) ? snapshot.lastSyncedAt() : organization == null ? LocalDateTime.now().toString() : organization.lastSyncTime());
+    }
+
+    private WalletAccountSnapshotVO resolveWalletSnapshot(
+            String subjectType,
+            PartnerOrganizationVO organization,
+            WalletAmountSummary amounts,
+            String currency) {
+        if (organization == null || !StringUtils.hasText(organization.walletUserId())) {
+            return null;
+        }
+        return walletAccountSnapshotRepository.findByWalletUserId(organization.walletUserId())
+                .orElseGet(() -> walletAccountSnapshotRepository.upsert(
+                        organization.walletUserId(),
+                        organization.partnerOrgId(),
+                        subjectType,
+                        organization.walletStatus(),
+                        currency,
+                        amounts.settledAmount(),
+                        BigDecimal.ZERO,
+                        amounts.pendingAmount(),
+                        "LOCAL_LEDGER",
+                        LOCAL_LEDGER_MESSAGE));
+    }
+
+    private String resolveLedgerMessage(WalletAccountSnapshotVO snapshot) {
+        if (snapshot == null || !StringUtils.hasText(snapshot.source()) || "LOCAL_LEDGER".equalsIgnoreCase(snapshot.source())) {
+            return LOCAL_LEDGER_MESSAGE;
+        }
+        if ("WALLET_SERVICE".equalsIgnoreCase(snapshot.source())) {
+            return "当前余额来自 wallet-service 钱包快照；本地结算台账仍用于业务关联和对账。";
+        }
+        return StringUtils.hasText(snapshot.rawSummary()) ? snapshot.rawSummary() : LOCAL_LEDGER_MESSAGE;
+    }
+
+    private WalletAccountSnapshotVO refreshWalletServiceSnapshot(
+            String walletUserId,
+            String ownerSubjectId,
+            String ownerType,
+            String fallbackStatus,
+            BigDecimal pendingAmount,
+            String successSummary) {
+        if (!StringUtils.hasText(walletUserId)) {
+            return null;
+        }
+        try {
+            var wallet = tdsWalletIntegrationService.getWalletAccount(walletUserId);
+            return walletAccountSnapshotRepository.upsert(
+                    walletUserId,
+                    ownerSubjectId,
+                    ownerType,
+                    resolveWalletStatus(wallet == null ? null : wallet.status(), fallbackStatus),
+                    "POINT",
+                    wallet == null || wallet.balance() == null ? null : BigDecimal.valueOf(wallet.balance()),
+                    BigDecimal.ZERO,
+                    pendingAmount,
+                    "WALLET_SERVICE",
+                    successSummary);
+        } catch (RuntimeException exception) {
+            return walletAccountSnapshotRepository.upsert(
+                    walletUserId,
+                    ownerSubjectId,
+                    ownerType,
+                    resolveWalletStatus(null, fallbackStatus),
+                    "POINT",
+                    null,
+                    BigDecimal.ZERO,
+                    pendingAmount,
+                    "LOCAL_LEDGER",
+                    "wallet-service 不可用，已降级本地结算台账：" + exception.getMessage());
+        }
+    }
+
+    private String resolveWalletStatus(String walletServiceStatus, String fallbackStatus) {
+        if ("ACTIVE".equalsIgnoreCase(walletServiceStatus) || "READY".equalsIgnoreCase(walletServiceStatus)) {
+            return "READY";
+        }
+        return StringUtils.hasText(walletServiceStatus) ? walletServiceStatus : StringUtils.hasText(fallbackStatus) ? fallbackStatus : "UNKNOWN";
+    }
+
+    private String resolveReviewReason(SettlementReviewRequestDTO command) {
+        return StringUtils.hasText(command == null ? null : command.reason()) ? command.reason() : "用户侧发起结算复核";
+    }
+
+    private String resolveAppealReason(SettlementAppealRequestDTO command) {
+        return StringUtils.hasText(command == null ? null : command.reason()) ? command.reason() : "用户侧发起结算申诉";
     }
 
     private WalletAmountSummary summarizeAmounts(List<WalletSettlementRecordVO> records) {
@@ -311,6 +550,30 @@ public class MyWalletQueryService {
         if ("PARTNER".equalsIgnoreCase(context.userType()) && !partnerOrgId.equals(context.orgId())) {
             throw new BusinessException("无权查看其他伙伴机构的钱包");
         }
+    }
+
+    private void requireWalletReconcileRole(TenantContext context) {
+        if (!hasAnyRole(
+                context.roleCodes(),
+                ROLE_PLATFORM_ADMIN,
+                ROLE_PARTNER_ADMIN,
+                ROLE_GOVERNANCE_MANAGER,
+                ROLE_WALLET_MANAGER,
+                ROLE_FINANCE_OPERATOR)) {
+            throw new UnauthorizedException("暂无钱包对账权限");
+        }
+    }
+
+    private boolean hasAnyRole(List<String> roleCodes, String... expectedRoles) {
+        if (roleCodes == null || roleCodes.isEmpty()) {
+            return false;
+        }
+        for (var expectedRole : expectedRoles) {
+            if (roleCodes.contains(expectedRole)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String resolveSubjectId(TenantContext context) {

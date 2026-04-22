@@ -182,6 +182,11 @@ public class TrustRepository {
         return findCredentialEntity(credentialId).map(this::toCredentialVO);
     }
 
+    public List<TrustedIdentityCredentialEntity> listAllCredentialEntities() {
+        return trustedIdentityCredentialMapper.selectList(Wrappers.<TrustedIdentityCredentialEntity>lambdaQuery()
+                .orderByDesc(TrustedIdentityCredentialEntity::getUpdatedAt));
+    }
+
     public List<TrustedCredentialVO> listCredentialsByPartnerOrgId(String partnerOrgId) {
         if (!StringUtils.hasText(partnerOrgId)) {
             return List.of();

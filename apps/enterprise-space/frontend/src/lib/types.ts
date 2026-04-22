@@ -689,6 +689,125 @@ export type WalletSettlementSummary = {
 };
 
 /**
+ * 钱包结算复核申请。
+ */
+export type WalletSettlementReviewRequest = {
+  reviewRequestId: string;
+  settlementRecordId: string | null;
+  partnerOrgId: string | null;
+  requesterName: string;
+  requesterType: string;
+  reason: string | null;
+  reviewStatus: string;
+  reviewerName: string | null;
+  reviewResult: string | null;
+  reviewComment: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * 钱包账单。
+ */
+export type WalletBillingStatement = {
+  statementId: string;
+  statementNo: string;
+  partnerOrgId: string;
+  walletUserId: string | null;
+  subjectType: string;
+  billPeriod: string;
+  billCycle: string;
+  currency: string;
+  recordCount: number;
+  totalAmount: number;
+  settledAmount: number;
+  pendingAmount: number;
+  exceptionAmount: number;
+  statementStatus: string;
+  generatedBy: string;
+  generatedAt: string;
+  updatedAt: string;
+};
+
+/**
+ * 钱包结算导出记录。
+ */
+export type WalletSettlementExportRecord = {
+  exportId: string;
+  exportType: string;
+  statementId: string | null;
+  settlementRecordId: string | null;
+  partnerOrgId: string | null;
+  billPeriod: string | null;
+  currency: string | null;
+  fileName: string;
+  fileFormat: string;
+  exportStatus: string;
+  downloadUrl: string | null;
+  requesterName: string;
+  generatedAt: string;
+  createdAt: string;
+};
+
+/**
+ * 钱包结算异常申诉。
+ */
+export type WalletSettlementAppealRequest = {
+  appealRequestId: string;
+  settlementRecordId: string | null;
+  statementId: string | null;
+  partnerOrgId: string | null;
+  requesterName: string;
+  requesterType: string;
+  reason: string | null;
+  appealStatus: string;
+  resolverName: string | null;
+  appealResult: string | null;
+  appealComment: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * 钱包结算规则。
+ */
+export type WalletSettlementRule = {
+  ruleId: string;
+  partnerOrgId: string | null;
+  subjectType: string;
+  currency: string;
+  billCycle: string;
+  settlementRatioBps: number;
+  minSettlementAmount: number;
+  autoReconcileFlag: boolean;
+  multiCurrencyFlag: boolean;
+  status: string;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  updatedBy: string;
+  updatedAt: string;
+};
+
+/**
+ * 机构、用户、应用三级钱包视图。
+ */
+export type WalletSubjectView = {
+  subjectId: string;
+  subjectType: string;
+  subjectName: string;
+  partnerOrgId: string | null;
+  walletUserId: string | null;
+  walletStatus: string | null;
+  currency: string;
+  balanceAmount: number;
+  pendingAmount: number;
+  exceptionAmount: number;
+  recordCount: number;
+  ledgerSource: string;
+  lastSyncTime: string;
+};
+
+/**
  * 可信签发方。
  */
 export type TrustedIssuer = {

@@ -1,6 +1,6 @@
 # TDS 业务系统 SDK 模块档案 (TDS-BUSINESS-SDK AGENT)
 
-> 更新时间：2026-04-21
+> 更新时间：2026-04-22
 > 本文件是 `tds-business-sdk` 的长期上下文和接入说明。凡是新增、删除或修改 SDK 方法、请求对象、响应对象、后端 `/tds/*` 或关键 `/v3/*` 接口，都必须同步更新本文件、`README.md`、`docs/current/tds-business-sdk接口对象与测试示例.md` 和对应示例测试。
 
 ## 1. 模块定位
@@ -292,11 +292,13 @@ var credential = client.issueIdentityCredential(new TdsTypedSpaceClient.Identity
 
 1. `WalletAccountRequest`
    关键字段：`walletUserId`、`walletDid`、`walletAddress`、`connectorDid`、`connectorId`、`connectorName`、`walletName`、`publisherOrgId`、`settlementRatioBps`、`enabled`。
-2. `WalletRechargeRequest`
+2. `WalletAccountRecord`
+   关键字段：`walletUserId`、`walletDid`、`walletAddress`、`connectorDid`、`connectorId`、`connectorName`、`walletName`、`publisherOrgId`、`settlementRatioBps`、`enabled`、`balance`、`status`、`createTime`、`updateTime`。`balance` 和 `status` 由 wallet-service / Connector 聚合返回，企业应用只能作为展示快照使用，不能作为企业侧最终主账本。
+3. `WalletRechargeRequest`
    关键字段：`rechargeId`、`walletUserId`、`walletDid`、`walletAddress`、`connectorId`、`connectorDid`、`amount`、`operatorId`、`operatorName`、`reason`、`sourceType`。
-3. `WalletSettlementTriggerRequest`
+4. `WalletSettlementTriggerRequest`
    关键字段：`transferId`、`contractId`、`assetId`、`rewardId`、`rewardAmount`、`rewardTxHash`、`rewardStatus`。
-4. `BusinessTransferRequest`
+5. `BusinessTransferRequest`
    关键字段：`transferId`、`contractId`、`assetId`、`connectorId`、`connectorName`、`publisherUserId`、`publisherOrgId`、`ownerDeptId`、`requesterUserId`、`requesterOrgId`、`approvalTicket`、`usagePurpose`、`providerNodeDid`。
 
 状态口径：

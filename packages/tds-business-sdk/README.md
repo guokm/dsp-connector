@@ -12,6 +12,7 @@
 - `TdsTypedSpaceClient` 现在对外公共请求/响应模型已经不再使用 `Object` 或 `JsonNode` 承载业务字段。
 - 仅少量 `raw` 字段保留原始 JSON，专门用于排障和兼容观察，不建议业务代码依赖。
 - 身份颁发状态对象现在已经补齐 `chainEnabled / chainReady / anchorOnChain / chainSourceMode / didRegistryAddress / lastError`，便于业务系统判断当前身份校验到底走链上还是走身份服务。
+- `WalletAccountRecord` 已补齐 `balance` 和 `status` 字段，业务系统可以用于展示钱包服务快照，但最终主账本仍以 wallet-service 为准。
 
 `TdsTypedSpaceClient` 已覆盖以下接口域：
 
