@@ -88,6 +88,10 @@ public class MarketRepository {
         return accounts.get("acct-market-admin");
     }
 
+    public PlatformAccount accountById(String accountId) {
+        return account(accountId);
+    }
+
     public PlatformAccount registerAccount(RegisterAccountRequest request) {
         requireText(request.loginName(), "loginName is required");
         var accountId = "acct-" + normalize(request.loginName());
@@ -376,6 +380,10 @@ public class MarketRepository {
         return new PageResult<>(items, items.size());
     }
 
+    public PageResult<MarketListing> publicListings(String keyword) {
+        return listings(keyword, "ACTIVE", "PUBLIC");
+    }
+
     public MarketListing listing(String listingId) {
         var listing = listings.get(listingId);
         if (listing == null) {
@@ -464,6 +472,22 @@ public class MarketRepository {
                 .sorted(Comparator.comparing(MarketOrder::updatedAt).reversed())
                 .toList();
         return new PageResult<>(items, items.size());
+    }
+
+    public PageResult<MarketOrder> ordersForAccount(String accountId, String keyword) {
+        var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        var items = orders.values().stream()
+                .filter(item -> item.applicantAccountId().equals(accountId) || contextOrgIds.contains(item.consumerOrgId()))
+                .filter(item -> matches(keyword, item.orderId(), item.assetTitle(), item.consumerOrgName(), item.applicantName()))
+                .sorted(Comparator.comparing(MarketOrder::updatedAt).reversed())
+                .toList();
+        return new PageResult<>(items, items.size());
+    }
+
+    public List<MarketOrder> deliveriesForAccount(String accountId) {
+        return ordersForAccount(accountId, "").records().stream()
+                .filter(item -> !"NOT_STARTED".equals(item.exchangeStatus()) || StringUtils.hasText(item.stsGrantId()))
+                .toList();
     }
 
     public MarketOrder order(String orderId) {
@@ -599,6 +623,15 @@ public class MarketRepository {
                 .toList();
     }
 
+    public List<CredentialSnapshot> credentialsForAccount(String accountId) {
+        var subjectIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toCollection(ArrayList::new));
+        subjectIds.add(accountId);
+        return credentials.stream()
+                .filter(item -> subjectIds.contains(item.subjectId()))
+                .sorted(Comparator.comparing(CredentialSnapshot::issuedAt).reversed())
+                .toList();
+    }
+
     public List<Map<String, Object>> trustedIssuers() {
         return List.of(
                 Map.of(
@@ -723,12 +756,66 @@ public class MarketRepository {
                 .toList();
     }
 
+    public List<StsGrantSnapshot> stsGrantsForAccount(String accountId) {
+        var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        return stsGrants.values().stream()
+                .filter(item -> item.subjectAccountId().equals(accountId) || contextOrgIds.contains(item.subjectOrgId()))
+                .sorted(Comparator.comparing(StsGrantSnapshot::issuedAt).reversed())
+                .toList();
+    }
+
     public PageResult<BillingRecord> billings(String keyword) {
         var items = billings.stream()
                 .filter(item -> matches(keyword, item.billingId(), item.orderId(), item.payerOrgId(), item.payeeOrgId()))
                 .sorted(Comparator.comparing(BillingRecord::createdAt).reversed())
                 .toList();
         return new PageResult<>(items, items.size());
+    }
+
+    public PageResult<BillingRecord> billingsForAccount(String accountId) {
+        var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        var items = billings.stream()
+                .filter(item -> item.payerAccountId().equals(accountId) || contextOrgIds.contains(item.payerOrgId()))
+                .sorted(Comparator.comparing(BillingRecord::createdAt).reversed())
+                .toList();
+        return new PageResult<>(items, items.size());
+    }
+
+    public List<Map<String, Object>> draftsForAccount(String accountId) {
+        var displayName = accountById(accountId).displayName();
+        return List.of(
+                new LinkedHashMap<>(Map.of(
+                        "draftId", "draft-supply-score",
+                        "title", displayName + "的供应链景气指数草稿",
+                        "themeDomain", "供应链",
+                        "sensitivityLevel", "L2",
+                        "pricingMode", "NEGOTIABLE",
+                        "draftStatus", "REVIEWING",
+                        "updatedAt", LocalDateTime.now().minusHours(3).toString())),
+                new LinkedHashMap<>(Map.of(
+                        "draftId", "draft-device-summary",
+                        "title", "设备健康摘要样例",
+                        "themeDomain", "工业设备",
+                        "sensitivityLevel", "L1",
+                        "pricingMode", "FREE",
+                        "draftStatus", "DRAFT",
+                        "updatedAt", LocalDateTime.now().minusDays(1).toString())));
+    }
+
+    public Map<String, Object> submitDraft(String accountId, Map<String, String> request) {
+        requireText(request.get("title"), "title is required");
+        var draft = new LinkedHashMap<String, Object>();
+        draft.put("draftId", "draft-" + shortId());
+        draft.put("title", request.get("title"));
+        draft.put("themeDomain", firstText(request.get("themeDomain"), "未分类"));
+        draft.put("sensitivityLevel", firstText(request.get("sensitivityLevel"), "L2"));
+        draft.put("pricingMode", firstText(request.get("pricingMode"), "NEGOTIABLE"));
+        draft.put("draftStatus", "SUBMITTED");
+        draft.put("updatedAt", LocalDateTime.now().toString());
+        audit(accountId, contexts(accountId).stream().findFirst().map(SubjectContext::subjectOrgId).orElse(""),
+                "PORTAL_DRAFT_SUBMIT", "LISTING_DRAFT", String.valueOf(draft.get("draftId")), "SUCCESS",
+                "用户端提交资产草稿：" + request.get("title"));
+        return draft;
     }
 
     public PageResult<AuditRecord> audits(String keyword) {

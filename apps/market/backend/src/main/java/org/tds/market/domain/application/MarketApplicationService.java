@@ -1,6 +1,7 @@
 package org.tds.market.domain.application;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.tds.market.domain.model.MarketModels.AuditRecord;
 import org.tds.market.domain.model.MarketModels.BillingRecord;
@@ -40,6 +41,10 @@ public class MarketApplicationService {
 
     public PlatformAccount currentAccount() {
         return repository.currentAccount();
+    }
+
+    public PlatformAccount accountById(String accountId) {
+        return repository.accountById(accountId);
     }
 
     public PlatformAccount registerAccount(RegisterAccountRequest request) {
@@ -134,6 +139,10 @@ public class MarketApplicationService {
         return repository.listings(keyword, status, visibility);
     }
 
+    public PageResult<MarketListing> publicListings(String keyword) {
+        return repository.publicListings(keyword);
+    }
+
     public MarketListing listing(String listingId) {
         return repository.listing(listingId);
     }
@@ -160,6 +169,14 @@ public class MarketApplicationService {
 
     public PageResult<MarketOrder> orders(String keyword) {
         return repository.orders(keyword);
+    }
+
+    public PageResult<MarketOrder> ordersForAccount(String accountId, String keyword) {
+        return repository.ordersForAccount(accountId, keyword);
+    }
+
+    public List<MarketOrder> deliveriesForAccount(String accountId) {
+        return repository.deliveriesForAccount(accountId);
     }
 
     public MarketOrder order(String orderId) {
@@ -202,6 +219,10 @@ public class MarketApplicationService {
         return repository.credentials();
     }
 
+    public List<CredentialSnapshot> credentialsForAccount(String accountId) {
+        return repository.credentialsForAccount(accountId);
+    }
+
     public Object trustedIssuers() {
         return repository.trustedIssuers();
     }
@@ -234,8 +255,24 @@ public class MarketApplicationService {
         return repository.stsGrants();
     }
 
+    public List<StsGrantSnapshot> stsGrantsForAccount(String accountId) {
+        return repository.stsGrantsForAccount(accountId);
+    }
+
     public PageResult<BillingRecord> billings(String keyword) {
         return repository.billings(keyword);
+    }
+
+    public PageResult<BillingRecord> billingsForAccount(String accountId) {
+        return repository.billingsForAccount(accountId);
+    }
+
+    public List<Map<String, Object>> draftsForAccount(String accountId) {
+        return repository.draftsForAccount(accountId);
+    }
+
+    public Map<String, Object> submitDraft(String accountId, Map<String, String> request) {
+        return repository.submitDraft(accountId, request);
     }
 
     public PageResult<AuditRecord> audits(String keyword) {
