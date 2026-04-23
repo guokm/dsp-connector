@@ -39,6 +39,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { PortalShell } from "@/components/portal/PortalShell";
 import { portalApi } from "@/lib/api/portal";
@@ -734,7 +735,7 @@ function DatasetCards({ records, onApply, empty = "暂无公开资产" }: { reco
   );
 }
 
-function SectionHeader({ eyebrow, title, action }: { eyebrow: string; title: string; action?: React.ReactNode }) {
+function SectionHeader({ eyebrow, title, action }: { eyebrow: string; title: string; action?: ReactNode }) {
   return (
     <div className="section-header">
       <div>
@@ -746,7 +747,7 @@ function SectionHeader({ eyebrow, title, action }: { eyebrow: string; title: str
   );
 }
 
-function PageTitle({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) {
+function PageTitle({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
   return (
     <div className="page-title">
       <div>
@@ -758,7 +759,7 @@ function PageTitle({ title, subtitle, action }: { title: string; subtitle: strin
   );
 }
 
-function QuickStat({ title, value, href, icon }: { title: string; value: number; href: string; icon: React.ReactNode }) {
+function QuickStat({ title, value, href, icon }: { title: string; value: number; href: string; icon: ReactNode }) {
   return (
     <Col xs={24} sm={12} lg={6}>
       <Link href={href}>
