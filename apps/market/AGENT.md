@@ -14,8 +14,9 @@
 ```text
 apps/market
   backend   Spring Boot 数据市场后端
-  frontend  Next.js + Ant Design 数据市场前端
-  scripts   启动与校验脚本
+  frontend         Next.js + Ant Design 数据市场后台管理端
+  portal-frontend  Next.js + Ant Design 蓝色数据资产市场用户端
+  scripts          启动与校验脚本
 ```
 
 ## 2. 与现有模块的关系
@@ -37,6 +38,7 @@ apps/market
 5. 市场订单、审批、STS、交换执行和账单生成。
 6. VC / STS 快照治理。
 7. 审计查询。
+8. public / portal / admin 语义 API facade：旧 `/api/data-market/*` 保持兼容，新用户端使用 `/api/data-market/public/*` 与 `/api/data-market/portal/*`，后台管理可使用 `/api/data-market/admin/*`。
 
 后续接生产数据库时，领域 API 和前端页面应保持兼容，把内存仓库替换为 MyBatis / MyBatis-Plus 持久化即可。
 
@@ -48,17 +50,25 @@ apps/market
 8097
 ```
 
-前端默认端口：
+后台管理端默认端口：
 
 ```text
 3001
+```
+
+用户端默认端口：
+
+```text
+3002
 ```
 
 常用脚本：
 
 ```bash
 bash apps/market/scripts/start-backend.sh
-bash apps/market/scripts/start-frontend.sh
+bash apps/market/scripts/start-admin-frontend.sh
+bash apps/market/scripts/start-portal-frontend.sh
+bash apps/market/scripts/start-frontend.sh  # 兼容别名，指向后台管理端
 bash apps/market/scripts/verify.sh
 ```
 
@@ -72,6 +82,7 @@ bash apps/market/scripts/verify.sh
 6. VC / STS 权威边界在 identity-service；当前内存实现只是市场 API 演示口径，生产必须切回 identity-service。
 7. 钱包主账本在 wallet-service；市场账单只能保存业务镜像和 walletSettlementId。
 8. 每次组织、Connector、目录、订单、身份、交换和账单关键动作都要写审计。
+9. 用户端 `portal-frontend` 不得出现 Connector 运维、组织审批、平台结算管理、全局审计等后台管理入口；这些能力只保留在 `frontend` 后台管理端。
 
 ## 6. 文档维护
 

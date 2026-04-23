@@ -4,8 +4,8 @@ import { MarketProviders } from "@/app/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TDS 数据市场平台",
-  description: "多企业 Connector 资产市场、统一账号、可信身份和跨 Connector 交易工作台"
+  title: "TDS 数据市场后台管理",
+  description: "面向平台运营人员的数据市场管理控制台"
 };
 
 export default function RootLayout({ children }: PropsWithChildren) {

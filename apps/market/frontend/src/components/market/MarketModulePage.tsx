@@ -32,11 +32,11 @@ type Mode = "dashboard" | "listings" | "connectors" | "organizations" | "orders"
 
 const PAGE_META: Record<Mode, { title: string; subtitle: string }> = {
   dashboard: {
-    title: "市场工作台",
-    subtitle: "统一观察入驻企业、Connector 健康、资产上架、订单交换和审计风险。"
+    title: "数据市场后台管理",
+    subtitle: "管理入驻企业、Connector 运维、资产治理、订单监管、结算和全局审计。"
   },
   listings: {
-    title: "资产市场",
+    title: "资产治理",
     subtitle: "汇聚多个入驻企业 Connector 的资产介绍，面向个人、企业和伙伴提供申请入口。"
   },
   connectors: {
@@ -48,7 +48,7 @@ const PAGE_META: Record<Mode, { title: string; subtitle: string }> = {
     subtitle: "管理平台账号背后的企业、伙伴机构、个人主体和组织可信身份。"
   },
   orders: {
-    title: "市场订单",
+    title: "订单监管",
     subtitle: "跟踪申请、审批、STS、合同谈判、传输、账单和交付状态。"
   },
   identity: {
@@ -56,11 +56,11 @@ const PAGE_META: Record<Mode, { title: string; subtitle: string }> = {
     subtitle: "治理组织 VC、Connector VC、账号 VC 和短期 STS 访问授权。"
   },
   billing: {
-    title: "账单结算",
+    title: "平台结算",
     subtitle: "展示市场订单账单、钱包结算引用和对账状态。"
   },
   audit: {
-    title: "审计中心",
+    title: "全局审计",
     subtitle: "串联账号、组织、Connector、资产、订单、交换和结算的审计轨迹。"
   }
 };
@@ -235,9 +235,9 @@ function DashboardView({ overview, loading, reload }: { overview: Overview | nul
       <div className="hero-band">
         <div>
           <div className="hero-eyebrow">Federated Data Asset Market</div>
-          <Typography.Title level={1}>多 Connector 资产市场控制台</Typography.Title>
+          <Typography.Title level={1}>数据市场后台管理控制台</Typography.Title>
           <Typography.Paragraph>
-            统一纳管入驻企业、Connector DID / VC、市场资产、申请订单、STS 授权、交换执行和结算审计。
+            统一纳管入驻企业、Connector 运维、资产治理、订单监管、STS 授权、交换执行、平台结算和全局审计。
           </Typography.Paragraph>
         </div>
         <Button type="primary" icon={<SyncOutlined />} onClick={reload} loading={loading}>

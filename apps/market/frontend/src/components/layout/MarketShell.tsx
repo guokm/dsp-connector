@@ -21,14 +21,14 @@ import { marketApi } from "@/lib/api/market";
 import { PlatformAccount, SubjectContext } from "@/lib/types";
 
 const NAVIGATION: Array<{ key: string; title: string; icon: ReactNode }> = [
-  { key: "/dashboard", title: "市场工作台", icon: <ClusterOutlined /> },
-  { key: "/listings", title: "资产市场", icon: <DatabaseOutlined /> },
-  { key: "/connectors", title: "Connector", icon: <ControlOutlined /> },
+  { key: "/dashboard", title: "管理控制台", icon: <ClusterOutlined /> },
+  { key: "/listings", title: "资产治理", icon: <DatabaseOutlined /> },
+  { key: "/connectors", title: "Connector 运维", icon: <ControlOutlined /> },
   { key: "/organizations", title: "入驻企业", icon: <BankOutlined /> },
-  { key: "/orders", title: "市场订单", icon: <ShoppingCartOutlined /> },
+  { key: "/orders", title: "订单监管", icon: <ShoppingCartOutlined /> },
   { key: "/identity", title: "可信身份", icon: <SafetyCertificateOutlined /> },
-  { key: "/billing", title: "账单结算", icon: <WalletOutlined /> },
-  { key: "/audit", title: "审计中心", icon: <AuditOutlined /> }
+  { key: "/billing", title: "平台结算", icon: <WalletOutlined /> },
+  { key: "/audit", title: "全局审计", icon: <AuditOutlined /> }
 ];
 
 type MarketShellProps = PropsWithChildren<{
@@ -72,8 +72,8 @@ export function MarketShell({ title, subtitle, children }: MarketShellProps) {
         <div className="market-brand">
           <div className="brand-mark">TDS</div>
           <div>
-            <div className="brand-title">数据市场平台</div>
-            <div className="brand-caption">Asset Market V3.0</div>
+            <div className="brand-title">数据市场后台管理</div>
+            <div className="brand-caption">Admin Console V3.0</div>
           </div>
         </div>
         <Menu className="market-menu" selectedKeys={[pathname]} mode="inline" items={menuItems} />
@@ -87,7 +87,7 @@ export function MarketShell({ title, subtitle, children }: MarketShellProps) {
           <div className="page-heading">
             <div className="page-kicker">
               <FileSearchOutlined />
-              数据资产交易控制面
+              数据市场管理控制台
             </div>
             <Typography.Title level={2}>{title}</Typography.Title>
             <Typography.Text>{subtitle}</Typography.Text>
