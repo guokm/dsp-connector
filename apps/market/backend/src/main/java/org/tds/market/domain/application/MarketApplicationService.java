@@ -1,0 +1,244 @@
+package org.tds.market.domain.application;
+
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.tds.market.domain.model.MarketModels.AuditRecord;
+import org.tds.market.domain.model.MarketModels.BillingRecord;
+import org.tds.market.domain.model.MarketModels.ConnectorHealthRecord;
+import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
+import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
+import org.tds.market.domain.model.MarketModels.CreateOrganizationRequest;
+import org.tds.market.domain.model.MarketModels.CredentialSnapshot;
+import org.tds.market.domain.model.MarketModels.ExchangeExecution;
+import org.tds.market.domain.model.MarketModels.InviteMemberRequest;
+import org.tds.market.domain.model.MarketModels.IssueStsRequest;
+import org.tds.market.domain.model.MarketModels.LoginRequest;
+import org.tds.market.domain.model.MarketModels.MarketConnector;
+import org.tds.market.domain.model.MarketModels.MarketListing;
+import org.tds.market.domain.model.MarketModels.MarketOrder;
+import org.tds.market.domain.model.MarketModels.Organization;
+import org.tds.market.domain.model.MarketModels.OrganizationMembership;
+import org.tds.market.domain.model.MarketModels.Overview;
+import org.tds.market.domain.model.MarketModels.PageResult;
+import org.tds.market.domain.model.MarketModels.PartnerRelation;
+import org.tds.market.domain.model.MarketModels.PlatformAccount;
+import org.tds.market.domain.model.MarketModels.RegisterAccountRequest;
+import org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
+import org.tds.market.domain.model.MarketModels.SubjectContext;
+
+@Service
+public class MarketApplicationService {
+    private final MarketRepository repository;
+
+    public MarketApplicationService(MarketRepository repository) {
+        this.repository = repository;
+    }
+
+    public Overview overview() {
+        return repository.overview();
+    }
+
+    public PlatformAccount currentAccount() {
+        return repository.currentAccount();
+    }
+
+    public PlatformAccount registerAccount(RegisterAccountRequest request) {
+        return repository.registerAccount(request);
+    }
+
+    public PlatformAccount login(LoginRequest request) {
+        return repository.login(request);
+    }
+
+    public List<SubjectContext> contexts(String accountId) {
+        return repository.contexts(accountId);
+    }
+
+    public PageResult<Organization> organizations(String keyword) {
+        return repository.organizations(keyword);
+    }
+
+    public Organization createOrganization(CreateOrganizationRequest request) {
+        return repository.createOrganization(request);
+    }
+
+    public Organization approveOrganization(String orgId) {
+        return repository.updateOrganizationStatus(orgId, "ACTIVE", "ACTIVE", "VALID", "ORG_APPROVE");
+    }
+
+    public Organization suspendOrganization(String orgId) {
+        return repository.updateOrganizationStatus(orgId, "SUSPENDED", "SUSPENDED", "VALID", "ORG_SUSPEND");
+    }
+
+    public List<OrganizationMembership> memberships(String orgId) {
+        return repository.memberships(orgId);
+    }
+
+    public OrganizationMembership inviteMember(String orgId, InviteMemberRequest request) {
+        return repository.inviteMember(orgId, request.accountId(), request.memberType(), request.roles());
+    }
+
+    public List<PartnerRelation> partnerRelations() {
+        return repository.partnerRelations();
+    }
+
+    public PageResult<MarketConnector> connectors(String keyword) {
+        return repository.connectors(keyword);
+    }
+
+    public MarketConnector connector(String connectorId) {
+        return repository.connector(connectorId);
+    }
+
+    public MarketConnector createConnector(CreateConnectorRequest request) {
+        return repository.createConnector(request);
+    }
+
+    public MarketConnector healthCheck(String connectorId) {
+        return repository.healthCheck(connectorId);
+    }
+
+    public Object connectorChallenge(String connectorId) {
+        return repository.connectorChallenge(connectorId);
+    }
+
+    public MarketConnector verifyConnectorChallenge(String connectorId) {
+        return repository.verifyConnectorChallenge(connectorId);
+    }
+
+    public List<ConnectorHealthRecord> connectorHealth(String connectorId) {
+        return repository.connectorHealth(connectorId);
+    }
+
+    public CredentialSnapshot issueConnectorCredential(String connectorId) {
+        return repository.issueConnectorCredential(connectorId);
+    }
+
+    public CredentialSnapshot verifyConnectorCredential(String connectorId) {
+        return repository.verifyConnectorCredential(connectorId);
+    }
+
+    public MarketConnector suspendConnector(String connectorId) {
+        return repository.updateConnectorStatus(connectorId, "SUSPENDED", "CONNECTOR_SUSPEND");
+    }
+
+    public MarketConnector activateConnector(String connectorId) {
+        return repository.updateConnectorStatus(connectorId, "ACTIVE", "CONNECTOR_ACTIVATE");
+    }
+
+    public List<MarketConnector> syncNodes() {
+        return repository.syncNodes();
+    }
+
+    public PageResult<MarketListing> listings(String keyword, String status, String visibility) {
+        return repository.listings(keyword, status, visibility);
+    }
+
+    public MarketListing listing(String listingId) {
+        return repository.listing(listingId);
+    }
+
+    public MarketListing freezeListing(String listingId) {
+        return repository.updateListingStatus(listingId, "FROZEN", "LISTING_FREEZE");
+    }
+
+    public MarketListing offlineListing(String listingId) {
+        return repository.updateListingStatus(listingId, "OFFLINE", "LISTING_OFFLINE");
+    }
+
+    public MarketListing restoreListing(String listingId) {
+        return repository.updateListingStatus(listingId, "ACTIVE", "LISTING_RESTORE");
+    }
+
+    public List<MarketListing> syncCatalog(String connectorId) {
+        return repository.syncCatalog(connectorId);
+    }
+
+    public MarketListing syncListingFromEnterprise(String listingId) {
+        return repository.syncListingFromEnterprise(listingId);
+    }
+
+    public PageResult<MarketOrder> orders(String keyword) {
+        return repository.orders(keyword);
+    }
+
+    public MarketOrder order(String orderId) {
+        return repository.order(orderId);
+    }
+
+    public MarketOrder createOrder(CreateOrderRequest request) {
+        return repository.createOrder(request);
+    }
+
+    public MarketOrder submitOrder(String orderId) {
+        return repository.updateOrderApproval(orderId, "APPROVING", "ORDER_SUBMIT");
+    }
+
+    public MarketOrder approveOrder(String orderId) {
+        return repository.updateOrderApproval(orderId, "APPROVED", "ORDER_APPROVE");
+    }
+
+    public MarketOrder rejectOrder(String orderId) {
+        return repository.updateOrderApproval(orderId, "REJECTED", "ORDER_REJECT");
+    }
+
+    public StsGrantSnapshot issueStsForOrder(String orderId) {
+        return repository.issueStsForOrder(orderId);
+    }
+
+    public ExchangeExecution startExchange(String orderId) {
+        return repository.startExchange(orderId);
+    }
+
+    public ExchangeExecution exchangeStatus(String orderId) {
+        return repository.exchangeStatus(orderId);
+    }
+
+    public ExchangeExecution retryExchange(String orderId) {
+        return repository.startExchange(orderId);
+    }
+
+    public List<CredentialSnapshot> credentials() {
+        return repository.credentials();
+    }
+
+    public Object trustedIssuers() {
+        return repository.trustedIssuers();
+    }
+
+    public CredentialSnapshot issueCredential(String subjectType, String subjectId) {
+        return repository.issueCredential(subjectType, subjectId);
+    }
+
+    public CredentialSnapshot verifyCredential(String subjectType, String subjectId) {
+        return repository.issueCredential(subjectType, subjectId);
+    }
+
+    public CredentialSnapshot revokeCredential(String credentialId) {
+        return repository.revokeCredential(credentialId);
+    }
+
+    public StsGrantSnapshot issueSts(IssueStsRequest request) {
+        return repository.issueSts(request);
+    }
+
+    public StsGrantSnapshot introspectSts(String grantId) {
+        return repository.introspectSts(grantId);
+    }
+
+    public StsGrantSnapshot revokeSts(String grantId) {
+        return repository.revokeSts(grantId);
+    }
+
+    public List<StsGrantSnapshot> stsGrants() {
+        return repository.stsGrants();
+    }
+
+    public PageResult<BillingRecord> billings(String keyword) {
+        return repository.billings(keyword);
+    }
+
+    public PageResult<AuditRecord> audits(String keyword) {
+        return repository.audits(keyword);
+    }
+}

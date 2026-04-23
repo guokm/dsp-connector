@@ -22,6 +22,7 @@
 7. 平台运营控制台
 8. 企业统一身份与内外部协同门户
 9. 本地演示、双节点联调和交付部署脚本
+10. V3.0 数据市场平台
 
 ## 2. 全局硬规则
 
@@ -276,7 +277,40 @@
 
 详细规则见：`apps/enterprise-space/AGENT.md`
 
-### 4.8 `tools/mock-warehouse`
+### 4.8 `apps/market`
+
+V3.0 数据市场平台，定位为：
+
+`统一账号中心 + 入驻企业组织中心 + Connector 注册中心 + 多 Connector 资产市场 + 市场订单交易编排`
+
+它是平台级数据市场应用，对外展示多个入驻企业 Connector 发布的资产介绍，对内纳管平台账号、组织成员关系、Connector DID / VC、市场 listing、订单、STS、交换、审计和账单。
+
+当前核心职责：
+
+1. 平台账号、代表身份上下文和应用权限入口。
+2. 入驻企业、伙伴机构、个人主体和组织成员关系。
+3. Connector 注册、健康检查、可信凭证、Catalog 同步、暂停和激活。
+4. 多 Connector 市场资产目录和资产治理动作。
+5. 市场订单、审批、STS 授权、跨 Connector 交换和账单镜像。
+6. VC / STS 可信身份治理视图。
+7. 平台审计中心。
+
+边界规则：
+
+1. `apps/market` 可以维护平台账号和组织授权关系，但 Connector 不允许承担用户注册逻辑。
+2. 普通个人可以注册平台账号，但不能自助注册成任意企业员工或伙伴机构用户。
+3. 数据市场目录不得暴露 Provider 的 `AssetDataAddress`、数据库地址、账号密码、API Token、内部 SQL 或真实数据源路径。
+4. VC / STS 的生产权威边界仍在 `services/identity-service`；市场侧只做业务编排和镜像。
+5. 钱包主账本仍在 `services/wallet-service`；市场侧只做订单账单和结算展示镜像。
+
+默认端口：
+
+1. 后端：`8097`
+2. 前端：`3001`
+
+详细规则见：`apps/market/AGENT.md`
+
+### 4.9 `tools/mock-warehouse`
 
 本地模拟数仓服务，固定端口 `8090`。
 

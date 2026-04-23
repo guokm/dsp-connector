@@ -1,0 +1,82 @@
+# TDS 数据市场平台项目档案 (MARKET AGENT)
+
+> 更新时间：2026-04-23  
+> 本文件是 `apps/market` 的长期上下文入口。凡是修改数据市场平台账号、组织、Connector、市场目录、订单、身份、账单、审计、前端路由或脚本，必须同步更新本文件。
+
+## 1. 模块定位
+
+`apps/market` 是 TDS V3.0 数据市场平台的应用模块。
+
+它负责把多个入驻企业 Connector 发布的数据资产，聚合成统一的数据市场，并提供平台账号、入驻企业、Connector 注册、市场资产目录、市场订单、可信身份、账单结算和审计运营能力。
+
+目录结构：
+
+```text
+apps/market
+  backend   Spring Boot 数据市场后端
+  frontend  Next.js + Ant Design 数据市场前端
+  scripts   启动与校验脚本
+```
+
+## 2. 与现有模块的关系
+
+1. `apps/market` 是平台级数据市场，不替代 Connector。
+2. `apps/enterprise-space` 是入驻企业在平台内的企业协同工作台，负责企业内部发布、审批、伙伴、订阅和治理。
+3. `services/edc-connector` 负责 Catalog、Negotiation、Transfer、DID 节点目录和底座审计，不承担用户注册。
+4. `services/identity-service` 是 DID / VC / STS 的权威签发、校验和撤销边界。
+5. `services/wallet-service` 是钱包主账本边界，数据市场只保存账单和结算镜像。
+
+## 3. 当前实现范围
+
+后端当前使用内存仓库实现 V3.0 第一版闭环，便于快速演示和接口联调。它已经覆盖：
+
+1. 平台账号和代表身份上下文。
+2. 入驻企业、组织成员和伙伴关系。
+3. Connector 注册、健康检查、VC 签发、Catalog 同步、暂停和激活。
+4. 多 Connector 市场资产目录。
+5. 市场订单、审批、STS、交换执行和账单生成。
+6. VC / STS 快照治理。
+7. 审计查询。
+
+后续接生产数据库时，领域 API 和前端页面应保持兼容，把内存仓库替换为 MyBatis / MyBatis-Plus 持久化即可。
+
+## 4. 运行入口
+
+后端默认端口：
+
+```text
+8097
+```
+
+前端默认端口：
+
+```text
+3001
+```
+
+常用脚本：
+
+```bash
+bash apps/market/scripts/start-backend.sh
+bash apps/market/scripts/start-frontend.sh
+bash apps/market/scripts/verify.sh
+```
+
+## 5. 业务硬规则
+
+1. 个人可以注册平台账号，但不能自助注册成任意企业员工或伙伴机构用户。
+2. 企业协同空间可以做企业授权式开户、邀请、同步，不能开放任意公网自助入企。
+3. Connector 不能承担用户注册、企业成员注册或伙伴用户注册。
+4. Connector 入驻必须绑定 ownerOrgId、participantId、connectorDid、protocolAddress 和可信状态。
+5. 市场目录只能展示资产名片和策略摘要，不能暴露 AssetDataAddress、数据库地址、账号密码、API Token、内部 SQL 或真实数据源路径。
+6. VC / STS 权威边界在 identity-service；当前内存实现只是市场 API 演示口径，生产必须切回 identity-service。
+7. 钱包主账本在 wallet-service；市场账单只能保存业务镜像和 walletSettlementId。
+8. 每次组织、Connector、目录、订单、身份、交换和账单关键动作都要写审计。
+
+## 6. 文档维护
+
+涉及 V3.0 市场架构、数据模型、API 或现有模块改造时，必须同步更新：
+
+1. [V3.0 详细设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/数据市场平台详细设计与现有功能改造.md)
+2. [V3.0 文档索引](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/README.md)
+3. 根目录 [AGENT.md](/Users/guokemeng/own/code/dsp-connector/AGENT.md)

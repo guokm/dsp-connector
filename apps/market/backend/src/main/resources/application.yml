@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: tds-market-backend
+
+server:
+  port: 8097
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+info:
+  app:
+    name: tds-market-backend
+    description: TDS 数据市场平台后端
+    java: 21
+    spring-boot: 3.4.7
