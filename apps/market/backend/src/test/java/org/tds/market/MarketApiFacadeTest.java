@@ -9,19 +9,31 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.tds.market.app.bootstrap.MarketApplication;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.tds.market.app.web.MarketAdminController;
+import org.tds.market.app.web.MarketController;
+import org.tds.market.app.web.MarketPortalController;
+import org.tds.market.app.web.MarketPublicController;
+import org.tds.market.domain.application.MarketApplicationService;
+import org.tds.market.domain.application.MarketRepository;
 
-@SpringBootTest(classes = MarketApplication.class)
-@AutoConfigureMockMvc
 class MarketApiFacadeTest {
-    @Autowired
     private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        var service = new MarketApplicationService(new MarketRepository());
+        this.mockMvc = MockMvcBuilders.standaloneSetup(
+                        new MarketController(service),
+                        new MarketPublicController(service),
+                        new MarketPortalController(service),
+                        new MarketAdminController(service))
+                .build();
+    }
 
     @Test
     void keepsLegacyDataMarketApiAvailable() throws Exception {

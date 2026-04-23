@@ -68,10 +68,7 @@ echo "[market] portal frontend contract"
 require_path "$MARKET_DIR/portal-frontend/package.json" "portal frontend package"
 require_path "$MARKET_DIR/portal-frontend/src/app/page.tsx" "portal home route"
 require_path "$MARKET_DIR/portal-frontend/src/app/datasets/page.tsx" "portal datasets route"
-if ! find "$MARKET_DIR/portal-frontend/src/app/datasets" -path "*/[*]*/page.tsx" -print -quit | grep -q .; then
-  echo "[market] missing portal dataset detail dynamic route under portal-frontend/src/app/datasets" >&2
-  exit 1
-fi
+require_path "$MARKET_DIR/portal-frontend/src/app/datasets/[listingId]/page.tsx" "portal dataset detail dynamic route"
 require_path "$MARKET_DIR/portal-frontend/src/app/workspace/page.tsx" "portal workspace route"
 require_path "$MARKET_DIR/portal-frontend/src/app/workspace/orders/page.tsx" "portal workspace orders route"
 require_path "$MARKET_DIR/portal-frontend/src/app/workspace/deliveries/page.tsx" "portal workspace deliveries route"
