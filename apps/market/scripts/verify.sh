@@ -50,11 +50,15 @@ cd "$MARKET_DIR/backend"
 mvn test
 
 echo "[market] production artifacts"
+require_path "$ROOT_DIR/PRODUCTION_DATA_MARKET_ARCHITECTURE.md" "production data market architecture document"
 require_path "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "market MySQL schema"
 require_path "$MARKET_DIR/backend/src/main/resources/sql/init.sql" "market MySQL seed"
+require_source_text "$ROOT_DIR/PRODUCTION_DATA_MARKET_ARCHITECTURE.md" "统一 SSO 网关|可信数据空间底座|多企业 Connector|生产能力状态" "production architecture and gap map"
 require_source_text "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "market_account|market_listing|market_order|market_outbox_event|market_listing_sync_record" "production market schema tables"
 require_source_text "$MARKET_DIR/backend/src/main/java" "market.enterprise.asset-published.v1|syncEnterpriseAsset|market_outbox_event|OutboxEvent|FunctionalChecks" "enterprise sync and outbox implementation"
 require_source_text "$MARKET_DIR/backend/src/main/java" "assertNoPortalImpersonation|Authorization|X-Market-Service-Token|sessionByToken" "principal and integration security guard"
+require_source_text "$MARKET_DIR/backend/src/main/java" "productionReadiness|ProductionCapability|SSO_GATEWAY|LINUX_IMAGE_PUBLISH" "production readiness capability inventory"
+require_source_text "$ROOT_DIR/scripts/push-images-to-registry.sh" "require_linux_image_push|ALLOW_NON_LINUX_IMAGE_PUSH|Image build/push must run on a Linux" "Linux-only image publish guard"
 reject_source_text "$MARKET_DIR/backend/src/test" "X-Market-Account-Id|X-Market-Role" "legacy spoofable header auth in tests"
 
 echo "[market] production demo flow"

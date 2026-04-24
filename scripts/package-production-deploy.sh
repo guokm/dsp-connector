@@ -13,6 +13,7 @@ mkdir -p "${WORK_DIR}"
 
 cp -R "${ROOT_DIR}/docs/current/deploy-package/." "${WORK_DIR}/"
 cp "${ROOT_DIR}/infra/sql/init.sql" "${WORK_DIR}/init.sql"
+chmod +x "${WORK_DIR}/scripts/"*.sh
 
 if [[ -f "${ROOT_DIR}/build/private-registry-images.env" ]]; then
   cp "${ROOT_DIR}/build/private-registry-images.env" "${WORK_DIR}/private-registry-images.env"

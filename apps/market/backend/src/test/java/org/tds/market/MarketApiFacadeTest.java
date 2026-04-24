@@ -111,6 +111,10 @@ class MarketApiFacadeTest {
         mockMvc.perform(get("/api/data-market/admin/connectors")
                         .header("Authorization", USER_TOKEN))
                 .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/data-market/admin/production-readiness")
+                        .header("Authorization", USER_TOKEN))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -188,6 +192,17 @@ class MarketApiFacadeTest {
         mockMvc.perform(get("/api/data-market/admin/functional-checks")
                         .header("Authorization", ADMIN_TOKEN))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.enterpriseSyncStatus", is("asset-published.v1 and membership-authorized.v1 enabled")));
+                .andExpect(jsonPath("$.data.enterpriseSyncStatus", is("asset-published.v1 and membership-authorized.v1 enabled")))
+                .andExpect(jsonPath("$.data.ssoStatus", is("OIDC/JWT gateway seam recorded; production IdP integration required")));
+
+        mockMvc.perform(get("/api/data-market/admin/production-readiness")
+                        .header("Authorization", ADMIN_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.architectureDocument", is("PRODUCTION_DATA_MARKET_ARCHITECTURE.md")))
+                .andExpect(jsonPath("$.data.summary", is("INTEGRATION_REQUIRED")))
+                .andExpect(jsonPath("$.data.capabilities[*].capabilityCode", hasItem("LINUX_IMAGE_PUBLISH")))
+                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("SSO_GATEWAY")))
+                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("IDENTITY_SERVICE_ADAPTER")))
+                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("TRUSTED_SPACE_ADAPTER")));
     }
 }

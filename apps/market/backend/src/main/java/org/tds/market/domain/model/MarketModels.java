@@ -4,17 +4,28 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.media.Schema;
 
+@Schema(description = "数据市场 API 领域模型集合")
 public final class MarketModels {
     private MarketModels() {
     }
 
-    public record PageResult<T>(List<T> records, long total) {
+    @Schema(description = "分页查询结果")
+    public record PageResult<T>(
+            @Schema(description = "当前页记录列表") List<T> records,
+            @Schema(description = "符合条件的记录总数") long total) {
     }
 
-    public record MetricCard(String label, String value, String trend, String status) {
+    @Schema(description = "首页指标卡片")
+    public record MetricCard(
+            @Schema(description = "指标名称") String label,
+            @Schema(description = "指标值") String value,
+            @Schema(description = "趋势或提示文案") String trend,
+            @Schema(description = "指标状态") String status) {
     }
 
+    @Schema(description = "市场总览响应，包含指标、热门资产、近期订单、Connector 健康和审计轨迹")
     public record Overview(
             List<MetricCard> metrics,
             List<MarketListing> hotListings,
@@ -23,6 +34,7 @@ public final class MarketModels {
             List<AuditRecord> auditTrail) {
     }
 
+    @Schema(description = "数据市场平台账号")
     public record PlatformAccount(
             String accountId,
             String loginName,
@@ -34,6 +46,7 @@ public final class MarketModels {
             String status) {
     }
 
+    @Schema(description = "账号当前可代表的主体上下文")
     public record SubjectContext(
             String contextId,
             String subjectType,
@@ -43,6 +56,7 @@ public final class MarketModels {
             List<String> roles) {
     }
 
+    @Schema(description = "入驻组织或个人主体")
     public record Organization(
             String orgId,
             String orgName,
@@ -55,6 +69,7 @@ public final class MarketModels {
             LocalDateTime createdAt) {
     }
 
+    @Schema(description = "账号与组织的成员关系")
     public record OrganizationMembership(
             String accountId,
             String orgId,
@@ -64,6 +79,7 @@ public final class MarketModels {
             LocalDateTime joinedAt) {
     }
 
+    @Schema(description = "企业与伙伴之间的数据协作授权关系")
     public record PartnerRelation(
             String enterpriseOrgId,
             String partnerOrgId,
@@ -72,6 +88,7 @@ public final class MarketModels {
             String status) {
     }
 
+    @Schema(description = "入驻市场的可信数据空间 Connector")
     public record MarketConnector(
             String connectorId,
             String connectorName,
@@ -90,6 +107,7 @@ public final class MarketModels {
             LocalDateTime lastCatalogSyncedAt) {
     }
 
+    @Schema(description = "Connector 健康检查记录")
     public record ConnectorHealthRecord(
             String connectorId,
             String checkType,
@@ -99,6 +117,7 @@ public final class MarketModels {
             LocalDateTime checkedAt) {
     }
 
+    @Schema(description = "DID/VC 凭证快照")
     public record CredentialSnapshot(
             String subjectType,
             String subjectId,
@@ -112,6 +131,7 @@ public final class MarketModels {
             LocalDateTime expiresAt) {
     }
 
+    @Schema(description = "数据市场资产名片")
     public record MarketListing(
             String listingId,
             String globalAssetKey,
@@ -135,6 +155,7 @@ public final class MarketModels {
             LocalDateTime catalogSyncedAt) {
     }
 
+    @Schema(description = "市场资产使用订单")
     public record MarketOrder(
             String orderId,
             String listingId,
@@ -158,6 +179,7 @@ public final class MarketModels {
             LocalDateTime updatedAt) {
     }
 
+    @Schema(description = "可信数据空间交换执行记录")
     public record ExchangeExecution(
             String executionId,
             String orderId,
@@ -172,6 +194,7 @@ public final class MarketModels {
             LocalDateTime completedAt) {
     }
 
+    @Schema(description = "STS 授权令牌签发快照")
     public record StsGrantSnapshot(
             String grantId,
             String subjectAccountId,
@@ -188,6 +211,7 @@ public final class MarketModels {
             LocalDateTime expiresAt) {
     }
 
+    @Schema(description = "市场账单镜像记录")
     public record BillingRecord(
             String billingId,
             String orderId,
@@ -202,6 +226,7 @@ public final class MarketModels {
             LocalDateTime createdAt) {
     }
 
+    @Schema(description = "市场审计记录")
     public record AuditRecord(
             String auditId,
             String requestId,
@@ -215,41 +240,63 @@ public final class MarketModels {
             LocalDateTime createdAt) {
     }
 
-    public record CreateOrganizationRequest(String orgName, String orgType, String applicantAccountId) {
+    @Schema(description = "组织入驻申请请求")
+    public record CreateOrganizationRequest(
+            @Schema(description = "组织名称") String orgName,
+            @Schema(description = "组织类型，例如 ENTERPRISE") String orgType,
+            @Schema(description = "申请人平台账号 ID") String applicantAccountId) {
     }
 
-    public record RegisterAccountRequest(String loginName, String phone, String email, String displayName, String accountType) {
+    @Schema(description = "用户注册请求，手机验证码默认使用当前日期 yyMMdd")
+    public record RegisterAccountRequest(
+            @Schema(description = "登录名，注册后生成 acct-{loginName} 账号 ID", example = "lisi") String loginName,
+            @Schema(description = "手机号，用于接收验证码", example = "13800000000") String phone,
+            @Schema(description = "邮箱地址", example = "lisi@example.com") String email,
+            @Schema(description = "页面展示名称", example = "李四") String displayName,
+            @Schema(description = "账号类型，默认 PERSONAL", example = "PERSONAL") String accountType,
+            @Schema(description = "手机验证码；演示默认值为当天 yyMMdd，例如 2026-04-24 为 260424", example = "260424") String verificationCode) {
+        public RegisterAccountRequest(String loginName, String phone, String email, String displayName, String accountType) {
+            this(loginName, phone, email, displayName, accountType, null);
+        }
     }
 
-    public record LoginRequest(String loginName) {
+    @Schema(description = "用户登录请求")
+    public record LoginRequest(@Schema(description = "登录名") String loginName) {
     }
 
-    public record InviteMemberRequest(String accountId, String memberType, List<String> roles) {
+    @Schema(description = "邀请组织成员请求")
+    public record InviteMemberRequest(
+            @Schema(description = "被邀请账号 ID") String accountId,
+            @Schema(description = "成员类型，例如 EMPLOYEE") String memberType,
+            @Schema(description = "授权角色列表") List<String> roles) {
     }
 
+    @Schema(description = "创建或登记 Connector 请求")
     public record CreateConnectorRequest(
-            String connectorId,
-            String connectorName,
-            String ownerOrgId,
-            String participantId,
-            String connectorDid,
-            String protocolAddress,
-            String managementBaseUrl,
-            String deploymentMode,
-            List<String> capabilities) {
+            @Schema(description = "Connector ID") String connectorId,
+            @Schema(description = "Connector 名称") String connectorName,
+            @Schema(description = "所属组织 ID") String ownerOrgId,
+            @Schema(description = "数据空间参与方 ID") String participantId,
+            @Schema(description = "Connector DID") String connectorDid,
+            @Schema(description = "DSP 协议地址") String protocolAddress,
+            @Schema(description = "管理面基础地址") String managementBaseUrl,
+            @Schema(description = "部署模式") String deploymentMode,
+            @Schema(description = "能力标签列表") List<String> capabilities) {
     }
 
+    @Schema(description = "创建资产使用订单请求")
     public record CreateOrderRequest(
-            String listingId,
-            String consumerSubjectType,
-            String consumerOrgId,
-            String consumerConnectorId,
-            String applicantAccountId,
-            String usagePurpose,
-            String deliveryMode) {
+            @Schema(description = "市场资产 listingId") String listingId,
+            @Schema(description = "消费主体类型，PERSONAL 或 ENTERPRISE") String consumerSubjectType,
+            @Schema(description = "消费主体组织或个人主体 ID") String consumerOrgId,
+            @Schema(description = "消费侧 Connector ID") String consumerConnectorId,
+            @Schema(description = "申请人账号 ID；服务端会按登录态防冒充") String applicantAccountId,
+            @Schema(description = "资产使用目的") String usagePurpose,
+            @Schema(description = "交付模式，例如 MARKET_WORKSPACE") String deliveryMode) {
     }
 
 
+    @Schema(description = "资产交付记录")
     public record DeliveryRecord(
             String deliveryId,
             String deliveryNo,
@@ -262,6 +309,7 @@ public final class MarketModels {
             LocalDateTime createdAt) {
     }
 
+    @Schema(description = "企业协同空间资产同步到市场的记录")
     public record ListingSyncRecord(
             String syncRecordId,
             String sourceEventId,
@@ -279,6 +327,7 @@ public final class MarketModels {
             LocalDateTime processedAt) {
     }
 
+    @Schema(description = "市场发送到底座可信数据空间或外部系统的 Outbox 事件")
     public record OutboxEvent(
             String eventId,
             String eventType,
@@ -294,6 +343,7 @@ public final class MarketModels {
             LocalDateTime updatedAt) {
     }
 
+    @Schema(description = "失败事件重试任务")
     public record RetryTask(
             String retryTaskId,
             String eventId,
@@ -306,6 +356,7 @@ public final class MarketModels {
             LocalDateTime nextRetryAt) {
     }
 
+    @Schema(description = "幂等处理记录")
     public record IdempotencyRecord(
             String idempotencyKey,
             String businessType,
@@ -316,34 +367,37 @@ public final class MarketModels {
             LocalDateTime updatedAt) {
     }
 
+    @Schema(description = "企业协同空间资产发布事件，市场据此上架或下架资产")
     public record EnterpriseAssetPublishedEvent(
-            String schemaVersion,
-            String sourceEventId,
-            String eventTime,
-            String sourceTenantId,
-            String sourceOrgId,
-            String sourceAssetDraftId,
-            String sourcePublishOrderId,
-            Integer assetVersion,
-            String operation,
-            Map<String, Object> listing) {
+            @Schema(description = "事件协议版本，固定 market.enterprise.asset-published.v1") String schemaVersion,
+            @Schema(description = "企业协同空间事件 ID，用于幂等") String sourceEventId,
+            @Schema(description = "事件发生时间，ISO-8601 字符串") String eventTime,
+            @Schema(description = "来源租户 ID") String sourceTenantId,
+            @Schema(description = "来源企业组织 ID") String sourceOrgId,
+            @Schema(description = "来源资产草稿 ID") String sourceAssetDraftId,
+            @Schema(description = "来源发布审批单 ID") String sourcePublishOrderId,
+            @Schema(description = "资产版本号") Integer assetVersion,
+            @Schema(description = "操作类型，UPSERT 或 DELETE") String operation,
+            @Schema(description = "市场资产名片载荷，包含 title、summary、category、tags、visibility、connectorId 等") Map<String, Object> listing) {
     }
 
+    @Schema(description = "企业协同空间成员授权事件，市场据此创建企业代表上下文")
     public record EnterpriseMembershipAuthorizedEvent(
-            String schemaVersion,
-            String sourceEventId,
-            String eventTime,
-            String sourceTenantId,
-            String sourceOrgId,
-            String subjectType,
-            String sourceUserId,
-            String marketAccountId,
-            List<String> roles,
-            String operation,
-            String validFrom,
-            String validTo) {
+            @Schema(description = "事件协议版本，固定 market.enterprise.membership-authorized.v1") String schemaVersion,
+            @Schema(description = "企业协同空间事件 ID，用于幂等") String sourceEventId,
+            @Schema(description = "事件发生时间，ISO-8601 字符串") String eventTime,
+            @Schema(description = "来源租户 ID") String sourceTenantId,
+            @Schema(description = "授权企业组织 ID") String sourceOrgId,
+            @Schema(description = "授权主体类型，例如 ENTERPRISE_MEMBER") String subjectType,
+            @Schema(description = "来源用户 ID") String sourceUserId,
+            @Schema(description = "市场账号 ID") String marketAccountId,
+            @Schema(description = "市场侧授权角色") List<String> roles,
+            @Schema(description = "操作类型，UPSERT 或 DELETE") String operation,
+            @Schema(description = "授权生效时间") String validFrom,
+            @Schema(description = "授权失效时间") String validTo) {
     }
 
+    @Schema(description = "企业协同空间同步处理结果")
     public record EnterpriseSyncResult(
             String sourceEventId,
             String status,
@@ -352,6 +406,7 @@ public final class MarketModels {
             String message) {
     }
 
+    @Schema(description = "市场登录会话")
     public record AuthSession(
             String sessionId,
             String accountId,
@@ -361,25 +416,42 @@ public final class MarketModels {
             LocalDateTime expiresAt) {
     }
 
-    public record FunctionalChecks(
-            String persistenceMode,
-            String schemaStatus,
-            String seedStatus,
-            String authStatus,
-            String enterpriseSyncStatus,
-            String trustedSpaceAdapterStatus,
-            String outboxStatus,
-            Map<String, Object> counts) {
+    @Schema(description = "生产级数据市场能力项")
+    public record ProductionCapability(
+            @Schema(description = "能力编码") String capabilityCode,
+            @Schema(description = "能力名称") String capabilityName,
+            @Schema(description = "生产状态，READY 表示已具备，INTEGRATION_REQUIRED 表示需要接入生产外部系统") String status,
+            @Schema(description = "当前代码或运行时证据") String evidence,
+            @Schema(description = "生产补齐或运维动作") String nextAction) {
     }
 
+    @Schema(description = "市场后端功能检查结果")
+    public record FunctionalChecks(
+            @Schema(description = "持久化模式") String persistenceMode,
+            @Schema(description = "数据库 schema 初始化状态") String schemaStatus,
+            @Schema(description = "种子数据状态") String seedStatus,
+            @Schema(description = "认证和授权护栏状态") String authStatus,
+            @Schema(description = "全系统 SSO 接入状态") String ssoStatus,
+            @Schema(description = "账号协同状态") String accountCollaborationStatus,
+            @Schema(description = "多企业 Connector 治理状态") String connectorGovernanceStatus,
+            @Schema(description = "身份签发状态") String identityIssuanceStatus,
+            @Schema(description = "企业协同空间同步状态") String enterpriseSyncStatus,
+            @Schema(description = "可信数据空间适配状态") String trustedSpaceAdapterStatus,
+            @Schema(description = "Outbox 和重试状态") String outboxStatus,
+            @Schema(description = "生产能力清单") List<ProductionCapability> productionCapabilities,
+            @Schema(description = "仍需生产接入的缺口清单") List<ProductionCapability> productionGaps,
+            @Schema(description = "核心表和业务记录数量") Map<String, Object> counts) {
+    }
+
+    @Schema(description = "向可信数据空间签发 STS 的请求")
     public record IssueStsRequest(
-            String subjectAccountId,
-            String subjectOrgId,
-            String connectorId,
-            String assetId,
-            String listingId,
-            String orderId,
-            String audience,
-            String scope) {
+            @Schema(description = "主体账号 ID") String subjectAccountId,
+            @Schema(description = "主体组织或个人主体 ID") String subjectOrgId,
+            @Schema(description = "目标 Connector ID") String connectorId,
+            @Schema(description = "资产 ID") String assetId,
+            @Schema(description = "市场 listingId") String listingId,
+            @Schema(description = "市场订单 ID") String orderId,
+            @Schema(description = "令牌受众") String audience,
+            @Schema(description = "令牌授权范围") String scope) {
     }
 }

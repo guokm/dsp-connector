@@ -10,10 +10,15 @@ PRIVATE_NAMESPACE="${PRIVATE_NAMESPACE:-${REGISTRY_NAMESPACE:-${ACR_NAMESPACE:-t
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 TARGET_PLATFORM="${TARGET_PLATFORM:-}"
 PUSH_BASE_IMAGES="${PUSH_BASE_IMAGES:-true}"
+BUILD_CORE_IMAGES="${BUILD_CORE_IMAGES:-true}"
 BUILD_ENTERPRISE_IMAGES="${BUILD_ENTERPRISE_IMAGES:-true}"
+BUILD_MARKET_IMAGES="${BUILD_MARKET_IMAGES:-true}"
+REQUIRE_LINUX_IMAGE_PUSH="${REQUIRE_LINUX_IMAGE_PUSH:-true}"
+ALLOW_NON_LINUX_IMAGE_PUSH="${ALLOW_NON_LINUX_IMAGE_PUSH:-false}"
 ENTERPRISE_PUBLIC_API_BASE_URL="${ENTERPRISE_PUBLIC_API_BASE_URL:-${TDS_ENTERPRISE_PUBLIC_API_BASE_URL:-http://localhost:8096}}"
+MARKET_PUBLIC_API_BASE_URL="${MARKET_PUBLIC_API_BASE_URL:-${TDS_MARKET_PUBLIC_API_BASE_URL:-http://localhost:8097}}"
 
-MYSQL_VERSION="${MYSQL_VERSION:-8.3}"
+MYSQL_VERSION="${MYSQL_VERSION:-8.4}"
 POSTGRES_VERSION="${POSTGRES_VERSION:-16-alpine}"
 REDIS_VERSION="${REDIS_VERSION:-7-alpine}"
 MYSQL_IMAGE_TAG="${MYSQL_IMAGE_TAG:-${MYSQL_VERSION}}"
@@ -29,6 +34,9 @@ TDS_FRONTEND_IMAGE="${TDS_FRONTEND_IMAGE:-${FRONTEND_IMAGE:-${IMAGE_PREFIX}/tds-
 TDS_MOCK_WAREHOUSE_IMAGE="${TDS_MOCK_WAREHOUSE_IMAGE:-${WAREHOUSE_IMAGE:-${IMAGE_PREFIX}/tds-mock-warehouse:${IMAGE_TAG}}}"
 TDS_ENTERPRISE_BACKEND_IMAGE="${TDS_ENTERPRISE_BACKEND_IMAGE:-${ENTERPRISE_BACKEND_IMAGE:-${IMAGE_PREFIX}/tds-enterprise-backend:${IMAGE_TAG}}}"
 TDS_ENTERPRISE_FRONTEND_IMAGE="${TDS_ENTERPRISE_FRONTEND_IMAGE:-${ENTERPRISE_FRONTEND_IMAGE:-${IMAGE_PREFIX}/tds-enterprise-frontend:${IMAGE_TAG}}}"
+TDS_MARKET_BACKEND_IMAGE="${TDS_MARKET_BACKEND_IMAGE:-${MARKET_BACKEND_IMAGE:-${IMAGE_PREFIX}/tds-market-backend:${IMAGE_TAG}}}"
+TDS_MARKET_ADMIN_FRONTEND_IMAGE="${TDS_MARKET_ADMIN_FRONTEND_IMAGE:-${MARKET_ADMIN_FRONTEND_IMAGE:-${IMAGE_PREFIX}/tds-market-admin-frontend:${IMAGE_TAG}}}"
+TDS_MARKET_PORTAL_FRONTEND_IMAGE="${TDS_MARKET_PORTAL_FRONTEND_IMAGE:-${MARKET_PORTAL_FRONTEND_IMAGE:-${IMAGE_PREFIX}/tds-market-portal-frontend:${IMAGE_TAG}}}"
 TDS_MYSQL_IMAGE="${TDS_MYSQL_IMAGE:-${MYSQL_IMAGE:-${IMAGE_PREFIX}/mysql:${MYSQL_IMAGE_TAG}}}"
 TDS_POSTGRES_IMAGE="${TDS_POSTGRES_IMAGE:-${POSTGRES_IMAGE:-${IMAGE_PREFIX}/postgres:${POSTGRES_IMAGE_TAG}}}"
 TDS_REDIS_IMAGE="${TDS_REDIS_IMAGE:-${REDIS_IMAGE:-${IMAGE_PREFIX}/redis:${REDIS_IMAGE_TAG}}}"
@@ -70,6 +78,34 @@ docker_login() {
   fi
 }
 
+require_linux_image_push() {
+  if ! is_truthy "${REQUIRE_LINUX_IMAGE_PUSH}"; then
+    return
+  fi
+
+  local kernel_name
+  kernel_name="$(uname -s)"
+  if [[ "${kernel_name}" == "Linux" ]]; then
+    return
+  fi
+
+  if is_truthy "${ALLOW_NON_LINUX_IMAGE_PUSH}"; then
+    echo "WARNING: running image publish script on ${kernel_name}; ALLOW_NON_LINUX_IMAGE_PUSH=1 is for local dry-run or lab use only." >&2
+    return
+  fi
+
+  cat >&2 <<EOF
+Image build/push must run on a Linux build or release machine.
+Detected: ${kernel_name}
+
+Use a Linux CI runner or production release host for pushing images to:
+  ${PRIVATE_REGISTRY}/${PRIVATE_NAMESPACE}
+
+For local dry-run only, set ALLOW_NON_LINUX_IMAGE_PUSH=1 explicitly.
+EOF
+  exit 2
+}
+
 push_image() {
   docker push "$1"
 }
@@ -84,20 +120,26 @@ TDS_FRONTEND_IMAGE=${TDS_FRONTEND_IMAGE}
 TDS_MOCK_WAREHOUSE_IMAGE=${TDS_MOCK_WAREHOUSE_IMAGE}
 TDS_ENTERPRISE_BACKEND_IMAGE=${TDS_ENTERPRISE_BACKEND_IMAGE}
 TDS_ENTERPRISE_FRONTEND_IMAGE=${TDS_ENTERPRISE_FRONTEND_IMAGE}
+TDS_MARKET_BACKEND_IMAGE=${TDS_MARKET_BACKEND_IMAGE}
+TDS_MARKET_ADMIN_FRONTEND_IMAGE=${TDS_MARKET_ADMIN_FRONTEND_IMAGE}
+TDS_MARKET_PORTAL_FRONTEND_IMAGE=${TDS_MARKET_PORTAL_FRONTEND_IMAGE}
 TDS_MYSQL_IMAGE=${TDS_MYSQL_IMAGE}
 TDS_POSTGRES_IMAGE=${TDS_POSTGRES_IMAGE}
 TDS_REDIS_IMAGE=${TDS_REDIS_IMAGE}
 EOF
 }
 
+require_linux_image_push
 docker_login
 
 echo "==> Building TDS service images"
-docker_build "${TDS_EDC_CONNECTOR_IMAGE}" "${ROOT_DIR}/services/edc-connector"
-docker_build "${TDS_WALLET_SERVICE_IMAGE}" "${ROOT_DIR}/services/wallet-service"
-docker_build "${TDS_IDENTITY_SERVICE_IMAGE}" "${ROOT_DIR}/services/identity-service"
-docker_build "${TDS_FRONTEND_IMAGE}" "${ROOT_DIR}/apps/internal-console"
-docker_build "${TDS_MOCK_WAREHOUSE_IMAGE}" "${ROOT_DIR}/tools/mock-warehouse"
+if is_truthy "${BUILD_CORE_IMAGES}"; then
+  docker_build "${TDS_EDC_CONNECTOR_IMAGE}" "${ROOT_DIR}/services/edc-connector"
+  docker_build "${TDS_WALLET_SERVICE_IMAGE}" "${ROOT_DIR}/services/wallet-service"
+  docker_build "${TDS_IDENTITY_SERVICE_IMAGE}" "${ROOT_DIR}/services/identity-service"
+  docker_build "${TDS_FRONTEND_IMAGE}" "${ROOT_DIR}/apps/internal-console"
+  docker_build "${TDS_MOCK_WAREHOUSE_IMAGE}" "${ROOT_DIR}/tools/mock-warehouse"
+fi
 
 if is_truthy "${BUILD_ENTERPRISE_IMAGES}"; then
   echo "==> Building enterprise-space images"
@@ -105,6 +147,18 @@ if is_truthy "${BUILD_ENTERPRISE_IMAGES}"; then
   docker_build "${TDS_ENTERPRISE_FRONTEND_IMAGE}" \
     --build-arg "NEXT_PUBLIC_API_BASE_URL=${ENTERPRISE_PUBLIC_API_BASE_URL}" \
     -f "${ROOT_DIR}/apps/enterprise-space/frontend/Dockerfile" "${ROOT_DIR}"
+fi
+
+if is_truthy "${BUILD_MARKET_IMAGES}"; then
+  echo "==> Building market images"
+  (cd "${ROOT_DIR}/apps/market/backend" && mvn -q -DskipTests package)
+  docker_build "${TDS_MARKET_BACKEND_IMAGE}" "${ROOT_DIR}/apps/market/backend"
+  docker_build "${TDS_MARKET_ADMIN_FRONTEND_IMAGE}" \
+    --build-arg "NEXT_PUBLIC_API_BASE_URL=${MARKET_PUBLIC_API_BASE_URL}" \
+    "${ROOT_DIR}/apps/market/frontend"
+  docker_build "${TDS_MARKET_PORTAL_FRONTEND_IMAGE}" \
+    --build-arg "NEXT_PUBLIC_API_BASE_URL=${MARKET_PUBLIC_API_BASE_URL}" \
+    "${ROOT_DIR}/apps/market/portal-frontend"
 fi
 
 if is_truthy "${PUSH_BASE_IMAGES}"; then
@@ -118,14 +172,21 @@ if is_truthy "${PUSH_BASE_IMAGES}"; then
 fi
 
 echo "==> Pushing images"
-push_image "${TDS_EDC_CONNECTOR_IMAGE}"
-push_image "${TDS_WALLET_SERVICE_IMAGE}"
-push_image "${TDS_IDENTITY_SERVICE_IMAGE}"
-push_image "${TDS_FRONTEND_IMAGE}"
-push_image "${TDS_MOCK_WAREHOUSE_IMAGE}"
+if is_truthy "${BUILD_CORE_IMAGES}"; then
+  push_image "${TDS_EDC_CONNECTOR_IMAGE}"
+  push_image "${TDS_WALLET_SERVICE_IMAGE}"
+  push_image "${TDS_IDENTITY_SERVICE_IMAGE}"
+  push_image "${TDS_FRONTEND_IMAGE}"
+  push_image "${TDS_MOCK_WAREHOUSE_IMAGE}"
+fi
 if is_truthy "${BUILD_ENTERPRISE_IMAGES}"; then
   push_image "${TDS_ENTERPRISE_BACKEND_IMAGE}"
   push_image "${TDS_ENTERPRISE_FRONTEND_IMAGE}"
+fi
+if is_truthy "${BUILD_MARKET_IMAGES}"; then
+  push_image "${TDS_MARKET_BACKEND_IMAGE}"
+  push_image "${TDS_MARKET_ADMIN_FRONTEND_IMAGE}"
+  push_image "${TDS_MARKET_PORTAL_FRONTEND_IMAGE}"
 fi
 if is_truthy "${PUSH_BASE_IMAGES}"; then
   push_image "${TDS_MYSQL_IMAGE}"

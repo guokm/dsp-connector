@@ -14,18 +14,22 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.tds.market.domain.application.MarketRepository;
+import org.tds.market.domain.application.MarketSessionQuery;
+import org.tds.market.domain.application.MarketSubjectContextQuery;
 
 @Component
 public class MarketHeaderAuthenticationFilter extends OncePerRequestFilter {
     private final String serviceToken;
-    private final MarketRepository repository;
+    private final MarketSessionQuery sessionQuery;
+    private final MarketSubjectContextQuery subjectContextQuery;
 
     public MarketHeaderAuthenticationFilter(
             @Value("${tds.market.security.service-token:market-dev-service-token}") String serviceToken,
-            MarketRepository repository) {
+            MarketSessionQuery sessionQuery,
+            MarketSubjectContextQuery subjectContextQuery) {
         this.serviceToken = serviceToken;
-        this.repository = repository;
+        this.sessionQuery = sessionQuery;
+        this.subjectContextQuery = subjectContextQuery;
     }
 
     @Override
@@ -53,7 +57,7 @@ public class MarketHeaderAuthenticationFilter extends OncePerRequestFilter {
         if (!StringUtils.hasText(bearerToken)) {
             return null;
         }
-        var session = repository.sessionByToken(bearerToken);
+        var session = sessionQuery.sessionByToken(bearerToken);
         if (session == null || !"ACTIVE".equalsIgnoreCase(session.status())) {
             return null;
         }
@@ -63,7 +67,7 @@ public class MarketHeaderAuthenticationFilter extends OncePerRequestFilter {
         if ("acct-market-admin".equals(session.accountId())) {
             authorities.add(new SimpleGrantedAuthority("ROLE_PLATFORM_ADMIN"));
         }
-        var contexts = repository.contexts(session.accountId());
+        var contexts = subjectContextQuery.contexts(session.accountId());
         if (contexts.stream().flatMap(item -> item.roles().stream()).anyMatch("PERSONAL_DATA_CONSUMER"::equals)) {
             authorities.add(new SimpleGrantedAuthority("ROLE_PERSONAL_DATA_CONSUMER"));
         }

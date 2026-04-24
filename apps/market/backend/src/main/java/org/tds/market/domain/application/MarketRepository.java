@@ -24,6 +24,7 @@ import static org.tds.market.domain.model.MarketModels.Overview;
 import static org.tds.market.domain.model.MarketModels.PageResult;
 import static org.tds.market.domain.model.MarketModels.PartnerRelation;
 import static org.tds.market.domain.model.MarketModels.PlatformAccount;
+import static org.tds.market.domain.model.MarketModels.ProductionCapability;
 import static org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
 import static org.tds.market.domain.model.MarketModels.SubjectContext;
 
@@ -32,7 +33,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -49,17 +52,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
+import org.tds.market.domain.account.infrastructure.persistence.MarketAuthPersistence;
+import org.tds.market.domain.listing.infrastructure.persistence.MarketListingPersistence;
+import org.tds.market.domain.listing.infrastructure.persistence.MarketListingPersistence.ListingSource;
 import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrganizationRequest;
+import org.tds.market.domain.application.TrustedSpaceExchangeAdapter.DataExchangeCommand;
 import org.tds.market.domain.model.MarketModels.IssueStsRequest;
 import org.tds.market.domain.model.MarketModels.LoginRequest;
 import org.tds.market.domain.model.MarketModels.AuthSession;
 import org.tds.market.domain.model.MarketModels.RegisterAccountRequest;
+import org.tds.market.domain.order.infrastructure.persistence.MarketFlowPersistence;
+import org.tds.market.domain.order.infrastructure.persistence.MarketOrderPersistence;
 
 @Repository
-public class MarketRepository {
+public class MarketRepository implements MarketSessionQuery, MarketSubjectContextQuery {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final DateTimeFormatter REGISTRATION_CODE_FORMAT = DateTimeFormatter.ofPattern("yyMMdd");
     private final Map<String, PlatformAccount> accounts = new ConcurrentHashMap<>();
     private final Map<String, List<SubjectContext>> contexts = new ConcurrentHashMap<>();
     private final Map<String, Organization> organizations = new ConcurrentHashMap<>();
@@ -81,6 +91,11 @@ public class MarketRepository {
     private final Map<String, IdempotencyRecord> idempotencyRecords = new ConcurrentHashMap<>();
     private final Map<String, String> listingPayloadHashes = new ConcurrentHashMap<>();
     private final Map<String, AuthSession> sessions = new ConcurrentHashMap<>();
+    private TrustedSpaceExchangeAdapter trustedSpaceExchangeAdapter = new LocalTrustedSpaceExchangeAdapter();
+    private MarketAuthPersistence authPersistence;
+    private MarketListingPersistence listingPersistence;
+    private MarketOrderPersistence orderPersistence;
+    private MarketFlowPersistence flowPersistence;
     private JdbcTemplate jdbcTemplate;
 
     public MarketRepository() {
@@ -93,6 +108,33 @@ public class MarketRepository {
         if (countTable("market_listing", 0) == 0) {
             mirrorSeedToDatabase();
         }
+    }
+
+    @Autowired(required = false)
+    public void setTrustedSpaceExchangeAdapter(TrustedSpaceExchangeAdapter trustedSpaceExchangeAdapter) {
+        if (trustedSpaceExchangeAdapter != null) {
+            this.trustedSpaceExchangeAdapter = trustedSpaceExchangeAdapter;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setAuthPersistence(MarketAuthPersistence authPersistence) {
+        this.authPersistence = authPersistence;
+    }
+
+    @Autowired(required = false)
+    public void setListingPersistence(MarketListingPersistence listingPersistence) {
+        this.listingPersistence = listingPersistence;
+    }
+
+    @Autowired(required = false)
+    public void setOrderPersistence(MarketOrderPersistence orderPersistence) {
+        this.orderPersistence = orderPersistence;
+    }
+
+    @Autowired(required = false)
+    public void setFlowPersistence(MarketFlowPersistence flowPersistence) {
+        this.flowPersistence = flowPersistence;
     }
 
     public Overview overview() {
@@ -140,6 +182,7 @@ public class MarketRepository {
 
     public PlatformAccount registerAccount(RegisterAccountRequest request) {
         requireText(request.loginName(), "loginName is required");
+        verifyRegistrationCode(request.verificationCode());
         var accountId = "acct-" + normalize(request.loginName());
         var account = new PlatformAccount(
                 accountId,
@@ -177,6 +220,14 @@ public class MarketRepository {
         return account;
     }
 
+    private void verifyRegistrationCode(String verificationCode) {
+        var expectedCode = LocalDate.now().format(REGISTRATION_CODE_FORMAT);
+        var providedCode = firstText(verificationCode, expectedCode);
+        if (!expectedCode.equals(providedCode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "手机验证码不正确，请使用当前日期 yyMMdd");
+        }
+    }
+
     public PlatformAccount login(LoginRequest request) {
         requireText(request.loginName(), "loginName is required");
         var account = accounts.values().stream()
@@ -203,6 +254,9 @@ public class MarketRepository {
         if (!StringUtils.hasText(token)) {
             return null;
         }
+        if (mybatisAuthSourceOfTruth()) {
+            return authPersistence.sessionByToken(token);
+        }
         if (jdbcSourceOfTruth()) {
             var sessions = jdbcTemplate.query("""
                     SELECT session_id, account_id, token_fingerprint, status, issued_at, expires_at
@@ -219,6 +273,9 @@ public class MarketRepository {
     }
 
     public List<SubjectContext> contexts(String accountId) {
+        if (mybatisAuthSourceOfTruth()) {
+            return authPersistence.contexts(accountId);
+        }
         if (jdbcSourceOfTruth()) {
             return jdbcTemplate.query("""
                     SELECT context_id, subject_type, subject_org_id, display_name, connector_id, roles_json
@@ -328,7 +385,14 @@ public class MarketRepository {
                 "DELETE".equalsIgnoreCase(firstText(event.operation(), "UPSERT")) ? "OFFLINE" : "ACTIVE",
                 now);
         listings.put(listingId, listing);
-        mirrorListing(listing);
+        mirrorListing(listing, new ListingSource(
+                sourceSystem,
+                event.sourceTenantId(),
+                providerOrgId,
+                event.sourceAssetDraftId(),
+                event.sourcePublishOrderId(),
+                version,
+                payloadHash));
         var syncRecord = new ListingSyncRecord("sync-" + shortId(), event.sourceEventId(), event.schemaVersion(), sourceSystem,
                 event.sourceTenantId(), event.sourceAssetDraftId(), event.sourcePublishOrderId(), version, listingId, payloadHash, "SYNCED", null, now, now);
         listingSyncRecords.put(event.sourceEventId(), syncRecord);
@@ -390,6 +454,9 @@ public class MarketRepository {
     }
 
     public List<ListingSyncRecord> listingSyncRecords() {
+        if (mybatisListingSourceOfTruth()) {
+            return listingPersistence.syncRecords();
+        }
         if (jdbcSourceOfTruth()) {
             return jdbcTemplate.query("SELECT * FROM market_listing_sync_record ORDER BY received_at DESC", this::mapListingSyncRecord);
         }
@@ -399,6 +466,9 @@ public class MarketRepository {
     }
 
     public List<OutboxEvent> outboxEvents() {
+        if (mybatisOrderSourceOfTruth()) {
+            return orderPersistence.outboxEvents();
+        }
         if (jdbcSourceOfTruth()) {
             return jdbcTemplate.query("SELECT * FROM market_outbox_event ORDER BY created_at DESC", this::mapOutboxEvent);
         }
@@ -408,6 +478,9 @@ public class MarketRepository {
     }
 
     public List<RetryTask> retryTasks() {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.retryTasks();
+        }
         if (jdbcSourceOfTruth()) {
             return jdbcTemplate.query("SELECT * FROM market_retry_task ORDER BY created_at DESC", this::mapRetryTask);
         }
@@ -429,15 +502,108 @@ public class MarketRepository {
         counts.put("syncRecords", countTable("market_listing_sync_record", listingSyncRecords.size()));
         var retryable = retryTasks().stream().anyMatch(task -> "OPEN".equals(task.retryStatus()));
         var seeded = Number.class.cast(counts.get("listings")).longValue() > 0;
+        var persistenceMode = persistenceMode();
+        var productionCapabilities = productionCapabilities(persistenceMode, retryable);
+        var productionGaps = productionCapabilities.stream()
+                .filter(item -> !"READY".equals(item.status()))
+                .toList();
         return new FunctionalChecks(
-                jdbcSourceOfTruth() ? "mysql-jdbc-source-of-truth" : "memory-test-fixture",
-                jdbcSourceOfTruth() ? "schema.sql/init.sql applied through mysql profile" : "schema.sql/init.sql available for mysql profile",
+                persistenceMode,
+                mybatisAuthSourceOfTruth() || jdbcSourceOfTruth()
+                        ? "schema.sql/init.sql applied through mysql profile"
+                        : "schema.sql/init.sql available for mysql profile",
                 seeded ? "SEEDED" : "EMPTY",
                 "header principal + role matrix enabled",
+                "OIDC/JWT gateway seam recorded; production IdP integration required",
+                "personal and enterprise member subject contexts enabled",
+                "multi-enterprise Connector registry, health, DID challenge and VC lifecycle enabled",
+                "DID/VC/STS issue boundary enabled; production identity-service integration required",
                 "asset-published.v1 and membership-authorized.v1 enabled",
-                "mock adapter behind outbox/result handler",
+                "TrustedSpaceExchangeAdapter boundary enabled; production EDC adapter integration required",
                 retryable ? "RETRYABLE" : "READY",
+                productionCapabilities,
+                productionGaps,
                 counts);
+    }
+
+    public Map<String, Object> productionReadiness() {
+        var checks = functionalChecks();
+        var readiness = new LinkedHashMap<String, Object>();
+        readiness.put("architectureDocument", "PRODUCTION_DATA_MARKET_ARCHITECTURE.md");
+        readiness.put("summary", checks.productionGaps().isEmpty()
+                ? "READY"
+                : "INTEGRATION_REQUIRED");
+        readiness.put("persistenceMode", checks.persistenceMode());
+        readiness.put("ssoStatus", checks.ssoStatus());
+        readiness.put("accountCollaborationStatus", checks.accountCollaborationStatus());
+        readiness.put("connectorGovernanceStatus", checks.connectorGovernanceStatus());
+        readiness.put("identityIssuanceStatus", checks.identityIssuanceStatus());
+        readiness.put("trustedSpaceAdapterStatus", checks.trustedSpaceAdapterStatus());
+        readiness.put("linuxImagePublishStatus", "scripts/push-images-to-registry.sh requires Linux by default");
+        readiness.put("capabilities", checks.productionCapabilities());
+        readiness.put("gaps", checks.productionGaps());
+        readiness.put("counts", checks.counts());
+        return readiness;
+    }
+
+    private List<ProductionCapability> productionCapabilities(String persistenceMode, boolean retryable) {
+        return List.of(
+                new ProductionCapability(
+                        "MYSQL_PERSISTENCE",
+                        "市场 MySQL 持久化",
+                        "READY",
+                        persistenceMode,
+                        "生产环境继续使用 mysql profile 和 schema.sql/init.sql"),
+                new ProductionCapability(
+                        "MULTI_ENTERPRISE_CONNECTOR_GOVERNANCE",
+                        "多企业 Connector 管理",
+                        "READY",
+                        "Connector registry, health check, DID challenge, VC issue and status lifecycle",
+                        "接入生产 Connector 管理面后补充真实健康探测 SLA"),
+                new ProductionCapability(
+                        "ACCOUNT_COLLABORATION",
+                        "账号协同",
+                        "READY",
+                        "personal subject context plus enterprise membership-authorized.v1 sync",
+                        "接入 HR/SCIM 后补充离职回收和跨空间权限对账"),
+                new ProductionCapability(
+                        "ASSET_USE_FLOW",
+                        "资产上架和使用闭环",
+                        "READY",
+                        "enterprise asset sync, listing, order, STS, exchange, delivery and billing records",
+                        "生产压测后补充 SLA 和限流策略"),
+                new ProductionCapability(
+                        "OUTBOX_RETRY_AUDIT",
+                        "Outbox 重试和审计",
+                        "READY",
+                        retryable
+                                ? "market_outbox_event, open retry task, audit and billing ledgers"
+                                : "market_outbox_event, retry task, audit and billing ledgers",
+                        "接入统一 observability 后补充 traceId 贯穿"),
+                new ProductionCapability(
+                        "LINUX_IMAGE_PUBLISH",
+                        "Linux 镜像上传",
+                        "READY",
+                        "push-images-to-registry.sh requires Linux unless ALLOW_NON_LINUX_IMAGE_PUSH=1",
+                        "在 Linux CI 或发布机执行 ACR 登录、构建和 push"),
+                new ProductionCapability(
+                        "SSO_GATEWAY",
+                        "全系统 SSO 登录",
+                        "INTEGRATION_REQUIRED",
+                        "Market has bearer session and trusted-header seam",
+                        "接入生产 OIDC/JWT 网关、统一登出、token 刷新和租户映射"),
+                new ProductionCapability(
+                        "IDENTITY_SERVICE_ADAPTER",
+                        "identity-service 身份签发",
+                        "INTEGRATION_REQUIRED",
+                        "DID/VC/STS issue boundary is present in market service",
+                        "配置生产 identity-service endpoint、证书、密钥托管和签发审计"),
+                new ProductionCapability(
+                        "TRUSTED_SPACE_ADAPTER",
+                        "可信数据空间底座交换",
+                        "INTEGRATION_REQUIRED",
+                        "TrustedSpaceExchangeAdapter isolates STS and exchange calls behind outbox",
+                        "绑定生产 EDC 管理面、DSP 地址、policy/agreement 和 transfer result callback"));
     }
 
     public PageResult<Organization> organizations(String keyword) {
@@ -669,6 +835,10 @@ public class MarketRepository {
     }
 
     public PageResult<MarketListing> listings(String keyword, String status, String visibility) {
+        if (mybatisListingSourceOfTruth()) {
+            var items = listingPersistence.listings(keyword, status, visibility);
+            return new PageResult<>(items, items.size());
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("""
                     SELECT * FROM market_listing
@@ -697,6 +867,13 @@ public class MarketRepository {
     }
 
     public MarketListing listing(String listingId) {
+        if (mybatisListingSourceOfTruth()) {
+            var listing = listingPersistence.listingById(listingId);
+            if (listing != null) {
+                return listing;
+            }
+            throw new IllegalArgumentException("市场资产不存在：" + listingId);
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("SELECT * FROM market_listing WHERE listing_id = ?", this::mapListing, listingId);
             if (!items.isEmpty()) {
@@ -743,6 +920,7 @@ public class MarketRepository {
                 status,
                 LocalDateTime.now());
         listings.put(listingId, next);
+        mirrorListing(next);
         audit("acct-market-admin", current.providerOrgId(), operation, "LISTING", listingId, "SUCCESS",
                 "市场资产状态更新为 " + status);
         return next;
@@ -780,6 +958,7 @@ public class MarketRepository {
                     "ACTIVE",
                     now);
             listings.put(listingId, listing);
+            mirrorListing(listing);
         }
         audit("acct-market-admin", connector.ownerOrgId(), "CATALOG_SYNC", "CONNECTOR", connectorId, "SUCCESS",
                 "Connector Catalog 已同步");
@@ -794,6 +973,10 @@ public class MarketRepository {
     }
 
     public PageResult<MarketOrder> orders(String keyword) {
+        if (mybatisOrderSourceOfTruth()) {
+            var items = orderPersistence.orders(keyword);
+            return new PageResult<>(items, items.size());
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("""
                     SELECT * FROM market_order
@@ -814,6 +997,10 @@ public class MarketRepository {
 
     public PageResult<MarketOrder> ordersForAccount(String accountId, String keyword) {
         var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (mybatisOrderSourceOfTruth()) {
+            var items = orderPersistence.ordersForAccount(accountId, contextOrgIds, keyword);
+            return new PageResult<>(items, items.size());
+        }
         if (jdbcSourceOfTruth()) {
             var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
             var placeholders = orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
@@ -863,6 +1050,13 @@ public class MarketRepository {
     }
 
     public MarketOrder order(String orderId) {
+        if (mybatisOrderSourceOfTruth()) {
+            var order = orderPersistence.orderById(orderId);
+            if (order != null) {
+                return order;
+            }
+            throw new IllegalArgumentException("市场订单不存在：" + orderId);
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("SELECT * FROM market_order WHERE order_id = ?", this::mapOrder, orderId);
             if (!items.isEmpty()) {
@@ -950,10 +1144,18 @@ public class MarketRepository {
                 order.orderId(),
                 "connector:" + order.consumerConnectorId(),
                 "exchange:start"));
-        var next = copyOrder(order, order.approvalStatus(), "VALID", order.exchangeStatus(), order.billingStatus(), grant.grantId());
+        var grantActive = "ACTIVE".equalsIgnoreCase(grant.status());
+        var next = copyOrder(order, order.approvalStatus(), grantActive ? "VALID" : grant.status(),
+                order.exchangeStatus(), order.billingStatus(), grantActive ? grant.grantId() : order.stsGrantId());
         orders.put(orderId, next);
         mirrorOrder(next);
-        markOutboxRunning(orderId, "STS issued: " + grant.grantId());
+        if (grantActive) {
+            markOutboxRunning(orderId, "STS issued: " + grant.grantId());
+        } else if ("FAILED".equalsIgnoreCase(grant.status()) || "ERROR".equalsIgnoreCase(grant.status())) {
+            markOutboxFailed(orderId, "STS issue failed: " + grant.grantId());
+        } else {
+            markOutboxRunning(orderId, "STS issue " + grant.status() + ": " + grant.grantId());
+        }
         return grant;
     }
 
@@ -966,27 +1168,36 @@ public class MarketRepository {
         if (existing != null && "COMPLETED".equals(existing.exchangeStatus())) {
             return existing;
         }
-        var now = LocalDateTime.now();
         var commandKey = "exchange:" + orderId;
-        var execution = new ExchangeExecution(
-                existing == null ? "exec-" + shortId() : existing.executionId(),
+        var listing = listing(order.listingId());
+        var exchange = trustedSpaceExchangeAdapter.startDataExchange(new DataExchangeCommand(
                 order.orderId(),
-                "neg-" + shortId(),
-                "contract-" + shortId(),
-                "transfer-" + shortId(),
+                order.listingId(),
+                listing.assetId(),
                 order.providerConnectorId(),
                 order.consumerConnectorId(),
-                "COMPLETED",
-                null,
-                now,
-                now.plusSeconds(18));
+                order.stsGrantId(),
+                commandKey));
+        var execution = new ExchangeExecution(
+                existing == null ? firstText(exchange.executionId(), "exec-" + shortId()) : existing.executionId(),
+                order.orderId(),
+                exchange.negotiationId(),
+                exchange.contractAgreementId(),
+                exchange.transferId(),
+                order.providerConnectorId(),
+                order.consumerConnectorId(),
+                firstText(exchange.exchangeStatus(), "COMPLETED"),
+                exchange.errorMessage(),
+                exchange.startedAt(),
+                exchange.completedAt());
         executions.put(orderId, execution);
         mirrorExchange(execution);
-        var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), "COMPLETED", "SETTLED", order.stsGrantId());
+        var exchangeCompleted = "COMPLETED".equalsIgnoreCase(execution.exchangeStatus());
+        var next = copyOrder(order, order.approvalStatus(), order.trustStatus(),
+                execution.exchangeStatus(), exchangeCompleted ? "SETTLED" : order.billingStatus(), order.stsGrantId());
         orders.put(orderId, next);
         mirrorOrder(next);
-        var listing = listing(order.listingId());
-        if (!billingExists(orderId)) {
+        if (exchangeCompleted && !billingExists(orderId)) {
             var billing = new BillingRecord(
                     "bill-" + shortId(),
                     orderId,
@@ -1002,7 +1213,7 @@ public class MarketRepository {
             billings.add(billing);
             mirrorBilling(billing);
         }
-        if (!deliveryExists(orderId)) {
+        if (exchangeCompleted && !deliveryExists(orderId)) {
             var delivery = new DeliveryRecord(
                     "delivery-" + shortId(),
                     "DLV-" + orderId.toUpperCase(Locale.ROOT),
@@ -1016,9 +1227,14 @@ public class MarketRepository {
             deliveries.add(delivery);
             mirrorDelivery(delivery);
         }
-        markOutboxCompleted(orderId, "transfer completed: " + execution.transferId());
-        audit(order.applicantAccountId(), order.consumerOrgId(), "EXCHANGE_START", "MARKET_ORDER", orderId, "SUCCESS",
-                "交换完成，contract=" + execution.contractAgreementId() + ", transfer=" + execution.transferId());
+        if (exchangeCompleted) {
+            markOutboxCompleted(orderId, "transfer completed: " + execution.transferId());
+        } else {
+            markOutboxRunning(orderId, firstText(execution.errorMessage(), "transfer started: " + execution.transferId()));
+        }
+        audit(order.applicantAccountId(), order.consumerOrgId(), "EXCHANGE_START", "MARKET_ORDER", orderId,
+                exchangeCompleted ? "SUCCESS" : "PROCESSING",
+                firstText(exchange.responseSummary(), "交换状态=" + execution.exchangeStatus()));
         return execution;
     }
 
@@ -1157,8 +1373,10 @@ public class MarketRepository {
         requireText(request.subjectAccountId(), "subjectAccountId is required");
         requireText(request.audience(), "audience is required");
         requireText(request.scope(), "scope is required");
+        var issued = trustedSpaceExchangeAdapter.issueStsToken(request);
+        var issuedAt = issued.issuedAt() == null ? LocalDateTime.now() : issued.issuedAt();
         var grant = new StsGrantSnapshot(
-                "sts-" + shortId(),
+                firstText(issued.grantId(), "sts-" + shortId()),
                 request.subjectAccountId(),
                 firstText(request.subjectOrgId(), ""),
                 firstText(request.connectorId(), ""),
@@ -1167,20 +1385,24 @@ public class MarketRepository {
                 firstText(request.orderId(), ""),
                 request.audience(),
                 request.scope(),
-                UUID.randomUUID().toString().replace("-", "").substring(0, 12),
-                "ACTIVE",
-                LocalDateTime.now(),
-                LocalDateTime.now().plusMinutes(30));
+                firstText(issued.tokenFingerprint(), UUID.randomUUID().toString().replace("-", "").substring(0, 12)),
+                firstText(issued.status(), "ACTIVE"),
+                issuedAt,
+                issued.expiresAt() == null ? issuedAt.plusMinutes(30) : issued.expiresAt());
         stsGrants.put(grant.grantId(), grant);
         mirrorStsGrant(grant);
-        audit(request.subjectAccountId(), request.subjectOrgId(), "STS_ISSUE", "STS", grant.grantId(), "SUCCESS",
-                "签发 STS：" + request.scope());
+        var grantActive = "ACTIVE".equalsIgnoreCase(grant.status());
+        audit(request.subjectAccountId(), request.subjectOrgId(), "STS_ISSUE", "STS", grant.grantId(),
+                grantActive ? "SUCCESS" : grant.status(),
+                firstText(issued.responseSummary(), "签发 STS：" + request.scope()));
         return grant;
     }
 
     public StsGrantSnapshot introspectSts(String grantId) {
         StsGrantSnapshot grant = null;
-        if (jdbcSourceOfTruth()) {
+        if (mybatisFlowSourceOfTruth()) {
+            grant = flowPersistence.stsGrantById(grantId);
+        } else if (jdbcSourceOfTruth()) {
             var grants = jdbcTemplate.query("SELECT * FROM market_sts_grant WHERE grant_id = ?", this::mapStsGrant, grantId);
             if (!grants.isEmpty()) {
                 grant = grants.getFirst();
@@ -1218,6 +1440,9 @@ public class MarketRepository {
     }
 
     public List<StsGrantSnapshot> stsGrants() {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.stsGrants();
+        }
         if (jdbcSourceOfTruth()) {
             return jdbcTemplate.query("SELECT * FROM market_sts_grant ORDER BY issued_at DESC", this::mapStsGrant);
         }
@@ -1228,6 +1453,9 @@ public class MarketRepository {
 
     public List<StsGrantSnapshot> stsGrantsForAccount(String accountId) {
         var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.stsGrantsForAccount(accountId, contextOrgIds);
+        }
         if (jdbcSourceOfTruth()) {
             var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
             var args = new ArrayList<Object>();
@@ -1243,6 +1471,10 @@ public class MarketRepository {
     }
 
     public PageResult<BillingRecord> billings(String keyword) {
+        if (mybatisFlowSourceOfTruth()) {
+            var items = flowPersistence.billings(keyword);
+            return new PageResult<>(items, items.size());
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("""
                     SELECT * FROM market_billing_record
@@ -1263,6 +1495,10 @@ public class MarketRepository {
 
     public PageResult<BillingRecord> billingsForAccount(String accountId) {
         var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (mybatisFlowSourceOfTruth()) {
+            var items = flowPersistence.billingsForAccount(accountId, contextOrgIds);
+            return new PageResult<>(items, items.size());
+        }
         if (jdbcSourceOfTruth()) {
             var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
             var args = new ArrayList<Object>();
@@ -1317,6 +1553,10 @@ public class MarketRepository {
     }
 
     public PageResult<AuditRecord> audits(String keyword) {
+        if (mybatisFlowSourceOfTruth()) {
+            var items = flowPersistence.audits(keyword);
+            return new PageResult<>(items, items.size());
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("""
                     SELECT * FROM market_audit_record
@@ -1495,6 +1735,13 @@ public class MarketRepository {
     }
 
     private PlatformAccount account(String accountId) {
+        if (mybatisAuthSourceOfTruth()) {
+            var account = authPersistence.accountById(accountId);
+            if (account != null) {
+                return account;
+            }
+            throw new IllegalArgumentException("账号不存在：" + accountId);
+        }
         if (jdbcSourceOfTruth()) {
             var items = jdbcTemplate.query("""
                     SELECT account_id, login_name, phone, email, display_name, account_type, real_name_status, status
@@ -1539,6 +1786,54 @@ public class MarketRepository {
 
 
 
+    private boolean mybatisAuthSourceOfTruth() {
+        return authPersistence != null;
+    }
+
+    private boolean mybatisListingSourceOfTruth() {
+        return listingPersistence != null;
+    }
+
+    private boolean mybatisOrderSourceOfTruth() {
+        return orderPersistence != null;
+    }
+
+    private boolean mybatisFlowSourceOfTruth() {
+        return flowPersistence != null;
+    }
+
+    private String persistenceMode() {
+        if (mybatisAuthSourceOfTruth() && mybatisListingSourceOfTruth()
+                && mybatisOrderSourceOfTruth() && mybatisFlowSourceOfTruth()) {
+            return "mysql-mybatis-plus-auth-listing-order-flow-source-of-truth";
+        }
+        if (mybatisAuthSourceOfTruth() && mybatisListingSourceOfTruth() && mybatisOrderSourceOfTruth()) {
+            return "mysql-mybatis-plus-auth-listing-order-source-of-truth";
+        }
+        if (mybatisAuthSourceOfTruth() && mybatisListingSourceOfTruth()) {
+            return "mysql-mybatis-plus-auth-listing-source-of-truth";
+        }
+        if (mybatisAuthSourceOfTruth() && mybatisOrderSourceOfTruth()) {
+            return "mysql-mybatis-plus-auth-order-source-of-truth";
+        }
+        if (mybatisListingSourceOfTruth() && mybatisOrderSourceOfTruth()) {
+            return "mysql-mybatis-plus-listing-order-source-of-truth";
+        }
+        if (mybatisAuthSourceOfTruth()) {
+            return "mysql-mybatis-plus-auth-source-of-truth";
+        }
+        if (mybatisListingSourceOfTruth()) {
+            return "mysql-mybatis-plus-listing-source-of-truth";
+        }
+        if (mybatisOrderSourceOfTruth()) {
+            return "mysql-mybatis-plus-order-source-of-truth";
+        }
+        if (mybatisFlowSourceOfTruth()) {
+            return "mysql-mybatis-plus-flow-source-of-truth";
+        }
+        return jdbcSourceOfTruth() ? "mysql-jdbc-source-of-truth" : "memory-test-fixture";
+    }
+
     private boolean jdbcSourceOfTruth() {
         return jdbcTemplate != null;
     }
@@ -1556,6 +1851,9 @@ public class MarketRepository {
     }
 
     private ListingSyncRecord findListingSyncRecord(String sourceEventId) {
+        if (mybatisListingSourceOfTruth()) {
+            return listingPersistence.syncRecordByEventId(sourceEventId);
+        }
         if (!jdbcSourceOfTruth()) {
             return listingSyncRecords.get(sourceEventId);
         }
@@ -1564,6 +1862,9 @@ public class MarketRepository {
     }
 
     private int maxAssetVersion(String sourceAssetDraftId) {
+        if (mybatisListingSourceOfTruth()) {
+            return listingPersistence.maxAssetVersion(sourceAssetDraftId);
+        }
         if (!jdbcSourceOfTruth()) {
             return listingSyncRecords.values().stream()
                     .filter(item -> sourceAssetDraftId.equals(item.sourceAssetDraftId()))
@@ -1580,6 +1881,13 @@ public class MarketRepository {
     }
 
     private String lookupPayloadHash(String hashKey, String sourceAssetDraftId, int version) {
+        if (mybatisListingSourceOfTruth()) {
+            var hash = listingPersistence.payloadHash(sourceAssetDraftId, version);
+            if (StringUtils.hasText(hash)) {
+                listingPayloadHashes.put(hashKey, hash);
+            }
+            return hash;
+        }
         if (!jdbcSourceOfTruth()) {
             return listingPayloadHashes.get(hashKey);
         }
@@ -1596,6 +1904,9 @@ public class MarketRepository {
     }
 
     private IdempotencyRecord findIdempotencyRecord(String key) {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.idempotencyByKey(key);
+        }
         if (!jdbcSourceOfTruth()) {
             return idempotencyRecords.get(key);
         }
@@ -1615,6 +1926,9 @@ public class MarketRepository {
     }
 
     private boolean outboxExists(String commandKey) {
+        if (mybatisOrderSourceOfTruth()) {
+            return orderPersistence.outboxExists(commandKey);
+        }
         if (!jdbcSourceOfTruth()) {
             return outboxEvents.containsKey(commandKey);
         }
@@ -1626,6 +1940,9 @@ public class MarketRepository {
     }
 
     private OutboxEvent findOutboxByCommandKey(String commandKey) {
+        if (mybatisOrderSourceOfTruth()) {
+            return orderPersistence.outboxByCommandKey(commandKey);
+        }
         if (jdbcSourceOfTruth()) {
             var events = jdbcTemplate.query(
                     "SELECT * FROM market_outbox_event WHERE command_key = ?",
@@ -1637,20 +1954,26 @@ public class MarketRepository {
     }
 
     private StsGrantSnapshot findActiveGrantByOrderId(String orderId) {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.activeGrantByOrderId(orderId);
+        }
         if (jdbcSourceOfTruth()) {
             var grants = jdbcTemplate.query(
-                    "SELECT * FROM market_sts_grant WHERE order_id = ? AND status <> 'REVOKED' ORDER BY issued_at DESC",
+                    "SELECT * FROM market_sts_grant WHERE order_id = ? AND status = 'ACTIVE' ORDER BY issued_at DESC",
                     this::mapStsGrant,
                     orderId);
             return grants.isEmpty() ? null : grants.getFirst();
         }
         return stsGrants.values().stream()
-                .filter(item -> orderId.equals(item.orderId()) && !"REVOKED".equals(item.status()))
+                .filter(item -> orderId.equals(item.orderId()) && "ACTIVE".equalsIgnoreCase(item.status()))
                 .findFirst()
                 .orElse(null);
     }
 
     private ExchangeExecution findExchangeExecution(String orderId) {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.exchangeByOrderId(orderId);
+        }
         if (jdbcSourceOfTruth()) {
             var executions = jdbcTemplate.query(
                     """
@@ -1679,6 +2002,9 @@ public class MarketRepository {
     }
 
     private boolean billingExists(String orderId) {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.billingExists(orderId);
+        }
         if (jdbcSourceOfTruth()) {
             var count = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM market_billing_record WHERE order_id = ?",
@@ -1690,6 +2016,9 @@ public class MarketRepository {
     }
 
     private boolean deliveryExists(String orderId) {
+        if (mybatisFlowSourceOfTruth()) {
+            return flowPersistence.deliveryExists(orderId);
+        }
         if (jdbcSourceOfTruth()) {
             var count = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM market_delivery_record WHERE order_id = ?",
@@ -1944,7 +2273,7 @@ public class MarketRepository {
         sessions.values().forEach(this::mirrorSession);
         contexts.forEach((accountId, values) -> values.forEach(context -> mirrorSubjectContext(accountId, context)));
         connectors.values().forEach(this::mirrorConnector);
-        listings.values().forEach(this::mirrorListing);
+        listings.values().forEach(listing -> mirrorListing(listing));
         orders.values().forEach(this::mirrorOrder);
         stsGrants.values().forEach(this::mirrorStsGrant);
         billings.forEach(this::mirrorBilling);
@@ -1957,6 +2286,10 @@ public class MarketRepository {
     }
 
     private void mirrorAccount(PlatformAccount account) {
+        if (mybatisAuthSourceOfTruth()) {
+            authPersistence.saveAccount(account);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_account(account_id, login_name, phone, email, display_name, account_type, real_name_status, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -1965,6 +2298,10 @@ public class MarketRepository {
     }
 
     private void mirrorSession(AuthSession session) {
+        if (mybatisAuthSourceOfTruth()) {
+            authPersistence.saveSession(session);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_session(session_id, account_id, token_fingerprint, status, issued_at, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -1973,6 +2310,10 @@ public class MarketRepository {
     }
 
     private void mirrorSubjectContext(String accountId, SubjectContext context) {
+        if (mybatisAuthSourceOfTruth()) {
+            authPersistence.saveSubjectContext(accountId, context);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_subject_context(context_id, account_id, subject_type, subject_org_id, display_name, connector_id, roles_json, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
@@ -2004,6 +2345,14 @@ public class MarketRepository {
     }
 
     private void mirrorListing(MarketListing listing) {
+        mirrorListing(listing, null);
+    }
+
+    private void mirrorListing(MarketListing listing, ListingSource source) {
+        if (mybatisListingSourceOfTruth()) {
+            listingPersistence.saveListing(listing, source);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_listing(listing_id, global_asset_key, provider_org_id, provider_org_name, provider_connector_id, provider_did, asset_id, title, description, theme_domain, tags_json, sensitivity_level, sample_summary, field_summary_json, policy_summary, pricing_mode, apply_mode, visibility, listing_status, catalog_synced_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2012,6 +2361,10 @@ public class MarketRepository {
     }
 
     private void mirrorOrder(MarketOrder order) {
+        if (mybatisOrderSourceOfTruth()) {
+            orderPersistence.saveOrder(order);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_order(order_id, listing_id, asset_title, provider_org_id, provider_connector_id, consumer_subject_type, consumer_org_id, consumer_org_name, consumer_connector_id, applicant_account_id, applicant_name, usage_purpose, delivery_mode, approval_status, trust_status, exchange_status, billing_status, sts_grant_id, order_request_id, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2020,6 +2373,10 @@ public class MarketRepository {
     }
 
     private void mirrorExchange(ExchangeExecution execution) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveExchange(execution);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_exchange_execution(execution_id, order_id, command_key, negotiation_id, contract_agreement_id, transfer_id, provider_connector_id, consumer_connector_id, exchange_status, error_message, started_at, completed_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2028,6 +2385,10 @@ public class MarketRepository {
     }
 
     private void mirrorStsGrant(StsGrantSnapshot grant) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveStsGrant(grant);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_sts_grant(grant_id, subject_account_id, subject_org_id, connector_id, asset_id, listing_id, order_id, audience, scope, token_fingerprint, command_key, status, issued_at, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2045,6 +2406,10 @@ public class MarketRepository {
     }
 
     private void mirrorBilling(BillingRecord billing) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveBilling(billing);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_billing_record(billing_id, ledger_no, order_id, payer_subject_type, payer_org_id, payer_account_id, payee_org_id, amount, currency, billing_status, wallet_settlement_id, command_key, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2053,6 +2418,10 @@ public class MarketRepository {
     }
 
     private void mirrorDelivery(DeliveryRecord delivery) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveDelivery(delivery);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_delivery_record(delivery_id, delivery_no, order_id, listing_id, delivery_mode, delivery_status, workspace_url, command_key, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2061,6 +2430,10 @@ public class MarketRepository {
     }
 
     private void mirrorAudit(AuditRecord audit) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveAudit(audit);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_audit_record(audit_id, request_id, account_id, org_id, operation_type, business_type, business_id, result, detail, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2069,6 +2442,10 @@ public class MarketRepository {
     }
 
     private void mirrorListingSyncRecord(ListingSyncRecord record) {
+        if (mybatisListingSourceOfTruth()) {
+            listingPersistence.saveSyncRecord(record);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_listing_sync_record(sync_record_id, source_event_id, schema_version, source_system, source_tenant_id, source_asset_draft_id, source_publish_order_id, asset_version, listing_id, payload_hash, sync_status, error_message, received_at, processed_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2077,6 +2454,10 @@ public class MarketRepository {
     }
 
     private void mirrorOutbox(OutboxEvent event) {
+        if (mybatisOrderSourceOfTruth()) {
+            orderPersistence.saveOutbox(event);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_outbox_event(event_id, event_type, aggregate_type, aggregate_id, command_key, payload_json, status, retry_count, next_retry_at, error_message, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2085,6 +2466,10 @@ public class MarketRepository {
     }
 
     private void mirrorRetryTask(RetryTask task) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveRetryTask(task);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_retry_task(retry_task_id, event_id, command_key, task_type, retry_status, retry_count, error_message, created_at, next_retry_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2093,6 +2478,10 @@ public class MarketRepository {
     }
 
     private void mirrorIdempotency(IdempotencyRecord record) {
+        if (mybatisFlowSourceOfTruth()) {
+            flowPersistence.saveIdempotency(record);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_idempotency_record(idempotency_key, business_type, business_id, payload_hash, result_json, status, created_at, updated_at)
                 VALUES (?, ?, ?, ?, JSON_OBJECT('status', ?), ?, ?, ?)

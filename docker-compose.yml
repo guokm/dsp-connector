@@ -1,7 +1,7 @@
 services:
   # ── MySQL 审计库（audit_log + token_ledger）────────────────────────────────
   tds-mysql:
-    image: ${TDS_MYSQL_IMAGE:-mysql:8.3}
+    image: ${TDS_MYSQL_IMAGE:-mysql:8.4}
     container_name: tds-mysql
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-TDS_Change_Me_2024}"

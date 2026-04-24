@@ -1,6 +1,6 @@
 # Linux Docker Compose 部署文档
 
-本目录是生产 / 预发 Linux 服务器的最小部署包。部署包不再包含网关路由脚本，也不再提供额外部署脚本；所有服务统一由 `docker compose` 启动。
+本目录是生产 / 预发 Linux 服务器的最小部署包。所有服务统一由 `docker compose` 启动，`scripts/` 只保留环境校验、拉镜像和启动三个薄封装，避免部署步骤散落。
 
 ## 1. 部署内容
 
@@ -18,6 +18,9 @@
 10. Internal Console：底座内部控制台。
 11. Enterprise Backend：企业协同空间后端。
 12. Enterprise Frontend：企业协同空间前端。
+13. Market Backend：数据市场后端，默认 MySQL 持久化。
+14. Market Admin Frontend：数据市场后台管理端。
+15. Market Portal Frontend：数据市场用户端。
 
 ## 2. 目录文件
 
@@ -26,10 +29,15 @@
 3. `private-registry-images.env`：镜像推送脚本生成的镜像清单；存在时由打包脚本自动带入。
 4. `init.sql`：MySQL 初始化脚本；由打包脚本从 `infra/sql/init.sql` 带入。
 5. `conf/certs/`：联盟链证书和交易账户挂载目录。
+6. `scripts/verify-env.sh`：检查 `.env` 关键变量是否齐全。
+7. `scripts/pull-images.sh`：校验 `.env` 后拉取镜像。
+8. `scripts/start.sh`：校验 `.env` 后启动服务。
 
-## 3. 本地或 CI 构建并推送镜像
+## 3. Linux 构建机 / CI 构建并推送镜像
 
-在源码仓库根目录执行：
+镜像上传必须在 Linux 构建机、Linux CI runner 或生产发布机执行。`scripts/push-images-to-registry.sh` 默认会拒绝在 macOS 等非 Linux 环境推送，避免开发机误推生产镜像。开发机只允许在明确设置 `ALLOW_NON_LINUX_IMAGE_PUSH=1` 时做实验性 dry-run 或实验环境验证。
+
+在 Linux 机器的源码仓库根目录执行：
 
 ```bash
 PRIVATE_REGISTRY=registry.example.com \
@@ -37,10 +45,12 @@ PRIVATE_NAMESPACE=tds \
 IMAGE_TAG=v1.0.0 \
 TARGET_PLATFORM=linux/amd64 \
 ENTERPRISE_PUBLIC_API_BASE_URL=https://enterprise.example.com \
+MARKET_PUBLIC_API_BASE_URL=https://market.example.com \
 bash scripts/push-images-to-registry.sh
 ```
 
 脚本完成后会生成 `build/private-registry-images.env`。该文件会在生成部署包时自动复制进部署包。
+如果只需要补推基础镜像或刷新镜像清单，可设置 `BUILD_CORE_IMAGES=false BUILD_ENTERPRISE_IMAGES=false BUILD_MARKET_IMAGES=false`，避免重复构建业务镜像。
 
 ## 4. 生成部署包
 
@@ -137,13 +147,13 @@ docker login registry.example.com
 拉取镜像：
 
 ```bash
-docker compose --env-file .env -f docker-compose.yml pull
+bash scripts/pull-images.sh
 ```
 
 启动全部服务：
 
 ```bash
-docker compose --env-file .env -f docker-compose.yml up -d
+bash scripts/start.sh
 ```
 
 查看状态：
@@ -174,6 +184,10 @@ docker compose --env-file .env -f docker-compose.yml down
 curl -sf http://127.0.0.1:8088
 curl -sf http://127.0.0.1:3000/login
 curl -sf http://127.0.0.1:8096/actuator/health
+curl -sf http://127.0.0.1:8097/actuator/health
+curl -sf http://127.0.0.1:8097/swagger-ui.html
+curl -sf http://127.0.0.1:3001
+curl -sf http://127.0.0.1:3002
 curl -sf http://127.0.0.1:8091/actuator/health
 curl -sf http://127.0.0.1:8092/actuator/health
 curl -sf http://127.0.0.1:8181/api/check/health

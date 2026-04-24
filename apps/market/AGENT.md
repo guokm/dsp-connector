@@ -1,6 +1,6 @@
 # TDS 数据市场平台项目档案 (MARKET AGENT)
 
-> 更新时间：2026-04-23  
+> 更新时间：2026-04-24
 > 本文件是 `apps/market` 的长期上下文入口。凡是修改数据市场平台账号、组织、Connector、市场目录、订单、身份、账单、审计、前端路由或脚本，必须同步更新本文件。
 
 ## 1. 模块定位
@@ -29,7 +29,7 @@ apps/market
 
 ## 3. 当前实现范围
 
-后端当前使用内存仓库实现 V3.0 第一版闭环，便于快速演示和接口联调。它已经覆盖：
+后端当前保留内存模式用于快速演示，同时已接入 MyBatis-Plus / MySQL 持久化模式用于生产验证。它已经覆盖：
 
 1. 平台账号和代表身份上下文。
 2. 入驻企业、组织成员和伙伴关系。
@@ -40,7 +40,7 @@ apps/market
 7. 审计查询。
 8. public / portal / admin 语义 API facade：旧 `/api/data-market/*` 保持兼容，新用户端使用 `/api/data-market/public/*` 与 `/api/data-market/portal/*`，后台管理可使用 `/api/data-market/admin/*`。
 
-后续接生产数据库时，领域 API 和前端页面应保持兼容，把内存仓库替换为 MyBatis / MyBatis-Plus 持久化即可。
+生产部署默认应使用 `spring.profiles.active=mysql` 与 MyBatis-Plus 持久化；领域 API 和前端页面保持兼容。
 
 ## 4. 运行入口
 
@@ -70,6 +70,13 @@ bash apps/market/scripts/start-admin-frontend.sh
 bash apps/market/scripts/start-portal-frontend.sh
 bash apps/market/scripts/start-frontend.sh  # 兼容别名，指向后台管理端
 bash apps/market/scripts/verify.sh
+```
+
+后端 Swagger 入口：
+
+```text
+http://localhost:8097/swagger-ui.html
+http://localhost:8097/v3/api-docs
 ```
 
 ## 5. 业务硬规则

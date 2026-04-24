@@ -130,14 +130,15 @@ docker build -t tds-market-portal-frontend:local .
 
 ## 6. 后续生产硬化
 
-当前版本已具备首版生产化闭环的本地可验证实现；真实上线前仍建议继续补齐：
+当前版本已具备首版生产化闭环的本地可验证实现，根目录 `PRODUCTION_DATA_MARKET_ARCHITECTURE.md` 记录了生产架构图，`/api/data-market/admin/production-readiness` 会返回已具备能力和仍需生产接入的缺口。真实上线前仍建议继续补齐：
 
 1. 将 `tds.market.persistence.mode=mysql` 作为部署默认，并完成 MyBatis mapper 对所有核心表的读写切换。
-2. Redis/统一 IAM 接入，替换本地 bearer session demo 身份。
-3. identity-service / trusted-space 真实 VC、STS、Contract、Transfer adapter。
+2. Redis/统一 IAM/SSO 接入，替换本地 bearer session demo 身份，并完成 OIDC/JWT 网关、统一登出、token 刷新和租户映射。
+3. identity-service / trusted-space 真实 VC、STS、Contract、Transfer adapter，生产证书和密钥托管不得硬编码。
 4. wallet-service 真实账单、钱包和清结算对接。
 5. Connector management registry 与真实数仓 adapter。
-6. HA/K8s/备份恢复/生产监控。
+6. 镜像上传在 Linux 构建/发布机执行，使用 `scripts/push-images-to-registry.sh` 生成镜像清单后再打部署包。
+7. HA/K8s/备份恢复/生产监控。
 
 
 ## 7. 生产级最小闭环（MVP Production）

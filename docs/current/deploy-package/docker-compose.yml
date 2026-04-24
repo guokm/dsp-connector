@@ -350,6 +350,67 @@ services:
       - dsp-network
     restart: unless-stopped
 
+  tds-market-backend:
+    image: ${TDS_MARKET_BACKEND_IMAGE}
+    container_name: tds-market-backend
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_BACKEND_PORT:-8097}:8097"
+    environment:
+      SERVER_PORT: 8097
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: mysql
+      MARKET_DB_URL: jdbc:mysql://tds-mysql:3306/tds_market?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      MARKET_DB_USERNAME: root
+      MARKET_DB_PASSWORD: "${MYSQL_ROOT_PASSWORD}"
+      MARKET_SERVICE_TOKEN: "${MARKET_SERVICE_TOKEN:-market-dev-service-token}"
+      TDS_TRUSTED_SPACE_BASE_URL: http://tds-edc-connector:8182/api/management
+    depends_on:
+      tds-mysql:
+        condition: service_healthy
+      tds-edc-connector:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8097/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-market-admin-frontend:
+    image: ${TDS_MARKET_ADMIN_FRONTEND_IMAGE}
+    container_name: tds-market-admin-frontend
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_ADMIN_FRONTEND_PORT:-3001}:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      tds-market-backend:
+        condition: service_healthy
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-market-portal-frontend:
+    image: ${TDS_MARKET_PORTAL_FRONTEND_IMAGE}
+    container_name: tds-market-portal-frontend
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_PORTAL_FRONTEND_PORT:-3002}:3002"
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      tds-market-backend:
+        condition: service_healthy
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
   tds-consumer-postgres:
     image: ${TDS_POSTGRES_IMAGE}
     container_name: tds-consumer-postgres

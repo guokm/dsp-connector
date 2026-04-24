@@ -327,6 +327,10 @@ public class MarketApplicationService {
         return repository.functionalChecks();
     }
 
+    public Map<String, Object> productionReadiness() {
+        return repository.productionReadiness();
+    }
+
     public Map<String, Object> submitDraftForPrincipal(String accountId, Map<String, String> request) {
         return repository.submitDraftForPrincipal(accountId, request);
     }

@@ -2,12 +2,20 @@ package org.tds.market;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 import org.tds.market.domain.application.MarketApplicationService;
 import org.tds.market.domain.application.MarketRepository;
+import org.tds.market.domain.application.TrustedSpaceExchangeAdapter;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
+import org.tds.market.domain.model.MarketModels.ProductionCapability;
 import org.tds.market.domain.model.MarketModels.RegisterAccountRequest;
 
 class MarketApplicationTest {
@@ -53,7 +61,8 @@ class MarketApplicationTest {
                 "13800000003",
                 "wangwu@example.com",
                 "王五",
-                "PERSONAL"));
+                "PERSONAL",
+                LocalDate.now().format(DateTimeFormatter.ofPattern("yyMMdd"))));
         assertEquals("acct-wangwu", account.accountId());
         assertTrue(service.contexts(account.accountId()).stream().anyMatch(item -> item.subjectType().equals("PERSONAL")));
 
@@ -61,6 +70,19 @@ class MarketApplicationTest {
         assertNotNull(challenge);
         var connector = service.verifyConnectorChallenge("connector-a");
         assertEquals("VALID", connector.trustStatus());
+    }
+
+    @Test
+    void rejectsRegistrationWhenMobileVerificationCodeIsWrong() {
+        var service = service();
+
+        assertThrows(ResponseStatusException.class, () -> service.registerAccount(new RegisterAccountRequest(
+                "wrong-code-user",
+                "13800000099",
+                "wrong-code@example.com",
+                "验证码错误用户",
+                "PERSONAL",
+                "000000")));
     }
 
     @Test
@@ -84,6 +106,75 @@ class MarketApplicationTest {
         var execution = service.startExchange(order.orderId());
         assertEquals("COMPLETED", execution.exchangeStatus());
         assertTrue(service.functionalChecks().counts().containsKey("deliveries"));
+    }
+
+    @Test
+    void functionalChecksExposeProductionReadinessGaps() {
+        var service = service();
+        var checks = service.functionalChecks();
+
+        assertTrue(checks.ssoStatus().contains("OIDC"));
+        assertTrue(checks.accountCollaborationStatus().contains("enterprise member"));
+        assertTrue(checks.connectorGovernanceStatus().contains("Connector registry"));
+        assertTrue(checks.identityIssuanceStatus().contains("identity-service"));
+        assertTrue(checks.productionCapabilities().stream()
+                .map(ProductionCapability::capabilityCode)
+                .anyMatch("LINUX_IMAGE_PUBLISH"::equals));
+        assertTrue(checks.productionGaps().stream()
+                .map(ProductionCapability::capabilityCode)
+                .anyMatch("SSO_GATEWAY"::equals));
+        assertTrue(checks.productionGaps().stream()
+                .map(ProductionCapability::capabilityCode)
+                .anyMatch("IDENTITY_SERVICE_ADAPTER"::equals));
+        assertTrue(checks.productionGaps().stream()
+                .map(ProductionCapability::capabilityCode)
+                .anyMatch("TRUSTED_SPACE_ADAPTER"::equals));
+
+        var readiness = service.productionReadiness();
+        assertEquals("PRODUCTION_DATA_MARKET_ARCHITECTURE.md", readiness.get("architectureDocument"));
+        assertEquals("INTEGRATION_REQUIRED", readiness.get("summary"));
+    }
+
+    @Test
+    void failedStsAdapterResultDoesNotMarkOrderTrusted() {
+        var repository = new MarketRepository();
+        repository.setTrustedSpaceExchangeAdapter(new TrustedSpaceExchangeAdapter() {
+            @Override
+            public StsTokenIssue issueStsToken(org.tds.market.domain.model.MarketModels.IssueStsRequest request) {
+                var issuedAt = LocalDateTime.now();
+                return new StsTokenIssue(
+                        "sts-failed-test",
+                        "failed-token",
+                        "FAILED",
+                        issuedAt,
+                        issuedAt.plusMinutes(5),
+                        "adapter failed intentionally");
+            }
+
+            @Override
+            public DataExchangeStart startDataExchange(DataExchangeCommand command) {
+                throw new UnsupportedOperationException("exchange should not start after failed STS");
+            }
+        });
+        var service = new MarketApplicationService(repository);
+        var order = service.createOrder(new CreateOrderRequest(
+                "listing-device-health",
+                "PERSONAL",
+                "personal-lisi",
+                "connector-market-hosted",
+                "acct-lisi",
+                "失败 STS 适配器验证",
+                "MARKET_WORKSPACE"));
+        service.approveOrder(order.orderId());
+
+        var sts = service.issueStsForOrder(order.orderId());
+
+        assertEquals("FAILED", sts.status());
+        var current = service.order(order.orderId());
+        assertEquals("FAILED", current.trustStatus());
+        assertNull(current.stsGrantId());
+        assertTrue(service.outboxEvents().stream()
+                .anyMatch(item -> item.aggregateId().equals(order.orderId()) && "FAILED".equals(item.status())));
     }
 
     private MarketApplicationService service() {
