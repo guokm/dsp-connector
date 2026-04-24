@@ -1,6 +1,17 @@
 spring:
   application:
     name: tds-market-backend
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration
+  sql:
+    init:
+      mode: never
+  security:
+    user:
+      name: ${MARKET_BASIC_USER:market-admin}
+      password: ${MARKET_BASIC_PASSWORD:market-dev-password}
 
 server:
   port: 8097
@@ -21,9 +32,46 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+tds:
+  market:
+    persistence:
+      mode: memory
+      mysql-ready: true
+    security:
+      demo-mode: true
+      default-portal-account-id: acct-lisi
+      default-admin-account-id: acct-market-admin
+      service-token: ${MARKET_SERVICE_TOKEN:market-dev-service-token}
+    trusted-space:
+      mode: mock
+      consumer-connector-id: connector-market-hosted
+      base-url: ${TDS_TRUSTED_SPACE_BASE_URL:http://localhost:8182}
+
 info:
   app:
     name: tds-market-backend
     description: TDS 数据市场平台后端
     java: 21
     spring-boot: 3.4.7
+---
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  autoconfigure:
+    exclude: []
+  datasource:
+    url: ${MARKET_DB_URL:jdbc:mysql://127.0.0.1:3306/tds_market?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${MARKET_DB_USERNAME:root}
+    password: ${MARKET_DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/schema.sql
+      data-locations: classpath:sql/init.sql
+
+tds:
+  market:
+    persistence:
+      mode: mysql

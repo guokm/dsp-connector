@@ -1,0 +1,60 @@
+services:
+  market-mysql:
+    image: mysql:8.4
+    container_name: tds-market-mysql
+    environment:
+      MYSQL_DATABASE: tds_market
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: market
+      MYSQL_PASSWORD: market
+      TZ: Asia/Shanghai
+    ports:
+      - "3308:3306"
+    volumes:
+      - ./backend/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/src/main/resources/sql/init.sql:/docker-entrypoint-initdb.d/02-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  market-backend:
+    build: ./backend
+    container_name: tds-market-backend
+    depends_on:
+      market-mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      MARKET_DB_URL: jdbc:mysql://market-mysql:3306/tds_market?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      MARKET_DB_USERNAME: market
+      MARKET_DB_PASSWORD: market
+      MARKET_SERVICE_TOKEN: market-dev-service-token
+      TDS_TRUSTED_SPACE_BASE_URL: http://trusted-space-mock:8182
+    ports:
+      - "8097:8097"
+
+  market-admin-frontend:
+    build: ./frontend
+    container_name: tds-market-admin-frontend
+    depends_on:
+      - market-backend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8097
+      NEXT_PUBLIC_MARKET_ACCOUNT_ID: acct-market-admin
+      NEXT_PUBLIC_MARKET_ROLE: PLATFORM_ADMIN
+    ports:
+      - "3001:3001"
+
+  market-portal-frontend:
+    build: ./portal-frontend
+    container_name: tds-market-portal-frontend
+    depends_on:
+      - market-backend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8097
+      NEXT_PUBLIC_MARKET_ACCOUNT_ID: acct-lisi
+      NEXT_PUBLIC_MARKET_ROLE: PERSONAL_DATA_CONSUMER
+    ports:
+      - "3002:3002"

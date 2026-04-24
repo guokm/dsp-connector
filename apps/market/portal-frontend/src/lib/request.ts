@@ -7,6 +7,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
+  if (!headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${process.env.NEXT_PUBLIC_MARKET_TOKEN || "market-lisi-demo-token"}`);
+  }
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers,

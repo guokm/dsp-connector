@@ -1,5 +1,6 @@
 package org.tds.market.app.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,29 +24,32 @@ import org.tds.market.foundation.api.ApiResponse;
 @RequestMapping("/api/data-market")
 public class MarketController {
     private final MarketApplicationService marketService;
+    private final MarketRequestContext requestContext;
 
-    public MarketController(MarketApplicationService marketService) {
+    public MarketController(MarketApplicationService marketService, MarketRequestContext requestContext) {
         this.marketService = marketService;
+        this.requestContext = requestContext;
     }
 
     @GetMapping("/overview")
-    public ApiResponse<?> overview() {
+    public ApiResponse<?> overview(HttpServletRequest request) {
+        requestContext.requireAdmin(request);
         return ApiResponse.ok(marketService.overview());
     }
 
     @GetMapping("/accounts/me")
-    public ApiResponse<?> me() {
-        return ApiResponse.ok(marketService.currentAccount());
+    public ApiResponse<?> me(HttpServletRequest request) {
+        return ApiResponse.ok(marketService.accountById(requestContext.authenticatedAccountId()));
     }
 
     @PostMapping("/accounts/register")
     public ApiResponse<?> register(@RequestBody RegisterAccountRequest request) {
-        return ApiResponse.ok(marketService.registerAccount(request));
+        return ApiResponse.ok(marketService.registerAccountWithSession(request));
     }
 
     @PostMapping("/accounts/login")
     public ApiResponse<?> login(@RequestBody LoginRequest request) {
-        return ApiResponse.ok(marketService.login(request));
+        return ApiResponse.ok(marketService.loginWithSession(request));
     }
 
     @PostMapping("/accounts/logout")
@@ -54,8 +58,9 @@ public class MarketController {
     }
 
     @GetMapping("/accounts/me/contexts")
-    public ApiResponse<?> contexts(@RequestParam(defaultValue = "acct-market-admin") String accountId) {
-        return ApiResponse.ok(marketService.contexts(accountId));
+    public ApiResponse<?> contexts(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.contexts(requestContext.authenticatedAccountId()));
     }
 
     @PostMapping("/accounts/me/switch-context")
@@ -212,8 +217,8 @@ public class MarketController {
     }
 
     @PostMapping("/orders")
-    public ApiResponse<?> createOrder(@RequestBody CreateOrderRequest request) {
-        return ApiResponse.ok(marketService.createOrder(request));
+    public ApiResponse<?> createOrder(HttpServletRequest httpRequest, @RequestBody CreateOrderRequest request) {
+        return ApiResponse.ok(marketService.createOrderForPrincipal(requestContext.portalAccount(httpRequest), request));
     }
 
     @GetMapping("/orders/{orderId}")

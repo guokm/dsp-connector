@@ -19,7 +19,7 @@ require_source_text() {
   local pattern="$2"
   local description="$3"
 
-  if ! grep -R -E -q "$pattern" "$path"; then
+  if ! grep -R -E -q -- "$pattern" "$path"; then
     echo "[market] expected ${description} in ${path}" >&2
     exit 1
   fi
@@ -30,7 +30,7 @@ reject_source_text() {
   local pattern="$2"
   local description="$3"
 
-  if grep -R -E -n "$pattern" "$path"; then
+  if grep -R -E -n -- "$pattern" "$path"; then
     echo "[market] forbidden ${description} found in ${path}" >&2
     exit 1
   fi
@@ -49,6 +49,17 @@ echo "[market] backend tests"
 cd "$MARKET_DIR/backend"
 mvn test
 
+echo "[market] production artifacts"
+require_path "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "market MySQL schema"
+require_path "$MARKET_DIR/backend/src/main/resources/sql/init.sql" "market MySQL seed"
+require_source_text "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "market_account|market_listing|market_order|market_outbox_event|market_listing_sync_record" "production market schema tables"
+require_source_text "$MARKET_DIR/backend/src/main/java" "market.enterprise.asset-published.v1|syncEnterpriseAsset|market_outbox_event|OutboxEvent|FunctionalChecks" "enterprise sync and outbox implementation"
+require_source_text "$MARKET_DIR/backend/src/main/java" "assertNoPortalImpersonation|Authorization|X-Market-Service-Token|sessionByToken" "principal and integration security guard"
+reject_source_text "$MARKET_DIR/backend/src/test" "X-Market-Account-Id|X-Market-Role" "legacy spoofable header auth in tests"
+
+echo "[market] production demo flow"
+bash "$MARKET_DIR/scripts/demo-production-flow.sh"
+
 echo "[market] admin frontend contract"
 require_path "$MARKET_DIR/frontend/src/app/dashboard/page.tsx" "admin dashboard route"
 require_path "$MARKET_DIR/frontend/src/app/listings/page.tsx" "admin listings route"
@@ -66,6 +77,9 @@ npm run build
 
 echo "[market] portal frontend contract"
 require_path "$MARKET_DIR/portal-frontend/package.json" "portal frontend package"
+require_source_text "$MARKET_DIR/portal-frontend/package.json" "--port 3002" "portal frontend port split"
+require_source_text "$MARKET_DIR/frontend/src/lib/request.ts" "Authorization|Bearer" "admin auth headers"
+require_source_text "$MARKET_DIR/portal-frontend/src/lib/request.ts" "Authorization|Bearer" "portal auth headers"
 require_path "$MARKET_DIR/portal-frontend/src/app/page.tsx" "portal home route"
 require_path "$MARKET_DIR/portal-frontend/src/app/datasets/page.tsx" "portal datasets route"
 require_path "$MARKET_DIR/portal-frontend/src/app/datasets/[listingId]/page.tsx" "portal dataset detail dynamic route"

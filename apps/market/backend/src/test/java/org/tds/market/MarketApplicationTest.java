@@ -63,6 +63,29 @@ class MarketApplicationTest {
         assertEquals("VALID", connector.trustStatus());
     }
 
+    @Test
+    void approvedOrderUsesOutboxBeforeTrustedSpaceResult() {
+        var service = service();
+        var order = service.createOrder(new CreateOrderRequest(
+                "listing-device-health",
+                "PERSONAL",
+                "personal-lisi",
+                "connector-market-hosted",
+                "acct-lisi",
+                "个人设备状态研究",
+                "MARKET_WORKSPACE"));
+
+        var approved = service.approveOrder(order.orderId());
+        assertEquals("EXCHANGE_INTENT_CREATED", approved.exchangeStatus());
+        assertTrue(service.outboxEvents().stream().anyMatch(item -> item.aggregateId().equals(order.orderId())));
+
+        var sts = service.issueStsForOrder(order.orderId());
+        assertEquals("ACTIVE", sts.status());
+        var execution = service.startExchange(order.orderId());
+        assertEquals("COMPLETED", execution.exchangeStatus());
+        assertTrue(service.functionalChecks().counts().containsKey("deliveries"));
+    }
+
     private MarketApplicationService service() {
         return new MarketApplicationService(new MarketRepository());
     }

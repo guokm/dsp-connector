@@ -128,13 +128,49 @@ cd apps/market/portal-frontend
 docker build -t tds-market-portal-frontend:local .
 ```
 
-## 6. 后续生产化
+## 6. 后续生产硬化
 
-当前后端使用内存仓库，适合演示和联调。生产化时建议补齐：
+当前版本已具备首版生产化闭环的本地可验证实现；真实上线前仍建议继续补齐：
 
-1. MySQL 表结构和 MyBatis / MyBatis-Plus repository。
-2. Redis 会话和幂等。
-3. 平台统一账号真实认证与 portal / admin 权限隔离。
-4. identity-service VC / STS 真实调用。
-5. wallet-service 账单与分账真实调用。
-6. Connector management client registry。
+1. 将 `tds.market.persistence.mode=mysql` 作为部署默认，并完成 MyBatis mapper 对所有核心表的读写切换。
+2. Redis/统一 IAM 接入，替换本地 bearer session demo 身份。
+3. identity-service / trusted-space 真实 VC、STS、Contract、Transfer adapter。
+4. wallet-service 真实账单、钱包和清结算对接。
+5. Connector management registry 与真实数仓 adapter。
+6. HA/K8s/备份恢复/生产监控。
+
+
+## 7. 生产级最小闭环（MVP Production）
+
+本应用已补齐 V3.0 数据市场首版生产化闭环的本地可验证实现：
+
+- `backend/src/main/resources/sql/schema.sql` / `init.sql`：MySQL 8 兼容核心表结构与种子数据，覆盖账号、会话、主体上下文、企业同步记录、Listing、订单、交换执行、交付、VC/STS、账单展示台账、审计、Outbox、Retry、幂等。
+- `application.yml`：默认 memory demo 模式可直接运行；`SPRING_PROFILES_ACTIVE=mysql` 使用 MySQL profile 和 SQL 初始化。
+- Portal / Admin API 统一使用 `Authorization: Bearer <market-session-token>`，后端从 `market_session` 读取当前登录账号，拒绝通过 query/body `accountId` 冒充其他账号。
+- 本地开发默认种子会话：
+  - 管理员：`market-admin-demo-token`
+  - 用户端：`market-lisi-demo-token`
+- Enterprise sync API：
+  - `POST /api/data-market/integration/enterprise/assets/sync` 接收 `market.enterprise.asset-published.v1`。
+  - `POST /api/data-market/integration/enterprise/memberships/sync` 接收 `market.enterprise.membership-authorized.v1`。
+  - 需要 `X-Market-Service-Token`，默认 `market-dev-service-token`。
+- Trusted-space 首版采用 mock adapter 语义：订单审批先写 exchange intent + outbox；STS/transfer 结果通过幂等 handler 更新 exchange、delivery、billing、audit。
+- 管理端与用户端端口已拆分：Admin `3001`，Portal `3002`。
+
+本地验证：
+
+```bash
+bash apps/market/scripts/verify.sh
+bash apps/market/scripts/demo-production-flow.sh
+# 如需跳过 docker MySQL 合同验证：
+MARKET_SKIP_MYSQL_CONTRACT=1 bash apps/market/scripts/demo-production-flow.sh
+```
+
+可选容器依赖：
+
+```bash
+cd apps/market
+docker compose up --build
+```
+
+> 当前实现保持真实数仓/Connector 替换点，但不接真实数仓、不做真实资金清结算；接入真实 adapter 时应保持 `market_order`、`market_sts_grant`、`market_exchange_execution`、`market_delivery_record`、`market_audit_record`、`market_billing_record` 的核心流程不变。

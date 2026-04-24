@@ -19,7 +19,7 @@ public class MarketPublicController {
 
     @GetMapping("/overview")
     public ApiResponse<?> overview() {
-        return ApiResponse.ok(marketService.overview());
+        return ApiResponse.ok(marketService.publicOverview());
     }
 
     @GetMapping("/listings")
@@ -29,6 +29,6 @@ public class MarketPublicController {
 
     @GetMapping("/listings/{listingId}")
     public ApiResponse<?> listing(@PathVariable String listingId) {
-        return ApiResponse.ok(marketService.listing(listingId));
+        return ApiResponse.ok(marketService.publicListing(listingId));
     }
 }

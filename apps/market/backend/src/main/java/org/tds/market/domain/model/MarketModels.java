@@ -249,6 +249,129 @@ public final class MarketModels {
             String deliveryMode) {
     }
 
+
+    public record DeliveryRecord(
+            String deliveryId,
+            String deliveryNo,
+            String orderId,
+            String listingId,
+            String deliveryMode,
+            String deliveryStatus,
+            String workspaceUrl,
+            String commandKey,
+            LocalDateTime createdAt) {
+    }
+
+    public record ListingSyncRecord(
+            String syncRecordId,
+            String sourceEventId,
+            String schemaVersion,
+            String sourceSystem,
+            String sourceTenantId,
+            String sourceAssetDraftId,
+            String sourcePublishOrderId,
+            Integer assetVersion,
+            String listingId,
+            String payloadHash,
+            String syncStatus,
+            String errorMessage,
+            LocalDateTime receivedAt,
+            LocalDateTime processedAt) {
+    }
+
+    public record OutboxEvent(
+            String eventId,
+            String eventType,
+            String aggregateType,
+            String aggregateId,
+            String commandKey,
+            Map<String, Object> payload,
+            String status,
+            int retryCount,
+            LocalDateTime nextRetryAt,
+            String errorMessage,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+    }
+
+    public record RetryTask(
+            String retryTaskId,
+            String eventId,
+            String commandKey,
+            String taskType,
+            String retryStatus,
+            int retryCount,
+            String errorMessage,
+            LocalDateTime createdAt,
+            LocalDateTime nextRetryAt) {
+    }
+
+    public record IdempotencyRecord(
+            String idempotencyKey,
+            String businessType,
+            String businessId,
+            String payloadHash,
+            String status,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+    }
+
+    public record EnterpriseAssetPublishedEvent(
+            String schemaVersion,
+            String sourceEventId,
+            String eventTime,
+            String sourceTenantId,
+            String sourceOrgId,
+            String sourceAssetDraftId,
+            String sourcePublishOrderId,
+            Integer assetVersion,
+            String operation,
+            Map<String, Object> listing) {
+    }
+
+    public record EnterpriseMembershipAuthorizedEvent(
+            String schemaVersion,
+            String sourceEventId,
+            String eventTime,
+            String sourceTenantId,
+            String sourceOrgId,
+            String subjectType,
+            String sourceUserId,
+            String marketAccountId,
+            List<String> roles,
+            String operation,
+            String validFrom,
+            String validTo) {
+    }
+
+    public record EnterpriseSyncResult(
+            String sourceEventId,
+            String status,
+            String listingId,
+            String syncRecordId,
+            String message) {
+    }
+
+    public record AuthSession(
+            String sessionId,
+            String accountId,
+            String tokenFingerprint,
+            String status,
+            LocalDateTime issuedAt,
+            LocalDateTime expiresAt) {
+    }
+
+    public record FunctionalChecks(
+            String persistenceMode,
+            String schemaStatus,
+            String seedStatus,
+            String authStatus,
+            String enterpriseSyncStatus,
+            String trustedSpaceAdapterStatus,
+            String outboxStatus,
+            Map<String, Object> counts) {
+    }
+
     public record IssueStsRequest(
             String subjectAccountId,
             String subjectOrgId,

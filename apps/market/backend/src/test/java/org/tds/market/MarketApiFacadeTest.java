@@ -1,46 +1,44 @@
 package org.tds.market;
 
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.tds.market.app.web.MarketAdminController;
-import org.tds.market.app.web.MarketController;
-import org.tds.market.app.web.MarketPortalController;
-import org.tds.market.app.web.MarketPublicController;
-import org.tds.market.domain.application.MarketApplicationService;
-import org.tds.market.domain.application.MarketRepository;
+import org.tds.market.app.bootstrap.MarketApplication;
 
+@SpringBootTest(classes = MarketApplication.class)
+@AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class MarketApiFacadeTest {
-    private MockMvc mockMvc;
+    private static final String ADMIN_TOKEN = "Bearer market-admin-demo-token";
+    private static final String USER_TOKEN = "Bearer market-lisi-demo-token";
 
-    @BeforeEach
-    void setUp() {
-        var service = new MarketApplicationService(new MarketRepository());
-        this.mockMvc = MockMvcBuilders.standaloneSetup(
-                        new MarketController(service),
-                        new MarketPublicController(service),
-                        new MarketPortalController(service),
-                        new MarketAdminController(service))
-                .build();
-    }
+    @Autowired
+    private MockMvc mockMvc;
 
     @Test
     void keepsLegacyDataMarketApiAvailable() throws Exception {
-        mockMvc.perform(get("/api/data-market/overview"))
+        mockMvc.perform(get("/api/data-market/overview")
+                        .header("Authorization", ADMIN_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
-                .andExpect(jsonPath("$.data.metrics.length()", greaterThanOrEqualTo(3)));
+                .andExpect(jsonPath("$.data.metrics.length()", greaterThanOrEqualTo(3)))
+                .andExpect(jsonPath("$.data.hotListings.length()", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.recentOrders.length()", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.connectorHealth.length()", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.auditTrail.length()", greaterThanOrEqualTo(1)));
     }
 
     @Test
@@ -52,12 +50,14 @@ class MarketApiFacadeTest {
                 .andExpect(jsonPath("$.data.records[*].visibility", hasItem("PUBLIC")))
                 .andExpect(jsonPath("$.data.records[*].visibility", not(hasItem("ENTERPRISE_ONLY"))));
 
-        mockMvc.perform(get("/api/data-market/portal/orders"))
+        mockMvc.perform(get("/api/data-market/portal/orders")
+                        .header("Authorization", USER_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
                 .andExpect(jsonPath("$.data.records").isArray());
 
-        mockMvc.perform(get("/api/data-market/admin/connectors"))
+        mockMvc.perform(get("/api/data-market/admin/connectors")
+                        .header("Authorization", ADMIN_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
                 .andExpect(jsonPath("$.data.records.length()", greaterThanOrEqualTo(4)));
@@ -66,6 +66,7 @@ class MarketApiFacadeTest {
     @Test
     void portalOrderAndDraftActionsUsePortalNamespace() throws Exception {
         mockMvc.perform(post("/api/data-market/portal/orders")
+                        .header("Authorization", USER_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -73,16 +74,18 @@ class MarketApiFacadeTest {
                                   "consumerSubjectType":"PERSONAL",
                                   "consumerOrgId":"personal-lisi",
                                   "consumerConnectorId":"connector-market-hosted",
-                                  "applicantAccountId":"acct-lisi",
+                                  "applicantAccountId":"acct-market-admin",
                                   "usagePurpose":"用户端申请资产",
                                   "deliveryMode":"MARKET_WORKSPACE"
                                 }
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
+                .andExpect(jsonPath("$.data.applicantAccountId", is("acct-lisi")))
                 .andExpect(jsonPath("$.data.approvalStatus", is("SUBMITTED")));
 
         mockMvc.perform(post("/api/data-market/portal/drafts")
+                        .header("Authorization", USER_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -95,5 +98,96 @@ class MarketApiFacadeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
                 .andExpect(jsonPath("$.data.draftStatus", is("SUBMITTED")));
+    }
+
+    @Test
+    void portalAndAdminRequireAuthenticatedBearerTokens() throws Exception {
+        mockMvc.perform(get("/api/data-market/portal/orders"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/data-market/overview"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/data-market/admin/connectors")
+                        .header("Authorization", USER_TOKEN))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void portalPrincipalPreventsAccountIdImpersonation() throws Exception {
+        mockMvc.perform(get("/api/data-market/portal/orders")
+                        .header("Authorization", USER_TOKEN)
+                        .param("accountId", "acct-zhangsan"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code", is("403")));
+
+        mockMvc.perform(get("/api/data-market/portal/orders")
+                        .header("Authorization", USER_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code", is("0")));
+    }
+
+    @Test
+    void enterpriseSyncAndOutboxFlowAreIdempotent() throws Exception {
+        var event = """
+                {
+                  "schemaVersion":"market.enterprise.asset-published.v1",
+                  "sourceEventId":"evt-test-asset-001",
+                  "eventTime":"2026-04-23T13:00:00Z",
+                  "sourceTenantId":"tenant-a",
+                  "sourceOrgId":"org-a",
+                  "sourceAssetDraftId":"asset-test-published",
+                  "sourcePublishOrderId":"publish-test-001",
+                  "assetVersion":1,
+                  "operation":"UPSERT",
+                  "listing":{
+                    "title":"企业协同测试资产",
+                    "summary":"审批后同步到市场的测试资产",
+                    "category":"协同测试",
+                    "tags":["enterprise-space","sync"],
+                    "visibility":"PUBLIC",
+                    "pricingMode":"DISPLAY_LEDGER_ONLY",
+                    "connectorId":"connector-a",
+                    "providerDid":"did:tds:connector-a"
+                  }
+                }
+                """;
+
+        mockMvc.perform(post("/api/data-market/integration/enterprise/assets/sync")
+                        .header("X-Market-Service-Token", "market-dev-service-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(event))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status", is("SYNCED")))
+                .andExpect(jsonPath("$.data.listingId", is("listing-asset-test-published")));
+
+        mockMvc.perform(post("/api/data-market/integration/enterprise/assets/sync")
+                        .header("X-Market-Service-Token", "market-dev-service-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(event))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.message", is("duplicate event replay")));
+
+        mockMvc.perform(post("/api/data-market/portal/orders")
+                        .header("Authorization", USER_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "listingId":"listing-asset-test-published",
+                                  "consumerSubjectType":"PERSONAL",
+                                  "consumerOrgId":"personal-lisi",
+                                  "consumerConnectorId":"connector-market-hosted",
+                                  "applicantAccountId":"acct-zhangsan",
+                                  "usagePurpose":"验证 principal 覆盖申请人",
+                                  "deliveryMode":"MARKET_WORKSPACE"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.applicantAccountId", is("acct-lisi")));
+
+        mockMvc.perform(get("/api/data-market/admin/functional-checks")
+                        .header("Authorization", ADMIN_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enterpriseSyncStatus", is("asset-published.v1 and membership-authorized.v1 enabled")));
     }
 }

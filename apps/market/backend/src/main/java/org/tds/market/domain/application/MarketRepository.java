@@ -4,6 +4,15 @@ import static org.tds.market.domain.model.MarketModels.AuditRecord;
 import static org.tds.market.domain.model.MarketModels.BillingRecord;
 import static org.tds.market.domain.model.MarketModels.ConnectorHealthRecord;
 import static org.tds.market.domain.model.MarketModels.CredentialSnapshot;
+import static org.tds.market.domain.model.MarketModels.RetryTask;
+import static org.tds.market.domain.model.MarketModels.OutboxEvent;
+import static org.tds.market.domain.model.MarketModels.ListingSyncRecord;
+import static org.tds.market.domain.model.MarketModels.IdempotencyRecord;
+import static org.tds.market.domain.model.MarketModels.FunctionalChecks;
+import static org.tds.market.domain.model.MarketModels.EnterpriseSyncResult;
+import static org.tds.market.domain.model.MarketModels.EnterpriseMembershipAuthorizedEvent;
+import static org.tds.market.domain.model.MarketModels.EnterpriseAssetPublishedEvent;
+import static org.tds.market.domain.model.MarketModels.DeliveryRecord;
 import static org.tds.market.domain.model.MarketModels.ExchangeExecution;
 import static org.tds.market.domain.model.MarketModels.MarketConnector;
 import static org.tds.market.domain.model.MarketModels.MarketListing;
@@ -18,7 +27,11 @@ import static org.tds.market.domain.model.MarketModels.PlatformAccount;
 import static org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
 import static org.tds.market.domain.model.MarketModels.SubjectContext;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -29,17 +42,24 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
 import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrganizationRequest;
 import org.tds.market.domain.model.MarketModels.IssueStsRequest;
 import org.tds.market.domain.model.MarketModels.LoginRequest;
+import org.tds.market.domain.model.MarketModels.AuthSession;
 import org.tds.market.domain.model.MarketModels.RegisterAccountRequest;
 
 @Repository
 public class MarketRepository {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private final Map<String, PlatformAccount> accounts = new ConcurrentHashMap<>();
     private final Map<String, List<SubjectContext>> contexts = new ConcurrentHashMap<>();
     private final Map<String, Organization> organizations = new ConcurrentHashMap<>();
@@ -53,10 +73,26 @@ public class MarketRepository {
     private final List<CredentialSnapshot> credentials = new ArrayList<>();
     private final Map<String, StsGrantSnapshot> stsGrants = new ConcurrentHashMap<>();
     private final List<BillingRecord> billings = new ArrayList<>();
+    private final List<DeliveryRecord> deliveries = new ArrayList<>();
     private final List<AuditRecord> audits = new ArrayList<>();
+    private final Map<String, ListingSyncRecord> listingSyncRecords = new ConcurrentHashMap<>();
+    private final Map<String, OutboxEvent> outboxEvents = new ConcurrentHashMap<>();
+    private final Map<String, RetryTask> retryTasks = new ConcurrentHashMap<>();
+    private final Map<String, IdempotencyRecord> idempotencyRecords = new ConcurrentHashMap<>();
+    private final Map<String, String> listingPayloadHashes = new ConcurrentHashMap<>();
+    private final Map<String, AuthSession> sessions = new ConcurrentHashMap<>();
+    private JdbcTemplate jdbcTemplate;
 
     public MarketRepository() {
         seed();
+    }
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+        if (countTable("market_listing", 0) == 0) {
+            mirrorSeedToDatabase();
+        }
     }
 
     public Overview overview() {
@@ -84,8 +120,18 @@ public class MarketRepository {
                         .toList());
     }
 
+    public Map<String, Object> publicOverview() {
+        var publicListings = publicListings(null).records();
+        return new LinkedHashMap<>(Map.of(
+                "metrics", List.of(
+                        new MetricCard("公开资产", String.valueOf(publicListings.size()), "可直接浏览", "PUBLIC"),
+                        new MetricCard("入驻企业", String.valueOf(countOrganizations("ENTERPRISE")), "企业同步投影", "ACTIVE"),
+                        new MetricCard("在线 Connector", String.valueOf(countConnectors("ACTIVE")), "可信交换可用", "ONLINE")),
+                "featuredListings", publicListings.stream().limit(6).toList()));
+    }
+
     public PlatformAccount currentAccount() {
-        return accounts.get("acct-market-admin");
+        return accountById("acct-market-admin");
     }
 
     public PlatformAccount accountById(String accountId) {
@@ -105,6 +151,7 @@ public class MarketRepository {
                 "UNVERIFIED",
                 "ACTIVE");
         accounts.put(accountId, account);
+        mirrorAccount(account);
         var personalOrgId = "personal-" + normalize(request.loginName());
         organizations.putIfAbsent(personalOrgId, new Organization(
                 personalOrgId,
@@ -117,13 +164,15 @@ public class MarketRepository {
                 "ACTIVE",
                 LocalDateTime.now()));
         memberships.add(new OrganizationMembership(accountId, personalOrgId, "OWNER", "SELF_PERSONAL", "ACTIVE", LocalDateTime.now()));
-        contexts.put(accountId, new ArrayList<>(List.of(new SubjectContext(
+        var personalContext = new SubjectContext(
                 "ctx-" + personalOrgId,
                 "PERSONAL",
                 personalOrgId,
                 account.displayName() + "个人",
                 "connector-market-hosted",
-                List.of("PERSONAL_DATA_CONSUMER")))));
+                List.of("PERSONAL_DATA_CONSUMER"));
+        contexts.put(accountId, new ArrayList<>(List.of(personalContext)));
+        mirrorSubjectContext(accountId, personalContext);
         audit(accountId, personalOrgId, "ACCOUNT_REGISTER", "ACCOUNT", accountId, "SUCCESS", "平台注册账号：" + account.displayName());
         return account;
     }
@@ -138,8 +187,257 @@ public class MarketRepository {
         return account;
     }
 
+    public Map<String, Object> registerAccountWithSession(RegisterAccountRequest request) {
+        var account = registerAccount(request);
+        var session = createSession(account.accountId(), null);
+        return authPayload(account, session);
+    }
+
+    public Map<String, Object> loginWithSession(LoginRequest request) {
+        var account = login(request);
+        var session = createSession(account.accountId(), null);
+        return authPayload(account, session);
+    }
+
+    public AuthSession sessionByToken(String token) {
+        if (!StringUtils.hasText(token)) {
+            return null;
+        }
+        if (jdbcSourceOfTruth()) {
+            var sessions = jdbcTemplate.query("""
+                    SELECT session_id, account_id, token_fingerprint, status, issued_at, expires_at
+                    FROM market_session
+                    WHERE token_fingerprint = ?
+                    ORDER BY issued_at DESC
+                    """, this::mapSession, token);
+            return sessions.isEmpty() ? null : sessions.getFirst();
+        }
+        return sessions.values().stream()
+                .filter(item -> token.equals(item.tokenFingerprint()))
+                .findFirst()
+                .orElse(null);
+    }
+
     public List<SubjectContext> contexts(String accountId) {
+        if (jdbcSourceOfTruth()) {
+            return jdbcTemplate.query("""
+                    SELECT context_id, subject_type, subject_org_id, display_name, connector_id, roles_json
+                    FROM market_subject_context
+                    WHERE account_id = ? AND status = 'ACTIVE'
+                    ORDER BY context_id
+                    """, (rs, rowNum) -> new SubjectContext(
+                    rs.getString("context_id"),
+                    rs.getString("subject_type"),
+                    rs.getString("subject_org_id"),
+                    rs.getString("display_name"),
+                    rs.getString("connector_id"),
+                    jsonStringArray(rs.getString("roles_json"))), accountId);
+        }
         return contexts.getOrDefault(accountId, List.of());
+    }
+
+
+    public PlatformAccount principalAccount(String accountId, String fallbackAccountId) {
+        var resolved = firstText(accountId, fallbackAccountId);
+        return account(resolved);
+    }
+
+    public MarketOrder createOrderForPrincipal(String accountId, CreateOrderRequest request) {
+        var account = account(accountId);
+        var requestedOrgId = firstText(request.consumerOrgId(), "");
+        var allowedContexts = contexts(account.accountId());
+        var selectedContext = allowedContexts.stream()
+                .filter(item -> !StringUtils.hasText(requestedOrgId) || item.subjectOrgId().equals(requestedOrgId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("当前账号无权代表主体申请资产：" + requestedOrgId));
+        return createOrder(new CreateOrderRequest(
+                request.listingId(),
+                firstText(request.consumerSubjectType(), selectedContext.subjectType()),
+                selectedContext.subjectOrgId(),
+                firstText(request.consumerConnectorId(), selectedContext.connectorId()),
+                account.accountId(),
+                request.usagePurpose(),
+                request.deliveryMode()));
+    }
+
+    public Map<String, Object> submitDraftForPrincipal(String accountId, Map<String, String> request) {
+        account(accountId);
+        return submitDraft(accountId, request);
+    }
+
+    public EnterpriseSyncResult syncEnterpriseAsset(EnterpriseAssetPublishedEvent event) {
+        requireText(event.sourceEventId(), "sourceEventId is required");
+        requireText(event.schemaVersion(), "schemaVersion is required");
+        requireText(event.sourceTenantId(), "sourceTenantId is required");
+        requireText(event.sourceAssetDraftId(), "sourceAssetDraftId is required");
+        var existing = findListingSyncRecord(event.sourceEventId());
+        if (existing != null) {
+            return new EnterpriseSyncResult(event.sourceEventId(), existing.syncStatus(), existing.listingId(), existing.syncRecordId(), "duplicate event replay");
+        }
+        var now = LocalDateTime.now();
+        var version = event.assetVersion() == null ? 1 : event.assetVersion();
+        var payloadHash = payloadHash(event.listing());
+        var sourceSystem = "enterprise-space";
+        var listingKey = sourceSystem + ":" + event.sourceAssetDraftId() + ":" + version;
+        var priorVersion = maxAssetVersion(event.sourceAssetDraftId());
+        if (version < priorVersion) {
+            var syncRecord = new ListingSyncRecord("sync-" + shortId(), event.sourceEventId(), event.schemaVersion(), sourceSystem,
+                    event.sourceTenantId(), event.sourceAssetDraftId(), event.sourcePublishOrderId(), version, null, payloadHash,
+                    "STALE_IGNORED", "stale assetVersion " + version + " < " + priorVersion, now, now);
+            listingSyncRecords.put(event.sourceEventId(), syncRecord);
+            audit("enterprise-space", event.sourceOrgId(), "ENTERPRISE_LISTING_SYNC", "LISTING", event.sourceAssetDraftId(), "STALE_IGNORED", syncRecord.errorMessage());
+            return new EnterpriseSyncResult(event.sourceEventId(), syncRecord.syncStatus(), null, syncRecord.syncRecordId(), syncRecord.errorMessage());
+        }
+        var hashKey = event.sourceAssetDraftId() + ":" + version;
+        var priorHash = lookupPayloadHash(hashKey, event.sourceAssetDraftId(), version);
+        if (priorHash != null && !priorHash.equals(payloadHash)) {
+            var syncRecord = new ListingSyncRecord("sync-" + shortId(), event.sourceEventId(), event.schemaVersion(), sourceSystem,
+                    event.sourceTenantId(), event.sourceAssetDraftId(), event.sourcePublishOrderId(), version, null, payloadHash,
+                    "CONFLICT", "same source asset/version received different payload hash", now, now);
+            listingSyncRecords.put(event.sourceEventId(), syncRecord);
+            audit("enterprise-space", event.sourceOrgId(), "ENTERPRISE_LISTING_SYNC", "LISTING", event.sourceAssetDraftId(), "CONFLICT", syncRecord.errorMessage());
+            return new EnterpriseSyncResult(event.sourceEventId(), syncRecord.syncStatus(), null, syncRecord.syncRecordId(), syncRecord.errorMessage());
+        }
+        listingPayloadHashes.put(hashKey, payloadHash);
+        var listingPayload = event.listing() == null ? Map.<String, Object>of() : event.listing();
+        var listingId = "listing-" + normalize(event.sourceAssetDraftId());
+        var providerOrgId = firstText(event.sourceOrgId(), stringValue(listingPayload.get("providerOrgId"), "org-a"));
+        var providerOrg = organizations.get(providerOrgId);
+        var providerOrgName = providerOrg == null ? stringValue(listingPayload.get("providerOrgName"), providerOrgId) : providerOrg.orgName();
+        var connectorId = stringValue(listingPayload.get("connectorId"), findConnectorByOwner(providerOrgId));
+        var providerDid = stringValue(listingPayload.get("providerDid"), connectors.containsKey(connectorId) ? connector(connectorId).connectorDid() : "did:tds:" + connectorId);
+        var listing = new MarketListing(
+                listingId,
+                listingKey,
+                providerOrgId,
+                providerOrgName,
+                connectorId,
+                providerDid,
+                event.sourceAssetDraftId(),
+                stringValue(listingPayload.get("title"), "企业协同空间同步资产"),
+                stringValue(listingPayload.get("summary"), "来自 enterprise-space 审批通过后的市场投影。"),
+                stringValue(listingPayload.get("category"), "企业协同"),
+                stringList(listingPayload.get("tags"), List.of("enterprise-space", "synced")),
+                stringValue(listingPayload.get("sensitivityLevel"), "L2"),
+                stringValue(listingPayload.get("sampleSummary"), "样例字段来自企业协同空间发布快照。"),
+                defaultFields(),
+                stringValue(listingPayload.get("policySummary"), "实名登录后可申请，需 STS 授权。"),
+                stringValue(listingPayload.get("pricingMode"), "DISPLAY_LEDGER_ONLY"),
+                "APPROVAL_REQUIRED",
+                stringValue(listingPayload.get("visibility"), "PUBLIC"),
+                "DELETE".equalsIgnoreCase(firstText(event.operation(), "UPSERT")) ? "OFFLINE" : "ACTIVE",
+                now);
+        listings.put(listingId, listing);
+        mirrorListing(listing);
+        var syncRecord = new ListingSyncRecord("sync-" + shortId(), event.sourceEventId(), event.schemaVersion(), sourceSystem,
+                event.sourceTenantId(), event.sourceAssetDraftId(), event.sourcePublishOrderId(), version, listingId, payloadHash, "SYNCED", null, now, now);
+        listingSyncRecords.put(event.sourceEventId(), syncRecord);
+        mirrorListingSyncRecord(syncRecord);
+        var syncIdempotency = new IdempotencyRecord(event.sourceEventId(), "ENTERPRISE_ASSET_SYNC", listingId, payloadHash, "COMPLETED", now, now);
+        idempotencyRecords.put(event.sourceEventId(), syncIdempotency);
+        mirrorIdempotency(syncIdempotency);
+        audit("enterprise-space", providerOrgId, "ENTERPRISE_LISTING_SYNC", "LISTING", listingId, "SUCCESS",
+                "企业协同空间资产发布事件已同步为市场 Listing：" + listing.title());
+        return new EnterpriseSyncResult(event.sourceEventId(), "SYNCED", listingId, syncRecord.syncRecordId(), "listing upserted");
+    }
+
+    public EnterpriseSyncResult syncEnterpriseMembership(EnterpriseMembershipAuthorizedEvent event) {
+        requireText(event.sourceEventId(), "sourceEventId is required");
+        var existing = findIdempotencyRecord(event.sourceEventId());
+        if (existing != null) {
+            return new EnterpriseSyncResult(event.sourceEventId(), existing.status(), existing.businessId(), event.sourceEventId(), "duplicate event replay");
+        }
+        var now = LocalDateTime.now();
+        var accountId = firstText(event.marketAccountId(), "pending-" + normalize(event.sourceUserId()));
+        var pending = !accounts.containsKey(accountId);
+        if (pending) {
+            var pendingAccount = new PlatformAccount(accountId, accountId, "", accountId + "@pending.enterprise", accountId,
+                    "ENTERPRISE_PENDING", "UNVERIFIED", "PENDING_BINDING");
+            accounts.put(accountId, pendingAccount);
+            mirrorAccount(pendingAccount);
+        }
+        var orgId = firstText(event.sourceOrgId(), event.sourceTenantId());
+        var roleList = event.roles() == null || event.roles().isEmpty() ? List.of("DATA_APPLICANT") : event.roles();
+        var membership = new OrganizationMembership(accountId, orgId, firstText(event.subjectType(), "ENTERPRISE_MEMBER"),
+                "ENTERPRISE_SPACE_SYNC", pending ? "PENDING_ACCOUNT_LINK" : "ACTIVE", now);
+        memberships.add(membership);
+        mirrorMembership(accountId, orgId, membership.memberType(), membership.source(), membership.status(), event.sourceEventId(), now);
+        if (!pending || accounts.containsKey(accountId)) {
+            var context = new SubjectContext(
+                    "ctx-" + orgId + "-" + normalize(accountId),
+                    event.subjectType() != null && event.subjectType().contains("PARTNER") ? "PARTNER" : "ENTERPRISE",
+                    orgId,
+                    organizations.getOrDefault(orgId, new Organization(orgId, orgId, "ENTERPRISE", "did:tds:" + orgId, "ACTIVE", "VALID", "ACTIVE", "ACTIVE", now)).orgName(),
+                    findConnectorByOwner(orgId),
+                    roleList);
+            contexts.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(context);
+            mirrorSubjectContext(accountId, context);
+        }
+        var idempotency = new IdempotencyRecord(
+                event.sourceEventId(),
+                "ENTERPRISE_MEMBERSHIP_SYNC",
+                accountId,
+                payloadHash(Map.of("accountId", accountId, "roles", roleList.toString())),
+                pending ? "PENDING_ACCOUNT_LINK" : "COMPLETED",
+                now,
+                now);
+        idempotencyRecords.put(event.sourceEventId(), idempotency);
+        mirrorIdempotency(idempotency);
+        audit("enterprise-space", orgId, "ENTERPRISE_MEMBERSHIP_SYNC", "MEMBERSHIP", accountId, pending ? "PENDING" : "SUCCESS",
+                "企业协同空间授权同步：" + roleList);
+        return new EnterpriseSyncResult(event.sourceEventId(), pending ? "PENDING_ACCOUNT_LINK" : "SYNCED", accountId, event.sourceEventId(),
+                pending ? "market account pending link" : "membership synced");
+    }
+
+    public List<ListingSyncRecord> listingSyncRecords() {
+        if (jdbcSourceOfTruth()) {
+            return jdbcTemplate.query("SELECT * FROM market_listing_sync_record ORDER BY received_at DESC", this::mapListingSyncRecord);
+        }
+        return listingSyncRecords.values().stream()
+                .sorted(Comparator.comparing(ListingSyncRecord::receivedAt).reversed())
+                .toList();
+    }
+
+    public List<OutboxEvent> outboxEvents() {
+        if (jdbcSourceOfTruth()) {
+            return jdbcTemplate.query("SELECT * FROM market_outbox_event ORDER BY created_at DESC", this::mapOutboxEvent);
+        }
+        return outboxEvents.values().stream()
+                .sorted(Comparator.comparing(OutboxEvent::createdAt).reversed())
+                .toList();
+    }
+
+    public List<RetryTask> retryTasks() {
+        if (jdbcSourceOfTruth()) {
+            return jdbcTemplate.query("SELECT * FROM market_retry_task ORDER BY created_at DESC", this::mapRetryTask);
+        }
+        return retryTasks.values().stream()
+                .sorted(Comparator.comparing(RetryTask::createdAt).reversed())
+                .toList();
+    }
+
+    public FunctionalChecks functionalChecks() {
+        var counts = new LinkedHashMap<String, Object>();
+        counts.put("accounts", countTable("market_account", accounts.size()));
+        counts.put("listings", countTable("market_listing", listings.size()));
+        counts.put("orders", countTable("market_order", orders.size()));
+        counts.put("stsGrants", countTable("market_sts_grant", stsGrants.size()));
+        counts.put("deliveries", countTable("market_delivery_record", deliveries.size()));
+        counts.put("auditRecords", countTable("market_audit_record", audits.size()));
+        counts.put("outboxEvents", countTable("market_outbox_event", outboxEvents.size()));
+        counts.put("retryTasks", countTable("market_retry_task", retryTasks.size()));
+        counts.put("syncRecords", countTable("market_listing_sync_record", listingSyncRecords.size()));
+        var retryable = retryTasks().stream().anyMatch(task -> "OPEN".equals(task.retryStatus()));
+        var seeded = Number.class.cast(counts.get("listings")).longValue() > 0;
+        return new FunctionalChecks(
+                jdbcSourceOfTruth() ? "mysql-jdbc-source-of-truth" : "memory-test-fixture",
+                jdbcSourceOfTruth() ? "schema.sql/init.sql applied through mysql profile" : "schema.sql/init.sql available for mysql profile",
+                seeded ? "SEEDED" : "EMPTY",
+                "header principal + role matrix enabled",
+                "asset-published.v1 and membership-authorized.v1 enabled",
+                "mock adapter behind outbox/result handler",
+                retryable ? "RETRYABLE" : "READY",
+                counts);
     }
 
     public PageResult<Organization> organizations(String keyword) {
@@ -371,6 +669,20 @@ public class MarketRepository {
     }
 
     public PageResult<MarketListing> listings(String keyword, String status, String visibility) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("""
+                    SELECT * FROM market_listing
+                    WHERE (? IS NULL OR LOWER(title) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(description) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(provider_org_name) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(asset_id) LIKE LOWER(CONCAT('%', ?, '%')))
+                      AND (? IS NULL OR UPPER(listing_status) = UPPER(?))
+                      AND (? IS NULL OR UPPER(visibility) = UPPER(?))
+                    ORDER BY catalog_synced_at DESC
+                    """, this::mapListing, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword),
+                    nullIfBlank(status), nullIfBlank(status), nullIfBlank(visibility), nullIfBlank(visibility));
+            return new PageResult<>(items, items.size());
+        }
         var items = listings.values().stream()
                 .filter(item -> matches(keyword, item.title(), item.description(), item.providerOrgName(), item.assetId()))
                 .filter(item -> !StringUtils.hasText(status) || item.listingStatus().equalsIgnoreCase(status))
@@ -385,9 +697,24 @@ public class MarketRepository {
     }
 
     public MarketListing listing(String listingId) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("SELECT * FROM market_listing WHERE listing_id = ?", this::mapListing, listingId);
+            if (!items.isEmpty()) {
+                return items.getFirst();
+            }
+            throw new IllegalArgumentException("市场资产不存在：" + listingId);
+        }
         var listing = listings.get(listingId);
         if (listing == null) {
             throw new IllegalArgumentException("市场资产不存在：" + listingId);
+        }
+        return listing;
+    }
+
+    public MarketListing publicListing(String listingId) {
+        var listing = listing(listingId);
+        if (!"PUBLIC".equalsIgnoreCase(listing.visibility()) || !"ACTIVE".equalsIgnoreCase(listing.listingStatus())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "公开市场中不存在该资产");
         }
         return listing;
     }
@@ -467,6 +794,17 @@ public class MarketRepository {
     }
 
     public PageResult<MarketOrder> orders(String keyword) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("""
+                    SELECT * FROM market_order
+                    WHERE (? IS NULL OR LOWER(order_id) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(asset_title) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(consumer_org_name) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(applicant_name) LIKE LOWER(CONCAT('%', ?, '%')))
+                    ORDER BY updated_at DESC
+                    """, this::mapOrder, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword));
+            return new PageResult<>(items, items.size());
+        }
         var items = orders.values().stream()
                 .filter(item -> matches(keyword, item.orderId(), item.assetTitle(), item.consumerOrgName(), item.applicantName()))
                 .sorted(Comparator.comparing(MarketOrder::updatedAt).reversed())
@@ -476,6 +814,26 @@ public class MarketRepository {
 
     public PageResult<MarketOrder> ordersForAccount(String accountId, String keyword) {
         var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (jdbcSourceOfTruth()) {
+            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
+            var placeholders = orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
+            var args = new ArrayList<Object>();
+            args.add(accountId);
+            args.addAll(orgIds);
+            for (int i = 0; i < 5; i++) {
+                args.add(nullIfBlank(keyword));
+            }
+            var items = jdbcTemplate.query("""
+                    SELECT * FROM market_order
+                    WHERE (applicant_account_id = ? OR consumer_org_id IN (%s))
+                      AND (? IS NULL OR LOWER(order_id) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(asset_title) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(consumer_org_name) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(applicant_name) LIKE LOWER(CONCAT('%', ?, '%')))
+                    ORDER BY updated_at DESC
+                    """.formatted(placeholders), this::mapOrder, args.toArray());
+            return new PageResult<>(items, items.size());
+        }
         var items = orders.values().stream()
                 .filter(item -> item.applicantAccountId().equals(accountId) || contextOrgIds.contains(item.consumerOrgId()))
                 .filter(item -> matches(keyword, item.orderId(), item.assetTitle(), item.consumerOrgName(), item.applicantName()))
@@ -485,12 +843,33 @@ public class MarketRepository {
     }
 
     public List<MarketOrder> deliveriesForAccount(String accountId) {
+        if (jdbcSourceOfTruth()) {
+            var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
+            var args = new ArrayList<Object>();
+            args.add(accountId);
+            args.addAll(orgIds);
+            return jdbcTemplate.query("""
+                    SELECT o.*
+                    FROM market_delivery_record d
+                    JOIN market_order o ON o.order_id = d.order_id
+                    WHERE o.applicant_account_id = ? OR o.consumer_org_id IN (%s)
+                    ORDER BY d.created_at DESC
+                    """.formatted(orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","))), this::mapOrder, args.toArray());
+        }
         return ordersForAccount(accountId, "").records().stream()
                 .filter(item -> !"NOT_STARTED".equals(item.exchangeStatus()) || StringUtils.hasText(item.stsGrantId()))
                 .toList();
     }
 
     public MarketOrder order(String orderId) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("SELECT * FROM market_order WHERE order_id = ?", this::mapOrder, orderId);
+            if (!items.isEmpty()) {
+                return items.getFirst();
+            }
+            throw new IllegalArgumentException("市场订单不存在：" + orderId);
+        }
         var order = orders.get(orderId);
         if (order == null) {
             throw new IllegalArgumentException("市场订单不存在：" + orderId);
@@ -529,6 +908,7 @@ public class MarketRepository {
                 now,
                 now);
         orders.put(orderId, order);
+        mirrorOrder(order);
         audit(account.accountId(), consumerOrg.orgId(), "ORDER_CREATE", "MARKET_ORDER", orderId, "SUCCESS",
                 "创建市场订单：" + listing.title());
         return order;
@@ -536,8 +916,16 @@ public class MarketRepository {
 
     public MarketOrder updateOrderApproval(String orderId, String approvalStatus, String operation) {
         var current = order(orderId);
-        var next = copyOrder(current, approvalStatus, current.trustStatus(), current.exchangeStatus(), current.billingStatus(), current.stsGrantId());
+        var exchangeStatus = current.exchangeStatus();
+        if ("APPROVED".equals(approvalStatus) && "NOT_STARTED".equals(exchangeStatus)) {
+            exchangeStatus = "EXCHANGE_INTENT_CREATED";
+        }
+        var next = copyOrder(current, approvalStatus, current.trustStatus(), exchangeStatus, current.billingStatus(), current.stsGrantId());
         orders.put(orderId, next);
+        mirrorOrder(next);
+        if ("APPROVED".equals(approvalStatus)) {
+            createExchangeOutbox(next);
+        }
         audit(current.applicantAccountId(), current.consumerOrgId(), operation, "MARKET_ORDER", orderId, "SUCCESS",
                 "订单审批状态更新为 " + approvalStatus);
         return next;
@@ -547,6 +935,10 @@ public class MarketRepository {
         var order = order(orderId);
         if (!"APPROVED".equals(order.approvalStatus())) {
             throw new IllegalArgumentException("订单未审批通过，不能签发 STS");
+        }
+        var existing = findActiveGrantByOrderId(orderId);
+        if (existing != null) {
+            return existing;
         }
         var listing = listing(order.listingId());
         var grant = issueSts(new IssueStsRequest(
@@ -560,6 +952,8 @@ public class MarketRepository {
                 "exchange:start"));
         var next = copyOrder(order, order.approvalStatus(), "VALID", order.exchangeStatus(), order.billingStatus(), grant.grantId());
         orders.put(orderId, next);
+        mirrorOrder(next);
+        markOutboxRunning(orderId, "STS issued: " + grant.grantId());
         return grant;
     }
 
@@ -568,9 +962,14 @@ public class MarketRepository {
         if (!StringUtils.hasText(order.stsGrantId())) {
             throw new IllegalArgumentException("订单尚未签发 STS，不能发起交换");
         }
+        var existing = findExchangeExecution(orderId);
+        if (existing != null && "COMPLETED".equals(existing.exchangeStatus())) {
+            return existing;
+        }
         var now = LocalDateTime.now();
+        var commandKey = "exchange:" + orderId;
         var execution = new ExchangeExecution(
-                "exec-" + shortId(),
+                existing == null ? "exec-" + shortId() : existing.executionId(),
                 order.orderId(),
                 "neg-" + shortId(),
                 "contract-" + shortId(),
@@ -582,27 +981,52 @@ public class MarketRepository {
                 now,
                 now.plusSeconds(18));
         executions.put(orderId, execution);
+        mirrorExchange(execution);
         var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), "COMPLETED", "SETTLED", order.stsGrantId());
         orders.put(orderId, next);
+        mirrorOrder(next);
         var listing = listing(order.listingId());
-        billings.add(new BillingRecord(
-                "bill-" + shortId(),
-                orderId,
-                order.consumerSubjectType(),
-                order.consumerOrgId(),
-                order.applicantAccountId(),
-                listing.providerOrgId(),
-                new BigDecimal("128.00"),
-                "CNY",
-                "SETTLED",
-                "wallet-settle-" + shortId(),
-                LocalDateTime.now()));
+        if (!billingExists(orderId)) {
+            var billing = new BillingRecord(
+                    "bill-" + shortId(),
+                    orderId,
+                    order.consumerSubjectType(),
+                    order.consumerOrgId(),
+                    order.applicantAccountId(),
+                    listing.providerOrgId(),
+                    new BigDecimal("128.00"),
+                    "CNY",
+                    "SETTLED",
+                    "wallet-settle-" + shortId(),
+                    LocalDateTime.now());
+            billings.add(billing);
+            mirrorBilling(billing);
+        }
+        if (!deliveryExists(orderId)) {
+            var delivery = new DeliveryRecord(
+                    "delivery-" + shortId(),
+                    "DLV-" + orderId.toUpperCase(Locale.ROOT),
+                    orderId,
+                    order.listingId(),
+                    order.deliveryMode(),
+                    "DELIVERED",
+                    "/workspace/deliveries/" + orderId,
+                    commandKey + ":delivery",
+                    LocalDateTime.now());
+            deliveries.add(delivery);
+            mirrorDelivery(delivery);
+        }
+        markOutboxCompleted(orderId, "transfer completed: " + execution.transferId());
         audit(order.applicantAccountId(), order.consumerOrgId(), "EXCHANGE_START", "MARKET_ORDER", orderId, "SUCCESS",
                 "交换完成，contract=" + execution.contractAgreementId() + ", transfer=" + execution.transferId());
         return execution;
     }
 
     public ExchangeExecution exchangeStatus(String orderId) {
+        var existing = findExchangeExecution(orderId);
+        if (existing != null) {
+            return existing;
+        }
         return executions.getOrDefault(orderId, new ExchangeExecution(
                 "exec-pending-" + orderId,
                 orderId,
@@ -618,6 +1042,19 @@ public class MarketRepository {
     }
 
     public List<CredentialSnapshot> credentials() {
+        if (jdbcSourceOfTruth()) {
+            return jdbcTemplate.query("SELECT * FROM market_credential_snapshot ORDER BY issued_at DESC", (rs, rowNum) -> new CredentialSnapshot(
+                    rs.getString("subject_type"),
+                    rs.getString("subject_id"),
+                    rs.getString("did"),
+                    rs.getString("credential_id"),
+                    rs.getString("credential_type"),
+                    rs.getString("issuer_did"),
+                    rs.getString("credential_status"),
+                    rs.getString("verify_status"),
+                    localDateTime(rs, "issued_at"),
+                    localDateTime(rs, "expires_at")));
+        }
         return credentials.stream()
                 .sorted(Comparator.comparing(CredentialSnapshot::issuedAt).reversed())
                 .toList();
@@ -626,6 +1063,24 @@ public class MarketRepository {
     public List<CredentialSnapshot> credentialsForAccount(String accountId) {
         var subjectIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toCollection(ArrayList::new));
         subjectIds.add(accountId);
+        if (jdbcSourceOfTruth()) {
+            var placeholders = subjectIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
+            return jdbcTemplate.query("""
+                    SELECT * FROM market_credential_snapshot
+                    WHERE subject_id IN (%s)
+                    ORDER BY issued_at DESC
+                    """.formatted(placeholders), (rs, rowNum) -> new CredentialSnapshot(
+                    rs.getString("subject_type"),
+                    rs.getString("subject_id"),
+                    rs.getString("did"),
+                    rs.getString("credential_id"),
+                    rs.getString("credential_type"),
+                    rs.getString("issuer_did"),
+                    rs.getString("credential_status"),
+                    rs.getString("verify_status"),
+                    localDateTime(rs, "issued_at"),
+                    localDateTime(rs, "expires_at")), subjectIds.toArray());
+        }
         return credentials.stream()
                 .filter(item -> subjectIds.contains(item.subjectId()))
                 .sorted(Comparator.comparing(CredentialSnapshot::issuedAt).reversed())
@@ -668,6 +1123,7 @@ public class MarketRepository {
                 LocalDateTime.now(),
                 LocalDateTime.now().plusDays(180));
         credentials.add(credential);
+        mirrorCredential(credential);
         audit("acct-market-admin", subjectId, "VC_ISSUE", "CREDENTIAL", credential.credentialId(), "SUCCESS",
                 "签发凭证：" + credential.credentialType());
         return credential;
@@ -691,6 +1147,7 @@ public class MarketRepository {
                 current.issuedAt(),
                 current.expiresAt());
         credentials.add(next);
+        mirrorCredential(next);
         audit("acct-market-admin", current.subjectId(), "VC_REVOKE", "CREDENTIAL", credentialId, "SUCCESS",
                 "撤销凭证：" + credentialId);
         return next;
@@ -715,13 +1172,22 @@ public class MarketRepository {
                 LocalDateTime.now(),
                 LocalDateTime.now().plusMinutes(30));
         stsGrants.put(grant.grantId(), grant);
+        mirrorStsGrant(grant);
         audit(request.subjectAccountId(), request.subjectOrgId(), "STS_ISSUE", "STS", grant.grantId(), "SUCCESS",
                 "签发 STS：" + request.scope());
         return grant;
     }
 
     public StsGrantSnapshot introspectSts(String grantId) {
-        var grant = stsGrants.get(grantId);
+        StsGrantSnapshot grant = null;
+        if (jdbcSourceOfTruth()) {
+            var grants = jdbcTemplate.query("SELECT * FROM market_sts_grant WHERE grant_id = ?", this::mapStsGrant, grantId);
+            if (!grants.isEmpty()) {
+                grant = grants.getFirst();
+            }
+        } else {
+            grant = stsGrants.get(grantId);
+        }
         if (grant == null) {
             throw new IllegalArgumentException("STS 不存在：" + grantId);
         }
@@ -745,12 +1211,16 @@ public class MarketRepository {
                 grant.issuedAt(),
                 grant.expiresAt());
         stsGrants.put(grantId, next);
+        mirrorStsGrant(next);
         audit(grant.subjectAccountId(), grant.subjectOrgId(), "STS_REVOKE", "STS", grantId, "SUCCESS",
                 "撤销 STS：" + grant.scope());
         return next;
     }
 
     public List<StsGrantSnapshot> stsGrants() {
+        if (jdbcSourceOfTruth()) {
+            return jdbcTemplate.query("SELECT * FROM market_sts_grant ORDER BY issued_at DESC", this::mapStsGrant);
+        }
         return stsGrants.values().stream()
                 .sorted(Comparator.comparing(StsGrantSnapshot::issuedAt).reversed())
                 .toList();
@@ -758,6 +1228,14 @@ public class MarketRepository {
 
     public List<StsGrantSnapshot> stsGrantsForAccount(String accountId) {
         var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (jdbcSourceOfTruth()) {
+            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
+            var args = new ArrayList<Object>();
+            args.add(accountId);
+            args.addAll(orgIds);
+            return jdbcTemplate.query("SELECT * FROM market_sts_grant WHERE subject_account_id = ? OR subject_org_id IN (%s) ORDER BY issued_at DESC"
+                    .formatted(orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","))), this::mapStsGrant, args.toArray());
+        }
         return stsGrants.values().stream()
                 .filter(item -> item.subjectAccountId().equals(accountId) || contextOrgIds.contains(item.subjectOrgId()))
                 .sorted(Comparator.comparing(StsGrantSnapshot::issuedAt).reversed())
@@ -765,6 +1243,17 @@ public class MarketRepository {
     }
 
     public PageResult<BillingRecord> billings(String keyword) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("""
+                    SELECT * FROM market_billing_record
+                    WHERE (? IS NULL OR LOWER(billing_id) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(order_id) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(payer_org_id) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(payee_org_id) LIKE LOWER(CONCAT('%', ?, '%')))
+                    ORDER BY created_at DESC
+                    """, this::mapBilling, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword));
+            return new PageResult<>(items, items.size());
+        }
         var items = billings.stream()
                 .filter(item -> matches(keyword, item.billingId(), item.orderId(), item.payerOrgId(), item.payeeOrgId()))
                 .sorted(Comparator.comparing(BillingRecord::createdAt).reversed())
@@ -774,6 +1263,15 @@ public class MarketRepository {
 
     public PageResult<BillingRecord> billingsForAccount(String accountId) {
         var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (jdbcSourceOfTruth()) {
+            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
+            var args = new ArrayList<Object>();
+            args.add(accountId);
+            args.addAll(orgIds);
+            var items = jdbcTemplate.query("SELECT * FROM market_billing_record WHERE payer_account_id = ? OR payer_org_id IN (%s) ORDER BY created_at DESC"
+                    .formatted(orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","))), this::mapBilling, args.toArray());
+            return new PageResult<>(items, items.size());
+        }
         var items = billings.stream()
                 .filter(item -> item.payerAccountId().equals(accountId) || contextOrgIds.contains(item.payerOrgId()))
                 .sorted(Comparator.comparing(BillingRecord::createdAt).reversed())
@@ -819,6 +1317,17 @@ public class MarketRepository {
     }
 
     public PageResult<AuditRecord> audits(String keyword) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("""
+                    SELECT * FROM market_audit_record
+                    WHERE (? IS NULL OR LOWER(operation_type) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(business_type) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(business_id) LIKE LOWER(CONCAT('%', ?, '%'))
+                        OR LOWER(detail) LIKE LOWER(CONCAT('%', ?, '%')))
+                    ORDER BY created_at DESC
+                    """, this::mapAudit, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword));
+            return new PageResult<>(items, items.size());
+        }
         var items = audits.stream()
                 .filter(item -> matches(keyword, item.operationType(), item.businessType(), item.businessId(), item.detail()))
                 .sorted(Comparator.comparing(AuditRecord::createdAt).reversed())
@@ -834,6 +1343,10 @@ public class MarketRepository {
                 "zhangsan@company-b.example", "张三", "ENTERPRISE_LINKED", "VERIFIED", "ACTIVE"));
         accounts.put("acct-lisi", new PlatformAccount("acct-lisi", "lisi", "13800000002",
                 "lisi@example.com", "李四", "PERSONAL", "VERIFIED", "ACTIVE"));
+        sessions.put("session-market-admin", new AuthSession(
+                "session-market-admin", "acct-market-admin", "market-admin-demo-token", "ACTIVE", now.minusHours(8), now.plusDays(7)));
+        sessions.put("session-lisi", new AuthSession(
+                "session-lisi", "acct-lisi", "market-lisi-demo-token", "ACTIVE", now.minusHours(4), now.plusDays(7)));
 
         addOrg(new Organization("org-platform", "TDS 数据市场平台", "PLATFORM", "did:tds:market-platform",
                 "ACTIVE", "VALID", "ACTIVE", "ACTIVE", now.minusDays(30)));
@@ -982,6 +1495,17 @@ public class MarketRepository {
     }
 
     private PlatformAccount account(String accountId) {
+        if (jdbcSourceOfTruth()) {
+            var items = jdbcTemplate.query("""
+                    SELECT account_id, login_name, phone, email, display_name, account_type, real_name_status, status
+                    FROM market_account
+                    WHERE account_id = ?
+                    """, this::mapAccount, accountId);
+            if (!items.isEmpty()) {
+                return items.getFirst();
+            }
+            throw new IllegalArgumentException("账号不存在：" + accountId);
+        }
         var account = accounts.get(accountId);
         if (account == null) {
             throw new IllegalArgumentException("账号不存在：" + accountId);
@@ -1010,6 +1534,684 @@ public class MarketRepository {
                 .filter(item -> item.providerConnectorId().equals(connectorId))
                 .map(item -> updateListingStatus(item.listingId(), status, "CONNECTOR_STATUS_CASCADE"))
                 .collect(Collectors.toList());
+    }
+
+
+
+
+    private boolean jdbcSourceOfTruth() {
+        return jdbcTemplate != null;
+    }
+
+    private long countTable(String tableName, long fallback) {
+        if (!jdbcSourceOfTruth()) {
+            return fallback;
+        }
+        try {
+            var count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class);
+            return count == null ? 0L : count;
+        } catch (DataAccessException ex) {
+            return fallback;
+        }
+    }
+
+    private ListingSyncRecord findListingSyncRecord(String sourceEventId) {
+        if (!jdbcSourceOfTruth()) {
+            return listingSyncRecords.get(sourceEventId);
+        }
+        var records = jdbcTemplate.query("SELECT * FROM market_listing_sync_record WHERE source_event_id = ?", this::mapListingSyncRecord, sourceEventId);
+        return records.isEmpty() ? null : records.getFirst();
+    }
+
+    private int maxAssetVersion(String sourceAssetDraftId) {
+        if (!jdbcSourceOfTruth()) {
+            return listingSyncRecords.values().stream()
+                    .filter(item -> sourceAssetDraftId.equals(item.sourceAssetDraftId()))
+                    .map(ListingSyncRecord::assetVersion)
+                    .filter(item -> item != null)
+                    .max(Integer::compareTo)
+                    .orElse(0);
+        }
+        var version = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(MAX(asset_version), 0) FROM market_listing_sync_record WHERE source_asset_draft_id = ?",
+                Integer.class,
+                sourceAssetDraftId);
+        return version == null ? 0 : version;
+    }
+
+    private String lookupPayloadHash(String hashKey, String sourceAssetDraftId, int version) {
+        if (!jdbcSourceOfTruth()) {
+            return listingPayloadHashes.get(hashKey);
+        }
+        var hashes = jdbcTemplate.query(
+                "SELECT payload_hash FROM market_listing_sync_record WHERE source_asset_draft_id = ? AND asset_version = ? ORDER BY received_at DESC LIMIT 1",
+                (rs, rowNum) -> rs.getString("payload_hash"),
+                sourceAssetDraftId,
+                version);
+        var hash = hashes.isEmpty() ? null : hashes.getFirst();
+        if (StringUtils.hasText(hash)) {
+            listingPayloadHashes.put(hashKey, hash);
+        }
+        return hash;
+    }
+
+    private IdempotencyRecord findIdempotencyRecord(String key) {
+        if (!jdbcSourceOfTruth()) {
+            return idempotencyRecords.get(key);
+        }
+        var records = jdbcTemplate.query("""
+                SELECT idempotency_key, business_type, business_id, payload_hash, status, created_at, updated_at
+                FROM market_idempotency_record
+                WHERE idempotency_key = ?
+                """, (rs, rowNum) -> new IdempotencyRecord(
+                rs.getString("idempotency_key"),
+                rs.getString("business_type"),
+                rs.getString("business_id"),
+                rs.getString("payload_hash"),
+                rs.getString("status"),
+                localDateTime(rs, "created_at"),
+                localDateTime(rs, "updated_at")), key);
+        return records.isEmpty() ? null : records.getFirst();
+    }
+
+    private boolean outboxExists(String commandKey) {
+        if (!jdbcSourceOfTruth()) {
+            return outboxEvents.containsKey(commandKey);
+        }
+        var count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM market_outbox_event WHERE command_key = ?",
+                Integer.class,
+                commandKey);
+        return count != null && count > 0;
+    }
+
+    private OutboxEvent findOutboxByCommandKey(String commandKey) {
+        if (jdbcSourceOfTruth()) {
+            var events = jdbcTemplate.query(
+                    "SELECT * FROM market_outbox_event WHERE command_key = ?",
+                    this::mapOutboxEvent,
+                    commandKey);
+            return events.isEmpty() ? null : events.getFirst();
+        }
+        return outboxEvents.get(commandKey);
+    }
+
+    private StsGrantSnapshot findActiveGrantByOrderId(String orderId) {
+        if (jdbcSourceOfTruth()) {
+            var grants = jdbcTemplate.query(
+                    "SELECT * FROM market_sts_grant WHERE order_id = ? AND status <> 'REVOKED' ORDER BY issued_at DESC",
+                    this::mapStsGrant,
+                    orderId);
+            return grants.isEmpty() ? null : grants.getFirst();
+        }
+        return stsGrants.values().stream()
+                .filter(item -> orderId.equals(item.orderId()) && !"REVOKED".equals(item.status()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private ExchangeExecution findExchangeExecution(String orderId) {
+        if (jdbcSourceOfTruth()) {
+            var executions = jdbcTemplate.query(
+                    """
+                            SELECT execution_id, order_id, negotiation_id, contract_agreement_id, transfer_id,
+                                   provider_connector_id, consumer_connector_id, exchange_status, error_message,
+                                   started_at, completed_at
+                            FROM market_exchange_execution
+                            WHERE order_id = ?
+                            """,
+                    (rs, rowNum) -> new ExchangeExecution(
+                            rs.getString("execution_id"),
+                            rs.getString("order_id"),
+                            rs.getString("negotiation_id"),
+                            rs.getString("contract_agreement_id"),
+                            rs.getString("transfer_id"),
+                            rs.getString("provider_connector_id"),
+                            rs.getString("consumer_connector_id"),
+                            rs.getString("exchange_status"),
+                            rs.getString("error_message"),
+                            localDateTime(rs, "started_at"),
+                            localDateTime(rs, "completed_at")),
+                    orderId);
+            return executions.isEmpty() ? null : executions.getFirst();
+        }
+        return executions.get(orderId);
+    }
+
+    private boolean billingExists(String orderId) {
+        if (jdbcSourceOfTruth()) {
+            var count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM market_billing_record WHERE order_id = ?",
+                    Integer.class,
+                    orderId);
+            return count != null && count > 0;
+        }
+        return billings.stream().anyMatch(item -> orderId.equals(item.orderId()));
+    }
+
+    private boolean deliveryExists(String orderId) {
+        if (jdbcSourceOfTruth()) {
+            var count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM market_delivery_record WHERE order_id = ?",
+                    Integer.class,
+                    orderId);
+            return count != null && count > 0;
+        }
+        return deliveries.stream().anyMatch(item -> orderId.equals(item.orderId()));
+    }
+
+    private PlatformAccount mapAccount(ResultSet rs, int rowNum) throws SQLException {
+        return new PlatformAccount(
+                rs.getString("account_id"),
+                rs.getString("login_name"),
+                rs.getString("phone"),
+                rs.getString("email"),
+                rs.getString("display_name"),
+                rs.getString("account_type"),
+                rs.getString("real_name_status"),
+                rs.getString("status"));
+    }
+
+    private AuthSession mapSession(ResultSet rs, int rowNum) throws SQLException {
+        return new AuthSession(
+                rs.getString("session_id"),
+                rs.getString("account_id"),
+                rs.getString("token_fingerprint"),
+                rs.getString("status"),
+                localDateTime(rs, "issued_at"),
+                localDateTime(rs, "expires_at"));
+    }
+
+    private MarketListing mapListing(ResultSet rs, int rowNum) throws SQLException {
+        return new MarketListing(
+                rs.getString("listing_id"),
+                rs.getString("global_asset_key"),
+                rs.getString("provider_org_id"),
+                rs.getString("provider_org_name"),
+                rs.getString("provider_connector_id"),
+                rs.getString("provider_did"),
+                rs.getString("asset_id"),
+                rs.getString("title"),
+                rs.getString("description"),
+                rs.getString("theme_domain"),
+                jsonStringArray(rs.getString("tags_json")),
+                rs.getString("sensitivity_level"),
+                rs.getString("sample_summary"),
+                defaultFields(),
+                rs.getString("policy_summary"),
+                rs.getString("pricing_mode"),
+                rs.getString("apply_mode"),
+                rs.getString("visibility"),
+                rs.getString("listing_status"),
+                localDateTime(rs, "catalog_synced_at"));
+    }
+
+    private MarketOrder mapOrder(ResultSet rs, int rowNum) throws SQLException {
+        return new MarketOrder(
+                rs.getString("order_id"),
+                rs.getString("listing_id"),
+                rs.getString("asset_title"),
+                rs.getString("provider_org_id"),
+                rs.getString("provider_connector_id"),
+                rs.getString("consumer_subject_type"),
+                rs.getString("consumer_org_id"),
+                rs.getString("consumer_org_name"),
+                rs.getString("consumer_connector_id"),
+                rs.getString("applicant_account_id"),
+                rs.getString("applicant_name"),
+                rs.getString("usage_purpose"),
+                rs.getString("delivery_mode"),
+                rs.getString("approval_status"),
+                rs.getString("trust_status"),
+                rs.getString("exchange_status"),
+                rs.getString("billing_status"),
+                rs.getString("sts_grant_id"),
+                localDateTime(rs, "created_at"),
+                localDateTime(rs, "updated_at"));
+    }
+
+    private StsGrantSnapshot mapStsGrant(ResultSet rs, int rowNum) throws SQLException {
+        return new StsGrantSnapshot(
+                rs.getString("grant_id"),
+                rs.getString("subject_account_id"),
+                rs.getString("subject_org_id"),
+                rs.getString("connector_id"),
+                rs.getString("asset_id"),
+                rs.getString("listing_id"),
+                rs.getString("order_id"),
+                rs.getString("audience"),
+                rs.getString("scope"),
+                rs.getString("token_fingerprint"),
+                rs.getString("status"),
+                localDateTime(rs, "issued_at"),
+                localDateTime(rs, "expires_at"));
+    }
+
+    private BillingRecord mapBilling(ResultSet rs, int rowNum) throws SQLException {
+        return new BillingRecord(
+                rs.getString("billing_id"),
+                rs.getString("order_id"),
+                rs.getString("payer_subject_type"),
+                rs.getString("payer_org_id"),
+                rs.getString("payer_account_id"),
+                rs.getString("payee_org_id"),
+                rs.getBigDecimal("amount"),
+                rs.getString("currency"),
+                rs.getString("billing_status"),
+                rs.getString("wallet_settlement_id"),
+                localDateTime(rs, "created_at"));
+    }
+
+    private AuditRecord mapAudit(ResultSet rs, int rowNum) throws SQLException {
+        return new AuditRecord(
+                rs.getString("audit_id"),
+                rs.getString("request_id"),
+                rs.getString("account_id"),
+                rs.getString("org_id"),
+                rs.getString("operation_type"),
+                rs.getString("business_type"),
+                rs.getString("business_id"),
+                rs.getString("result"),
+                rs.getString("detail"),
+                localDateTime(rs, "created_at"));
+    }
+
+    private ListingSyncRecord mapListingSyncRecord(ResultSet rs, int rowNum) throws SQLException {
+        return new ListingSyncRecord(
+                rs.getString("sync_record_id"),
+                rs.getString("source_event_id"),
+                rs.getString("schema_version"),
+                rs.getString("source_system"),
+                rs.getString("source_tenant_id"),
+                rs.getString("source_asset_draft_id"),
+                rs.getString("source_publish_order_id"),
+                rs.getObject("asset_version", Integer.class),
+                rs.getString("listing_id"),
+                rs.getString("payload_hash"),
+                rs.getString("sync_status"),
+                rs.getString("error_message"),
+                localDateTime(rs, "received_at"),
+                localDateTime(rs, "processed_at"));
+    }
+
+    private OutboxEvent mapOutboxEvent(ResultSet rs, int rowNum) throws SQLException {
+        return new OutboxEvent(
+                rs.getString("event_id"),
+                rs.getString("event_type"),
+                rs.getString("aggregate_type"),
+                rs.getString("aggregate_id"),
+                rs.getString("command_key"),
+                jsonMap(rs.getString("payload_json")),
+                rs.getString("status"),
+                rs.getInt("retry_count"),
+                localDateTime(rs, "next_retry_at"),
+                rs.getString("error_message"),
+                localDateTime(rs, "created_at"),
+                localDateTime(rs, "updated_at"));
+    }
+
+    private RetryTask mapRetryTask(ResultSet rs, int rowNum) throws SQLException {
+        return new RetryTask(
+                rs.getString("retry_task_id"),
+                rs.getString("event_id"),
+                rs.getString("command_key"),
+                rs.getString("task_type"),
+                rs.getString("retry_status"),
+                rs.getInt("retry_count"),
+                rs.getString("error_message"),
+                localDateTime(rs, "created_at"),
+                localDateTime(rs, "next_retry_at"));
+    }
+
+    private LocalDateTime localDateTime(ResultSet rs, String column) throws SQLException {
+        var value = rs.getObject(column);
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        return value == null ? null : LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
+    }
+
+    private String nullIfBlank(String value) {
+        return StringUtils.hasText(value) ? value : null;
+    }
+
+    private List<String> jsonStringArray(String json) {
+        if (!StringUtils.hasText(json) || "[]".equals(json.trim())) {
+            return List.of();
+        }
+        var trimmed = json.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (!StringUtils.hasText(trimmed)) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(trimmed.split(","))
+                .map(String::trim)
+                .map(item -> item.replaceAll("^\\\"|\\\"$", ""))
+                .filter(StringUtils::hasText)
+                .toList();
+    }
+
+    private Map<String, Object> jsonMap(String json) {
+        if (!StringUtils.hasText(json)) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            return OBJECT_MAPPER.readValue(json, new TypeReference<>() {
+            });
+        } catch (Exception ex) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    private String jsonObject(Map<String, Object> payload) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(payload == null ? Map.of() : payload);
+        } catch (Exception ex) {
+            return "{}";
+        }
+    }
+
+    private AuthSession createSession(String accountId, String fixedToken) {
+        var session = new AuthSession(
+                "session-" + shortId(),
+                accountId,
+                firstText(fixedToken, "mk-" + UUID.randomUUID().toString().replace("-", "")),
+                "ACTIVE",
+                LocalDateTime.now(),
+                LocalDateTime.now().plusDays(7));
+        sessions.put(session.sessionId(), session);
+        mirrorSession(session);
+        return session;
+    }
+
+    private Map<String, Object> authPayload(PlatformAccount account, AuthSession session) {
+        return new LinkedHashMap<>(Map.of(
+                "account", account,
+                "session", session,
+                "accessToken", session.tokenFingerprint()));
+    }
+
+    private void mirrorSeedToDatabase() {
+        if (jdbcTemplate == null) {
+            return;
+        }
+        accounts.values().forEach(this::mirrorAccount);
+        sessions.values().forEach(this::mirrorSession);
+        contexts.forEach((accountId, values) -> values.forEach(context -> mirrorSubjectContext(accountId, context)));
+        connectors.values().forEach(this::mirrorConnector);
+        listings.values().forEach(this::mirrorListing);
+        orders.values().forEach(this::mirrorOrder);
+        stsGrants.values().forEach(this::mirrorStsGrant);
+        billings.forEach(this::mirrorBilling);
+        deliveries.forEach(this::mirrorDelivery);
+        audits.forEach(this::mirrorAudit);
+        listingSyncRecords.values().forEach(this::mirrorListingSyncRecord);
+        outboxEvents.values().forEach(this::mirrorOutbox);
+        retryTasks.values().forEach(this::mirrorRetryTask);
+        idempotencyRecords.values().forEach(this::mirrorIdempotency);
+    }
+
+    private void mirrorAccount(PlatformAccount account) {
+        jdbcUpdate("""
+                INSERT INTO market_account(account_id, login_name, phone, email, display_name, account_type, real_name_status, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE phone=VALUES(phone), email=VALUES(email), display_name=VALUES(display_name), account_type=VALUES(account_type), real_name_status=VALUES(real_name_status), status=VALUES(status)
+                """, account.accountId(), account.loginName(), account.phone(), account.email(), account.displayName(), account.accountType(), account.realNameStatus(), account.status());
+    }
+
+    private void mirrorSession(AuthSession session) {
+        jdbcUpdate("""
+                INSERT INTO market_session(session_id, account_id, token_fingerprint, status, issued_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE status=VALUES(status), issued_at=VALUES(issued_at), expires_at=VALUES(expires_at)
+                """, session.sessionId(), session.accountId(), session.tokenFingerprint(), session.status(), session.issuedAt(), session.expiresAt());
+    }
+
+    private void mirrorSubjectContext(String accountId, SubjectContext context) {
+        jdbcUpdate("""
+                INSERT INTO market_subject_context(context_id, account_id, subject_type, subject_org_id, display_name, connector_id, roles_json, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+                ON DUPLICATE KEY UPDATE display_name=VALUES(display_name), connector_id=VALUES(connector_id), roles_json=VALUES(roles_json), status='ACTIVE'
+                """, context.contextId(), accountId, context.subjectType(), context.subjectOrgId(), context.displayName(), context.connectorId(), jsonArray(context.roles()));
+    }
+
+    private void mirrorMembership(
+            String accountId,
+            String orgId,
+            String memberType,
+            String source,
+            String status,
+            String sourceEventId,
+            LocalDateTime joinedAt) {
+        jdbcUpdate("""
+                INSERT INTO market_membership(account_id, org_id, member_type, source, status, source_event_id, joined_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE status=VALUES(status), member_type=VALUES(member_type), source=VALUES(source), joined_at=VALUES(joined_at)
+                """, accountId, orgId, memberType, source, status, sourceEventId, joinedAt);
+    }
+
+    private void mirrorConnector(MarketConnector connector) {
+        jdbcUpdate("""
+                INSERT INTO market_connector(connector_id, connector_name, owner_org_id, owner_org_name, participant_id, connector_did, protocol_address, management_base_url, deployment_mode, capabilities_json, health_status, trust_status, status, last_heartbeat_at, last_catalog_synced_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE connector_name=VALUES(connector_name), owner_org_name=VALUES(owner_org_name), capabilities_json=VALUES(capabilities_json), health_status=VALUES(health_status), trust_status=VALUES(trust_status), status=VALUES(status), last_heartbeat_at=VALUES(last_heartbeat_at), last_catalog_synced_at=VALUES(last_catalog_synced_at)
+                """, connector.connectorId(), connector.connectorName(), connector.ownerOrgId(), connector.ownerOrgName(), connector.participantId(), connector.connectorDid(), connector.protocolAddress(), connector.managementBaseUrl(), connector.deploymentMode(), jsonArray(connector.capabilities()), connector.healthStatus(), connector.trustStatus(), connector.status(), connector.lastHeartbeatAt(), connector.lastCatalogSyncedAt());
+    }
+
+    private void mirrorListing(MarketListing listing) {
+        jdbcUpdate("""
+                INSERT INTO market_listing(listing_id, global_asset_key, provider_org_id, provider_org_name, provider_connector_id, provider_did, asset_id, title, description, theme_domain, tags_json, sensitivity_level, sample_summary, field_summary_json, policy_summary, pricing_mode, apply_mode, visibility, listing_status, catalog_synced_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE title=VALUES(title), description=VALUES(description), tags_json=VALUES(tags_json), policy_summary=VALUES(policy_summary), pricing_mode=VALUES(pricing_mode), visibility=VALUES(visibility), listing_status=VALUES(listing_status), catalog_synced_at=VALUES(catalog_synced_at)
+                """, listing.listingId(), listing.globalAssetKey(), listing.providerOrgId(), listing.providerOrgName(), listing.providerConnectorId(), listing.providerDid(), listing.assetId(), listing.title(), listing.description(), listing.themeDomain(), jsonArray(listing.tags()), listing.sensitivityLevel(), listing.sampleSummary(), "[]", listing.policySummary(), listing.pricingMode(), listing.applyMode(), listing.visibility(), listing.listingStatus(), listing.catalogSyncedAt());
+    }
+
+    private void mirrorOrder(MarketOrder order) {
+        jdbcUpdate("""
+                INSERT INTO market_order(order_id, listing_id, asset_title, provider_org_id, provider_connector_id, consumer_subject_type, consumer_org_id, consumer_org_name, consumer_connector_id, applicant_account_id, applicant_name, usage_purpose, delivery_mode, approval_status, trust_status, exchange_status, billing_status, sts_grant_id, order_request_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE approval_status=VALUES(approval_status), trust_status=VALUES(trust_status), exchange_status=VALUES(exchange_status), billing_status=VALUES(billing_status), sts_grant_id=VALUES(sts_grant_id), updated_at=VALUES(updated_at)
+                """, order.orderId(), order.listingId(), order.assetTitle(), order.providerOrgId(), order.providerConnectorId(), order.consumerSubjectType(), order.consumerOrgId(), order.consumerOrgName(), order.consumerConnectorId(), order.applicantAccountId(), order.applicantName(), order.usagePurpose(), order.deliveryMode(), order.approvalStatus(), order.trustStatus(), order.exchangeStatus(), order.billingStatus(), order.stsGrantId(), "order-request:" + order.orderId(), order.createdAt(), order.updatedAt());
+    }
+
+    private void mirrorExchange(ExchangeExecution execution) {
+        jdbcUpdate("""
+                INSERT INTO market_exchange_execution(execution_id, order_id, command_key, negotiation_id, contract_agreement_id, transfer_id, provider_connector_id, consumer_connector_id, exchange_status, error_message, started_at, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE negotiation_id=VALUES(negotiation_id), contract_agreement_id=VALUES(contract_agreement_id), transfer_id=VALUES(transfer_id), exchange_status=VALUES(exchange_status), error_message=VALUES(error_message), completed_at=VALUES(completed_at)
+                """, execution.executionId(), execution.orderId(), "exchange:" + execution.orderId(), execution.negotiationId(), execution.contractAgreementId(), execution.transferId(), execution.providerConnectorId(), execution.consumerConnectorId(), execution.exchangeStatus(), execution.errorMessage(), execution.startedAt(), execution.completedAt());
+    }
+
+    private void mirrorStsGrant(StsGrantSnapshot grant) {
+        jdbcUpdate("""
+                INSERT INTO market_sts_grant(grant_id, subject_account_id, subject_org_id, connector_id, asset_id, listing_id, order_id, audience, scope, token_fingerprint, command_key, status, issued_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE status=VALUES(status), token_fingerprint=VALUES(token_fingerprint), expires_at=VALUES(expires_at)
+                """, grant.grantId(), grant.subjectAccountId(), grant.subjectOrgId(), grant.connectorId(), grant.assetId(), grant.listingId(), grant.orderId(), grant.audience(), grant.scope(), grant.tokenFingerprint(), "sts:" + firstText(grant.orderId(), grant.grantId()), grant.status(), grant.issuedAt(), grant.expiresAt());
+    }
+
+    private void mirrorCredential(CredentialSnapshot credential) {
+        jdbcUpdate("""
+                INSERT INTO market_credential_snapshot(credential_id, subject_type, subject_id, did, credential_type, issuer_did, credential_status, verify_status, issued_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE credential_status=VALUES(credential_status), verify_status=VALUES(verify_status), expires_at=VALUES(expires_at)
+                """, credential.credentialId(), credential.subjectType(), credential.subjectId(), credential.did(), credential.credentialType(),
+                credential.issuerDid(), credential.credentialStatus(), credential.verifyStatus(), credential.issuedAt(), credential.expiresAt());
+    }
+
+    private void mirrorBilling(BillingRecord billing) {
+        jdbcUpdate("""
+                INSERT INTO market_billing_record(billing_id, ledger_no, order_id, payer_subject_type, payer_org_id, payer_account_id, payee_org_id, amount, currency, billing_status, wallet_settlement_id, command_key, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE billing_status=VALUES(billing_status), wallet_settlement_id=VALUES(wallet_settlement_id)
+                """, billing.billingId(), "LEDGER-" + billing.billingId(), billing.orderId(), billing.payerSubjectType(), billing.payerOrgId(), billing.payerAccountId(), billing.payeeOrgId(), billing.amount(), billing.currency(), billing.billingStatus(), billing.walletSettlementId(), "billing:" + billing.orderId(), billing.createdAt());
+    }
+
+    private void mirrorDelivery(DeliveryRecord delivery) {
+        jdbcUpdate("""
+                INSERT INTO market_delivery_record(delivery_id, delivery_no, order_id, listing_id, delivery_mode, delivery_status, workspace_url, command_key, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE delivery_status=VALUES(delivery_status), workspace_url=VALUES(workspace_url)
+                """, delivery.deliveryId(), delivery.deliveryNo(), delivery.orderId(), delivery.listingId(), delivery.deliveryMode(), delivery.deliveryStatus(), delivery.workspaceUrl(), delivery.commandKey(), delivery.createdAt());
+    }
+
+    private void mirrorAudit(AuditRecord audit) {
+        jdbcUpdate("""
+                INSERT INTO market_audit_record(audit_id, request_id, account_id, org_id, operation_type, business_type, business_id, result, detail, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE result=VALUES(result), detail=VALUES(detail)
+                """, audit.auditId(), audit.requestId(), audit.accountId(), audit.orgId(), audit.operationType(), audit.businessType(), audit.businessId(), audit.result(), audit.detail(), audit.createdAt());
+    }
+
+    private void mirrorListingSyncRecord(ListingSyncRecord record) {
+        jdbcUpdate("""
+                INSERT INTO market_listing_sync_record(sync_record_id, source_event_id, schema_version, source_system, source_tenant_id, source_asset_draft_id, source_publish_order_id, asset_version, listing_id, payload_hash, sync_status, error_message, received_at, processed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE sync_status=VALUES(sync_status), listing_id=VALUES(listing_id), error_message=VALUES(error_message), processed_at=VALUES(processed_at)
+                """, record.syncRecordId(), record.sourceEventId(), record.schemaVersion(), record.sourceSystem(), record.sourceTenantId(), record.sourceAssetDraftId(), record.sourcePublishOrderId(), record.assetVersion(), record.listingId(), record.payloadHash(), record.syncStatus(), record.errorMessage(), record.receivedAt(), record.processedAt());
+    }
+
+    private void mirrorOutbox(OutboxEvent event) {
+        jdbcUpdate("""
+                INSERT INTO market_outbox_event(event_id, event_type, aggregate_type, aggregate_id, command_key, payload_json, status, retry_count, next_retry_at, error_message, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE status=VALUES(status), retry_count=VALUES(retry_count), next_retry_at=VALUES(next_retry_at), error_message=VALUES(error_message), updated_at=VALUES(updated_at)
+                """, event.eventId(), event.eventType(), event.aggregateType(), event.aggregateId(), event.commandKey(), jsonObject(event.payload()), event.status(), event.retryCount(), event.nextRetryAt(), event.errorMessage(), event.createdAt(), event.updatedAt());
+    }
+
+    private void mirrorRetryTask(RetryTask task) {
+        jdbcUpdate("""
+                INSERT INTO market_retry_task(retry_task_id, event_id, command_key, task_type, retry_status, retry_count, error_message, created_at, next_retry_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE retry_status=VALUES(retry_status), retry_count=VALUES(retry_count), error_message=VALUES(error_message), next_retry_at=VALUES(next_retry_at)
+                """, task.retryTaskId(), task.eventId(), task.commandKey(), task.taskType(), task.retryStatus(), task.retryCount(), task.errorMessage(), task.createdAt(), task.nextRetryAt());
+    }
+
+    private void mirrorIdempotency(IdempotencyRecord record) {
+        jdbcUpdate("""
+                INSERT INTO market_idempotency_record(idempotency_key, business_type, business_id, payload_hash, result_json, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, JSON_OBJECT('status', ?), ?, ?, ?)
+                ON DUPLICATE KEY UPDATE business_id=VALUES(business_id), payload_hash=VALUES(payload_hash), result_json=VALUES(result_json), status=VALUES(status), updated_at=VALUES(updated_at)
+                """, record.idempotencyKey(), record.businessType(), record.businessId(), record.payloadHash(), record.status(), record.status(), record.createdAt(), record.updatedAt());
+    }
+
+    private void jdbcUpdate(String sql, Object... args) {
+        if (jdbcTemplate == null) {
+            return;
+        }
+        jdbcTemplate.update(sql, args);
+    }
+
+    private String jsonArray(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return "[]";
+        }
+        return values.stream()
+                .map(value -> "\"" + String.valueOf(value).replace("\"", "\\\"") + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
+    }
+
+    private void createExchangeOutbox(MarketOrder order) {
+        var commandKey = "exchange:" + order.orderId();
+        if (outboxExists(commandKey)) {
+            return;
+        }
+        var now = LocalDateTime.now();
+        var outbox = new OutboxEvent(
+                "outbox-" + shortId(),
+                "TRUSTED_SPACE_EXCHANGE_REQUESTED",
+                "MARKET_ORDER",
+                order.orderId(),
+                commandKey,
+                new LinkedHashMap<>(Map.of(
+                        "orderId", order.orderId(),
+                        "listingId", order.listingId(),
+                        "consumerConnectorId", order.consumerConnectorId(),
+                        "providerConnectorId", order.providerConnectorId())),
+                "PENDING",
+                0,
+                now.plusMinutes(1),
+                null,
+                now,
+                now);
+        outboxEvents.put(commandKey, outbox);
+        mirrorOutbox(outbox);
+        var idempotency = new IdempotencyRecord(commandKey, "TRUSTED_SPACE_EXCHANGE",
+                order.orderId(), payloadHash(Map.of("orderId", order.orderId(), "listingId", order.listingId())), "PENDING", now, now);
+        idempotencyRecords.putIfAbsent(commandKey, idempotency);
+        mirrorIdempotency(idempotency);
+    }
+
+    private void markOutboxRunning(String orderId, String message) {
+        updateOutbox(orderId, "RUNNING", message, false);
+    }
+
+    private void markOutboxCompleted(String orderId, String message) {
+        updateOutbox(orderId, "COMPLETED", message, false);
+    }
+
+    private void markOutboxFailed(String orderId, String message) {
+        updateOutbox(orderId, "FAILED", message, true);
+    }
+
+    private void updateOutbox(String orderId, String status, String message, boolean retryable) {
+        var commandKey = "exchange:" + orderId;
+        var current = findOutboxByCommandKey(commandKey);
+        if (current == null) {
+            return;
+        }
+        var now = LocalDateTime.now();
+        var next = new OutboxEvent(
+                current.eventId(),
+                current.eventType(),
+                current.aggregateType(),
+                current.aggregateId(),
+                current.commandKey(),
+                current.payload(),
+                status,
+                retryable ? current.retryCount() + 1 : current.retryCount(),
+                retryable ? now.plusMinutes(5) : null,
+                retryable ? message : null,
+                current.createdAt(),
+                now);
+        outboxEvents.put(commandKey, next);
+        mirrorOutbox(next);
+        if (retryable) {
+            retryTasks.put(commandKey, new RetryTask("retry-" + shortId(), current.eventId(), commandKey, "TRUSTED_SPACE_EXCHANGE",
+                    "OPEN", next.retryCount(), message, now, now.plusMinutes(5)));
+            mirrorRetryTask(retryTasks.get(commandKey));
+        }
+        var idempotency = findIdempotencyRecord(commandKey);
+        if (idempotency != null) {
+            var nextIdempotency = new IdempotencyRecord(idempotency.idempotencyKey(), idempotency.businessType(),
+                    idempotency.businessId(), idempotency.payloadHash(), status, idempotency.createdAt(), now);
+            idempotencyRecords.put(commandKey, nextIdempotency);
+            mirrorIdempotency(nextIdempotency);
+        }
+    }
+
+    private String payloadHash(Map<String, Object> payload) {
+        return Integer.toHexString(String.valueOf(payload).hashCode());
+    }
+
+    private String stringValue(Object value, String defaultValue) {
+        return value == null ? defaultValue : firstText(String.valueOf(value), defaultValue);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> stringList(Object value, List<String> defaultValue) {
+        if (value instanceof List<?> list) {
+            return list.stream().map(String::valueOf).toList();
+        }
+        if (value instanceof String text && StringUtils.hasText(text)) {
+            return List.of(text.split(","));
+        }
+        return defaultValue;
     }
 
     private MarketConnector copyConnector(MarketConnector current, String healthStatus, String trustStatus, String status,
@@ -1079,7 +2281,7 @@ public class MarketRepository {
 
     private void audit(String accountId, String orgId, String operationType, String businessType, String businessId,
             String result, String detail) {
-        audits.add(new AuditRecord(
+        var audit = new AuditRecord(
                 "audit-" + shortId(),
                 "req-" + shortId(),
                 firstText(accountId, "system"),
@@ -1089,7 +2291,9 @@ public class MarketRepository {
                 businessId,
                 result,
                 detail,
-                LocalDateTime.now()));
+                LocalDateTime.now());
+        audits.add(audit);
+        mirrorAudit(audit);
     }
 
     private void requireText(String value, String message) {

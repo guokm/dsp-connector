@@ -1,5 +1,6 @@
 package org.tds.market.app.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -7,71 +8,83 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.application.MarketApplicationService;
+import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.foundation.api.ApiResponse;
 
 @RestController
 @RequestMapping("/api/data-market/portal")
 public class MarketPortalController {
-    private static final String DEFAULT_ACCOUNT_ID = "acct-lisi";
     private final MarketApplicationService marketService;
+    private final MarketRequestContext requestContext;
 
-    public MarketPortalController(MarketApplicationService marketService) {
+    public MarketPortalController(MarketApplicationService marketService, MarketRequestContext requestContext) {
         this.marketService = marketService;
+        this.requestContext = requestContext;
     }
 
     @GetMapping("/account")
-    public ApiResponse<?> account(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.accountById(accountId));
+    public ApiResponse<?> account(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.accountById(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/contexts")
-    public ApiResponse<?> contexts(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.contexts(accountId));
+    public ApiResponse<?> contexts(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.contexts(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/orders")
     public ApiResponse<?> orders(
-            @RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId,
+            HttpServletRequest request,
+            @RequestParam(required = false) String accountId,
             @RequestParam(required = false) String keyword) {
-        return ApiResponse.ok(marketService.ordersForAccount(accountId, keyword));
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.ordersForAccount(requestContext.portalAccount(request), keyword));
     }
 
     @PostMapping("/orders")
-    public ApiResponse<?> createOrder(@RequestBody CreateOrderRequest request) {
-        return ApiResponse.ok(marketService.createOrder(request));
+    public ApiResponse<?> createOrder(HttpServletRequest request, @RequestBody CreateOrderRequest payload) {
+        return ApiResponse.ok(marketService.createOrderForPrincipal(requestContext.portalAccount(request), payload));
     }
 
     @GetMapping("/deliveries")
-    public ApiResponse<?> deliveries(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.deliveriesForAccount(accountId));
+    public ApiResponse<?> deliveries(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.deliveriesForAccount(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/identity/credentials")
-    public ApiResponse<?> credentials(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.credentialsForAccount(accountId));
+    public ApiResponse<?> credentials(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.credentialsForAccount(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/identity/sts")
-    public ApiResponse<?> stsGrants(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.stsGrantsForAccount(accountId));
+    public ApiResponse<?> stsGrants(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.stsGrantsForAccount(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/billing")
-    public ApiResponse<?> billing(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.billingsForAccount(accountId));
+    public ApiResponse<?> billing(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.billingsForAccount(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/drafts")
-    public ApiResponse<?> drafts(@RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId) {
-        return ApiResponse.ok(marketService.draftsForAccount(accountId));
+    public ApiResponse<?> drafts(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.draftsForAccount(requestContext.portalAccount(request)));
     }
 
     @PostMapping("/drafts")
     public ApiResponse<?> submitDraft(
-            @RequestParam(defaultValue = DEFAULT_ACCOUNT_ID) String accountId,
-            @RequestBody Map<String, String> request) {
-        return ApiResponse.ok(marketService.submitDraft(accountId, request));
+            HttpServletRequest request,
+            @RequestParam(required = false) String accountId,
+            @RequestBody Map<String, String> payload) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.submitDraftForPrincipal(requestContext.portalAccount(request), payload));
     }
 }

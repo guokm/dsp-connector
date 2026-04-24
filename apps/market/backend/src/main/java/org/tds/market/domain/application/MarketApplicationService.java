@@ -10,6 +10,14 @@ import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrganizationRequest;
 import org.tds.market.domain.model.MarketModels.CredentialSnapshot;
+import org.tds.market.domain.model.MarketModels.RetryTask;
+import org.tds.market.domain.model.MarketModels.OutboxEvent;
+import org.tds.market.domain.model.MarketModels.ListingSyncRecord;
+import org.tds.market.domain.model.MarketModels.FunctionalChecks;
+import org.tds.market.domain.model.MarketModels.EnterpriseSyncResult;
+import org.tds.market.domain.model.MarketModels.EnterpriseMembershipAuthorizedEvent;
+import org.tds.market.domain.model.MarketModels.EnterpriseAssetPublishedEvent;
+import org.tds.market.domain.model.MarketModels.DeliveryRecord;
 import org.tds.market.domain.model.MarketModels.ExchangeExecution;
 import org.tds.market.domain.model.MarketModels.InviteMemberRequest;
 import org.tds.market.domain.model.MarketModels.IssueStsRequest;
@@ -39,6 +47,10 @@ public class MarketApplicationService {
         return repository.overview();
     }
 
+    public Map<String, Object> publicOverview() {
+        return repository.publicOverview();
+    }
+
     public PlatformAccount currentAccount() {
         return repository.currentAccount();
     }
@@ -51,8 +63,16 @@ public class MarketApplicationService {
         return repository.registerAccount(request);
     }
 
+    public Map<String, Object> registerAccountWithSession(RegisterAccountRequest request) {
+        return repository.registerAccountWithSession(request);
+    }
+
     public PlatformAccount login(LoginRequest request) {
         return repository.login(request);
+    }
+
+    public Map<String, Object> loginWithSession(LoginRequest request) {
+        return repository.loginWithSession(request);
     }
 
     public List<SubjectContext> contexts(String accountId) {
@@ -147,6 +167,10 @@ public class MarketApplicationService {
         return repository.listing(listingId);
     }
 
+    public MarketListing publicListing(String listingId) {
+        return repository.publicListing(listingId);
+    }
+
     public MarketListing freezeListing(String listingId) {
         return repository.updateListingStatus(listingId, "FROZEN", "LISTING_FREEZE");
     }
@@ -185,6 +209,10 @@ public class MarketApplicationService {
 
     public MarketOrder createOrder(CreateOrderRequest request) {
         return repository.createOrder(request);
+    }
+
+    public MarketOrder createOrderForPrincipal(String accountId, CreateOrderRequest request) {
+        return repository.createOrderForPrincipal(accountId, request);
     }
 
     public MarketOrder submitOrder(String orderId) {
@@ -273,6 +301,34 @@ public class MarketApplicationService {
 
     public Map<String, Object> submitDraft(String accountId, Map<String, String> request) {
         return repository.submitDraft(accountId, request);
+    }
+
+    public EnterpriseSyncResult syncEnterpriseAsset(EnterpriseAssetPublishedEvent event) {
+        return repository.syncEnterpriseAsset(event);
+    }
+
+    public EnterpriseSyncResult syncEnterpriseMembership(EnterpriseMembershipAuthorizedEvent event) {
+        return repository.syncEnterpriseMembership(event);
+    }
+
+    public List<ListingSyncRecord> listingSyncRecords() {
+        return repository.listingSyncRecords();
+    }
+
+    public List<OutboxEvent> outboxEvents() {
+        return repository.outboxEvents();
+    }
+
+    public List<RetryTask> retryTasks() {
+        return repository.retryTasks();
+    }
+
+    public FunctionalChecks functionalChecks() {
+        return repository.functionalChecks();
+    }
+
+    public Map<String, Object> submitDraftForPrincipal(String accountId, Map<String, String> request) {
+        return repository.submitDraftForPrincipal(accountId, request);
     }
 
     public PageResult<AuditRecord> audits(String keyword) {
