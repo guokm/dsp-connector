@@ -31,6 +31,6 @@ Upload it to the Linux server, then run:
   cp tds.env.production.example .env
   [ -f private-registry-images.env ] && cat private-registry-images.env >> .env
   vi .env
-  docker compose --env-file .env -f docker-compose.yml pull
+  bash scripts/pull-images.sh
   docker compose --env-file .env -f docker-compose.yml up -d
 EOF

@@ -8,7 +8,7 @@ BUILD_DIR="${ROOT_DIR}/build"
 PRIVATE_REGISTRY="${PRIVATE_REGISTRY:-${REGISTRY:-${ACR_REGISTRY:-crpi-uk2dt0zvrqi3waek.cn-beijing.personal.cr.aliyuncs.com}}}"
 PRIVATE_NAMESPACE="${PRIVATE_NAMESPACE:-${REGISTRY_NAMESPACE:-${ACR_NAMESPACE:-tds0411}}}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
-TARGET_PLATFORM="${TARGET_PLATFORM:-}"
+TARGET_PLATFORM="${TARGET_PLATFORM:-linux/amd64}"
 PUSH_BASE_IMAGES="${PUSH_BASE_IMAGES:-true}"
 BUILD_CORE_IMAGES="${BUILD_CORE_IMAGES:-true}"
 BUILD_ENTERPRISE_IMAGES="${BUILD_ENTERPRISE_IMAGES:-true}"
@@ -55,6 +55,19 @@ docker_build() {
     docker build --platform "${TARGET_PLATFORM}" -t "${image}" "$@"
   else
     docker build -t "${image}" "$@"
+  fi
+}
+
+require_linux_x86_target_platform() {
+  if [[ "${TARGET_PLATFORM}" != "linux/amd64" ]]; then
+    cat >&2 <<EOF
+Production image target platform must be linux/amd64 for the online Linux x86_64 servers.
+Detected TARGET_PLATFORM=${TARGET_PLATFORM}
+
+Rebuild with:
+  TARGET_PLATFORM=linux/amd64 bash scripts/push-images-to-registry.sh
+EOF
+    exit 2
   fi
 }
 
@@ -126,10 +139,12 @@ TDS_MARKET_PORTAL_FRONTEND_IMAGE=${TDS_MARKET_PORTAL_FRONTEND_IMAGE}
 TDS_MYSQL_IMAGE=${TDS_MYSQL_IMAGE}
 TDS_POSTGRES_IMAGE=${TDS_POSTGRES_IMAGE}
 TDS_REDIS_IMAGE=${TDS_REDIS_IMAGE}
+TDS_IMAGE_PLATFORM=${TARGET_PLATFORM}
 EOF
 }
 
 require_linux_image_push
+require_linux_x86_target_platform
 docker_login
 
 echo "==> Building TDS service images"
@@ -203,4 +218,6 @@ Image refs were written to:
   ${BUILD_DIR}/private-registry-images.env
 
 Copy those values into docs/current/deploy-package/.env on the production server.
+Target platform:
+  ${TARGET_PLATFORM}
 EOF

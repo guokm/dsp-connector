@@ -58,7 +58,9 @@ require_source_text "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "mar
 require_source_text "$MARKET_DIR/backend/src/main/java" "market.enterprise.asset-published.v1|syncEnterpriseAsset|market_outbox_event|OutboxEvent|FunctionalChecks" "enterprise sync and outbox implementation"
 require_source_text "$MARKET_DIR/backend/src/main/java" "assertNoPortalImpersonation|Authorization|X-Market-Service-Token|sessionByToken" "principal and integration security guard"
 require_source_text "$MARKET_DIR/backend/src/main/java" "productionReadiness|ProductionCapability|SSO_GATEWAY|LINUX_IMAGE_PUBLISH" "production readiness capability inventory"
-require_source_text "$ROOT_DIR/scripts/push-images-to-registry.sh" "require_linux_image_push|ALLOW_NON_LINUX_IMAGE_PUSH|Image build/push must run on a Linux" "Linux-only image publish guard"
+require_source_text "$ROOT_DIR/scripts/push-images-to-registry.sh" "require_linux_image_push|ALLOW_NON_LINUX_IMAGE_PUSH|TARGET_PLATFORM=.*linux/amd64|require_linux_x86_target_platform" "Linux x86_64 image publish guard"
+require_path "$ROOT_DIR/docs/current/deploy-package/scripts/verify-image-platform.sh" "deploy package image platform verifier"
+require_source_text "$ROOT_DIR/docs/current/deploy-package/scripts" "verify-image-platform|REQUIRED_IMAGE_PLATFORM|linux/amd64|docker manifest inspect" "deploy-time linux/amd64 manifest verification"
 reject_source_text "$MARKET_DIR/backend/src/test" "X-Market-Account-Id|X-Market-Role" "legacy spoofable header auth in tests"
 
 echo "[market] production demo flow"

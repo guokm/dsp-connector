@@ -30,12 +30,13 @@
 4. `init.sql`：MySQL 初始化脚本；由打包脚本从 `infra/sql/init.sql` 带入。
 5. `conf/certs/`：联盟链证书和交易账户挂载目录。
 6. `scripts/verify-env.sh`：检查 `.env` 关键变量是否齐全。
-7. `scripts/pull-images.sh`：校验 `.env` 后拉取镜像。
-8. `scripts/start.sh`：校验 `.env` 后启动服务。
+7. `scripts/verify-image-platform.sh`：校验当前服务器为 Linux x86_64，并确认镜像 manifest 包含 `linux/amd64`。
+8. `scripts/pull-images.sh`：校验 `.env` 和镜像平台后拉取镜像。
+9. `scripts/start.sh`：校验 `.env` 后启动服务。
 
 ## 3. Linux 构建机 / CI 构建并推送镜像
 
-镜像上传必须在 Linux 构建机、Linux CI runner 或生产发布机执行。`scripts/push-images-to-registry.sh` 默认会拒绝在 macOS 等非 Linux 环境推送，避免开发机误推生产镜像。开发机只允许在明确设置 `ALLOW_NON_LINUX_IMAGE_PUSH=1` 时做实验性 dry-run 或实验环境验证。
+镜像上传必须在 Linux 构建机、Linux CI runner 或生产发布机执行。线上服务器是 Linux x86_64，因此 `scripts/push-images-to-registry.sh` 默认使用 `TARGET_PLATFORM=linux/amd64`，并会拒绝其他生产目标平台。开发机只允许在明确设置 `ALLOW_NON_LINUX_IMAGE_PUSH=1` 时做实验性 dry-run 或实验环境验证。
 
 在 Linux 机器的源码仓库根目录执行：
 
@@ -51,6 +52,20 @@ bash scripts/push-images-to-registry.sh
 
 脚本完成后会生成 `build/private-registry-images.env`。该文件会在生成部署包时自动复制进部署包。
 如果只需要补推基础镜像或刷新镜像清单，可设置 `BUILD_CORE_IMAGES=false BUILD_ENTERPRISE_IMAGES=false BUILD_MARKET_IMAGES=false`，避免重复构建业务镜像。
+
+如果线上 Linux x86_64 机器拉取后启动失败，或者部署包的镜像平台校验提示缺少 `linux/amd64`，不要继续 `docker compose up`。在 Linux x86_64 构建/发布机重新打一遍并推送：
+
+```bash
+PRIVATE_REGISTRY=registry.example.com \
+PRIVATE_NAMESPACE=tds \
+IMAGE_TAG=v1.0.1 \
+TARGET_PLATFORM=linux/amd64 \
+ENTERPRISE_PUBLIC_API_BASE_URL=https://enterprise.example.com \
+MARKET_PUBLIC_API_BASE_URL=https://market.example.com \
+bash scripts/push-images-to-registry.sh
+```
+
+然后重新生成部署包，或把新的镜像 tag 更新进服务器 `.env` 后再次执行 `bash scripts/pull-images.sh`。
 
 ## 4. 生成部署包
 
@@ -149,6 +164,8 @@ docker login registry.example.com
 ```bash
 bash scripts/pull-images.sh
 ```
+
+`pull-images.sh` 默认会先执行 `scripts/verify-image-platform.sh`。它会检查当前机器是 Linux x86_64，并确认 `.env` 中所有镜像 manifest 都包含 `linux/amd64`。如果确认为私服 manifest 查询受限，可临时设置 `VERIFY_IMAGE_PLATFORM=false` 跳过，但生产发布建议先修复私服登录或重新构建镜像。
 
 启动全部服务：
 
