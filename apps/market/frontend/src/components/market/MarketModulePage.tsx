@@ -16,6 +16,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
 import { MarketShell } from "@/components/layout/MarketShell";
 import { marketApi } from "@/lib/api/market";
+import { hasAdminToken } from "@/lib/auth";
 import {
   AuditRecord,
   BillingRecord,
@@ -25,6 +26,7 @@ import {
   MarketOrder,
   Organization,
   Overview,
+  ProductionReadiness,
   StsGrantSnapshot
 } from "@/lib/types";
 
@@ -70,6 +72,7 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [readiness, setReadiness] = useState<ProductionReadiness | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [connectors, setConnectors] = useState<MarketConnector[]>([]);
   const [listings, setListings] = useState<MarketListing[]>([]);
@@ -80,14 +83,18 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
   const [audit, setAudit] = useState<AuditRecord[]>([]);
 
   useEffect(() => {
-    void loadData();
+    if (hasAdminToken()) {
+      void loadData();
+    }
   }, [mode]);
 
   async function loadData(search = keyword) {
     setLoading(true);
     try {
       if (mode === "dashboard") {
-        setOverview(await marketApi.overview());
+        const [overviewRecord, readinessRecord] = await Promise.all([marketApi.overview(), marketApi.productionReadiness()]);
+        setOverview(overviewRecord);
+        setReadiness(readinessRecord);
       }
       if (mode === "organizations") {
         setOrganizations((await marketApi.organizations(search)).records);
@@ -148,7 +155,7 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           </Button>
         </div>
       )}
-      {mode === "dashboard" && <DashboardView overview={overview} loading={loading} reload={() => loadData()} />}
+      {mode === "dashboard" && <DashboardView overview={overview} readiness={readiness} loading={loading} reload={() => loadData()} />}
       {mode === "organizations" && (
         <OrganizationsView
           loading={loading}
@@ -178,23 +185,6 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
         <ListingsView
           loading={loading}
           records={listings}
-          onApply={(listing) =>
-            runAction(async () => {
-              const publicAsset = listing.visibility === "PUBLIC";
-              const order = await marketApi.createOrder({
-                listingId: listing.listingId,
-                consumerSubjectType: publicAsset ? "PERSONAL" : "ENTERPRISE",
-                consumerOrgId: publicAsset ? "personal-lisi" : "org-b",
-                consumerConnectorId: publicAsset ? "connector-market-hosted" : "connector-b",
-                applicantAccountId: publicAsset ? "acct-lisi" : "acct-zhangsan",
-                usagePurpose: publicAsset ? "个人市场资产研究" : "企业市场资产申请",
-                deliveryMode: publicAsset ? "MARKET_WORKSPACE" : "OBJECT_STORAGE"
-              });
-              await marketApi.approveOrder(order.orderId);
-              await marketApi.issueOrderSts(order.orderId);
-              await marketApi.startExchange(order.orderId);
-            }, "订单已审批、授权并完成交换")
-          }
           onFreeze={(id) => runAction(() => marketApi.freezeListing(id), "资产已冻结")}
           onRestore={(id) => runAction(() => marketApi.restoreListing(id), "资产已恢复")}
           onOffline={(id) => runAction(() => marketApi.offlineListing(id), "资产已下线")}
@@ -226,7 +216,17 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
   );
 }
 
-function DashboardView({ overview, loading, reload }: { overview: Overview | null; loading: boolean; reload: () => void }) {
+function DashboardView({
+  overview,
+  readiness,
+  loading,
+  reload
+}: {
+  overview: Overview | null;
+  readiness: ProductionReadiness | null;
+  loading: boolean;
+  reload: () => void;
+}) {
   if (!overview && !loading) {
     return <Empty description="暂无市场概览" />;
   }
@@ -254,6 +254,7 @@ function DashboardView({ overview, loading, reload }: { overview: Overview | nul
           </Col>
         ))}
       </Row>
+      <ReadinessPanel readiness={readiness} loading={loading} />
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={14}>
           <Card title="热门市场资产" className="market-panel">
@@ -267,6 +268,39 @@ function DashboardView({ overview, loading, reload }: { overview: Overview | nul
         </Col>
       </Row>
     </Space>
+  );
+}
+
+function ReadinessPanel({ readiness, loading }: { readiness: ProductionReadiness | null; loading: boolean }) {
+  const gapColumns: ColumnsType<ProductionReadiness["gaps"][number]> = [
+    { title: "能力", dataIndex: "capabilityName", render: (text, row) => <EntityTitle title={text} subtitle={row.capabilityCode} /> },
+    { title: "状态", dataIndex: "status", render: statusTag },
+    { title: "当前证据", dataIndex: "evidence" },
+    { title: "生产动作", dataIndex: "nextAction" }
+  ];
+  return (
+    <Card title="生产就绪与外部服务边界" className="market-panel">
+      <Space direction="vertical" size={14} className="market-stack">
+        <Space wrap>
+          <Tag color={readiness?.summary === "READY" ? "success" : "warning"}>{readiness?.summary || "CHECKING"}</Tag>
+          <Tag>持久化：{readiness?.persistenceMode || "-"}</Tag>
+          <Tag color="gold">{readiness?.walletSettlementStatus || "wallet-service 状态待检查"}</Tag>
+        </Space>
+        <Typography.Paragraph>
+          市场后台展示生产就绪清单，明确 SSO、identity-service、trusted-space 和 wallet-service 仍是外部生产接入边界。
+          市场侧当前保存的是身份、STS 和账单结算镜像，不替代权威身份服务或钱包主账本。
+        </Typography.Paragraph>
+        <Table
+          rowKey="capabilityCode"
+          size="small"
+          pagination={false}
+          columns={gapColumns}
+          dataSource={readiness?.gaps || []}
+          loading={loading}
+          scroll={{ x: 980 }}
+        />
+      </Space>
+    </Card>
   );
 }
 
@@ -412,9 +446,11 @@ function ListingsView({
       fixed: "right",
       render: (_, row) => (
         <Space>
-          <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onApply?.(row)}>
-            申请并交换
-          </Button>
+          {onApply && (
+            <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onApply(row)}>
+              申请并交换
+            </Button>
+          )}
           <Button size="small" onClick={() => onFreeze?.(row.listingId)}>
             冻结
           </Button>
@@ -499,6 +535,7 @@ function IdentityView({
     { title: "主体", dataIndex: "subjectId" },
     { title: "类型", dataIndex: "subjectType", render: tag },
     { title: "DID", dataIndex: "did", ellipsis: true },
+    { title: "签发方", dataIndex: "issuerDid", ellipsis: true },
     { title: "状态", dataIndex: "credentialStatus", render: statusTag },
     { title: "校验", dataIndex: "verifyStatus", render: statusTag },
     {
@@ -528,6 +565,9 @@ function IdentityView({
   ];
   return (
     <Card className="market-panel">
+      <Typography.Paragraph>
+        管理端展示 VC / STS 治理快照和市场侧操作入口。生产环境的 DID、VC、STS 权威签发、校验和撤销仍由 identity-service 承担。
+      </Typography.Paragraph>
       <Tabs
         items={[
           {
@@ -556,13 +596,23 @@ function IdentityView({
 function BillingView({ records, loading }: { records: BillingRecord[]; loading: boolean }) {
   const columns: ColumnsType<BillingRecord> = [
     { title: "账单", dataIndex: "billingId", render: (text, row) => <EntityTitle title={text} subtitle={row.orderId} /> },
+    { title: "付款账号", dataIndex: "payerAccountId" },
     { title: "付款主体", dataIndex: "payerOrgId" },
     { title: "收款组织", dataIndex: "payeeOrgId" },
     { title: "金额", dataIndex: "amount", render: (value, row) => `${value} ${row.currency}` },
     { title: "状态", dataIndex: "billingStatus", render: statusTag },
-    { title: "钱包结算", dataIndex: "walletSettlementId" }
+    { title: "钱包结算", dataIndex: "walletSettlementId", ellipsis: true }
   ];
-  return <Table rowKey="billingId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 980 }} />;
+  return (
+    <Space direction="vertical" className="market-stack">
+      <Card className="market-panel">
+        <Typography.Paragraph>
+          平台结算页展示市场订单账单镜像和 walletSettlementId 引用。生产环境钱包余额、充值、分账和最终清结算以 wallet-service 主账本为准。
+        </Typography.Paragraph>
+      </Card>
+      <Table rowKey="billingId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 1080 }} />
+    </Space>
+  );
 }
 
 function AuditView({ records, loading }: { records: AuditRecord[]; loading: boolean }) {

@@ -75,6 +75,10 @@ public class MarketApplicationService {
         return repository.loginWithSession(request);
     }
 
+    public Map<String, Object> logout(String token) {
+        return repository.logout(token);
+    }
+
     public List<SubjectContext> contexts(String accountId) {
         return repository.contexts(accountId);
     }

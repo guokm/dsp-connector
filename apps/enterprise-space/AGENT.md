@@ -47,6 +47,7 @@
 2. 后端 Swagger：`http://localhost:8096/swagger-ui.html`
 3. 前端端口：`3000`
 4. 前端登录页：`http://localhost:3000/login`
+5. 生产部署前端通过同源 `/api/enterprise-space/*` 访问后端，由部署包前端 Nginx 网关代理到 `tds-enterprise-backend:8096`，不要把 `localhost:8096` 编进浏览器产物。
 
 ## 3. 模块边界
 

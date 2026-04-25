@@ -8,11 +8,16 @@ import {
   PageResult,
   PlatformAccount,
   PortalDraft,
+  RegisterAccountRequest,
   StsGrantSnapshot,
   SubjectContext
 } from "@/lib/types";
+import type { AuthPayload } from "@/lib/types";
 
 export const portalApi = {
+  login: (loginName: string) => post<AuthPayload>("/api/data-market/accounts/login", { loginName }),
+  register: (payload: RegisterAccountRequest) => post<AuthPayload>("/api/data-market/accounts/register", payload),
+  logout: () => post<{ status: string }>("/api/data-market/accounts/logout"),
   overview: () => request<Overview>("/api/data-market/public/overview"),
   listings: (keyword = "") =>
     request<PageResult<MarketListing>>(`/api/data-market/public/listings?keyword=${encodeURIComponent(keyword)}`),

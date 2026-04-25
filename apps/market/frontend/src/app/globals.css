@@ -160,6 +160,41 @@ a {
   padding: 24px 28px 40px;
 }
 
+.auth-checking {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  color: var(--market-muted);
+  font-weight: 700;
+}
+
+.admin-login-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 32px;
+}
+
+.admin-login-card {
+  width: min(460px, 100%);
+  border: 1px solid var(--market-line);
+  border-radius: 8px;
+  box-shadow: 0 24px 70px rgba(22, 34, 31, 0.16);
+}
+
+.login-mark {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  color: #fff;
+  font-size: 28px;
+  background: var(--market-teal);
+  border-radius: 8px;
+}
+
 .market-stack {
   width: 100%;
 }

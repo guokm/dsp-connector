@@ -21,6 +21,7 @@ apps/market/scripts          本地启动与验证脚本
 - `/workspace`：我的工作台。
 - `/workspace/orders`、`/workspace/deliveries`、`/workspace/identity`、`/workspace/billing`：用户侧订单、交付、可信身份、账单。
 - `/workspace/drafts`、`/workspace/drafts/new`：企业发布者资产草稿提交与维护。
+- `/login`、`/register`：用户登录和个人账号注册；公开注册只创建个人账号，企业/伙伴身份来自企业协同空间授权同步。
 
 用户端不提供后台治理能力入口；Connector 运维、组织审批、平台结算管理和全局审计只属于管理端。
 
@@ -36,6 +37,7 @@ apps/market/scripts          本地启动与验证脚本
 - Identity / 可信身份。
 - Billing / 平台结算。
 - Audit / 全局审计。
+- `/login`：后台管理端登录；只有平台管理员会话可以进入管理控制台。
 
 ## 2. 后端 API 兼容与语义分层
 
@@ -53,7 +55,7 @@ apps/market/scripts          本地启动与验证脚本
 /api/data-market/admin/*    后台管理：组织、Connector、资产治理、订单、身份、结算、审计
 ```
 
-第一版 facade 复用 `MarketApplicationService` 与内存仓库，后续接入真实认证、VC / STS、Connector 交换和持久化时保持语义路径稳定。
+第一版 facade 复用 `MarketApplicationService` 与内存仓库，后续接入真实认证、VC / STS、Connector 交换和持久化时保持语义路径稳定。后台管理端优先调用 `/api/data-market/admin/**`，用户工作台优先调用 `/api/data-market/portal/**`。
 
 ## 3. 启动
 
@@ -133,9 +135,9 @@ docker build -t tds-market-portal-frontend:local .
 当前版本已具备首版生产化闭环的本地可验证实现，根目录 `PRODUCTION_DATA_MARKET_ARCHITECTURE.md` 记录了生产架构图，`/api/data-market/admin/production-readiness` 会返回已具备能力和仍需生产接入的缺口。真实上线前仍建议继续补齐：
 
 1. 将 `tds.market.persistence.mode=mysql` 作为部署默认，并完成 MyBatis mapper 对所有核心表的读写切换。
-2. Redis/统一 IAM/SSO 接入，替换本地 bearer session demo 身份，并完成 OIDC/JWT 网关、统一登出、token 刷新和租户映射。
+2. Redis/统一 IAM/SSO 接入，替换本地 bearer session 身份，并完成 OIDC/JWT 网关、统一登出、token 刷新和租户映射。
 3. identity-service / trusted-space 真实 VC、STS、Contract、Transfer adapter，生产证书和密钥托管不得硬编码。
-4. wallet-service 真实账单、钱包和清结算对接。
+4. wallet-service 真实账单、钱包、分账、对账和清结算对接；市场侧只保存 billing mirror 与 `walletSettlementId`。
 5. Connector management registry 与真实数仓 adapter。
 6. 镜像上传在 Linux 构建/发布机执行，使用 `scripts/push-images-to-registry.sh` 生成镜像清单后再打部署包。
 7. HA/K8s/备份恢复/生产监控。
@@ -148,9 +150,10 @@ docker build -t tds-market-portal-frontend:local .
 - `backend/src/main/resources/sql/schema.sql` / `init.sql`：MySQL 8 兼容核心表结构与种子数据，覆盖账号、会话、主体上下文、企业同步记录、Listing、订单、交换执行、交付、VC/STS、账单展示台账、审计、Outbox、Retry、幂等。
 - `application.yml`：默认 memory demo 模式可直接运行；`SPRING_PROFILES_ACTIVE=mysql` 使用 MySQL profile 和 SQL 初始化。
 - Portal / Admin API 统一使用 `Authorization: Bearer <market-session-token>`，后端从 `market_session` 读取当前登录账号，拒绝通过 query/body `accountId` 冒充其他账号。
-- 本地开发默认种子会话：
-  - 管理员：`market-admin-demo-token`
-  - 用户端：`market-lisi-demo-token`
+- 前端不再内置 demo token 默认值；本地开发可通过页面登录：
+  - 管理端登录名：`market-admin`
+  - 用户端登录名：`lisi`
+- `NEXT_PUBLIC_MARKET_TOKEN` 只作为显式联调覆盖项使用，不作为镜像默认值。
 - Enterprise sync API：
   - `POST /api/data-market/integration/enterprise/assets/sync` 接收 `market.enterprise.asset-published.v1`。
   - `POST /api/data-market/integration/enterprise/memberships/sync` 接收 `market.enterprise.membership-authorized.v1`。
@@ -174,4 +177,4 @@ cd apps/market
 docker compose up --build
 ```
 
-> 当前实现保持真实数仓/Connector 替换点，但不接真实数仓、不做真实资金清结算；接入真实 adapter 时应保持 `market_order`、`market_sts_grant`、`market_exchange_execution`、`market_delivery_record`、`market_audit_record`、`market_billing_record` 的核心流程不变。
+> 当前实现保持真实数仓/Connector、identity-service 和 wallet-service 替换点，但不接真实数仓、不做真实资金清结算；接入真实 adapter 时应保持 `market_order`、`market_sts_grant`、`market_exchange_execution`、`market_delivery_record`、`market_audit_record`、`market_billing_record` 的核心流程不变。

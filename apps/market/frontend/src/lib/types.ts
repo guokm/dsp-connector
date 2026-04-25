@@ -19,10 +19,27 @@ export type MetricCard = {
 export type PlatformAccount = {
   accountId: string;
   loginName: string;
+  phone?: string;
+  email?: string;
   displayName: string;
   accountType: string;
   realNameStatus: string;
   status: string;
+};
+
+export type AuthSession = {
+  sessionId: string;
+  accountId: string;
+  tokenFingerprint: string;
+  status: string;
+  issuedAt: string;
+  expiresAt: string;
+};
+
+export type AuthPayload = {
+  account: PlatformAccount;
+  session: AuthSession;
+  accessToken: string;
 };
 
 export type SubjectContext = {
@@ -162,10 +179,34 @@ export type AuditRecord = {
   createdAt: string;
 };
 
+export type ProductionCapability = {
+  capabilityCode: string;
+  capabilityName: string;
+  status: string;
+  evidence: string;
+  nextAction: string;
+};
+
 export type Overview = {
   metrics: MetricCard[];
   hotListings: MarketListing[];
   recentOrders: MarketOrder[];
   connectorHealth: MarketConnector[];
   auditTrail: AuditRecord[];
+};
+
+export type ProductionReadiness = {
+  architectureDocument: string;
+  summary: string;
+  persistenceMode: string;
+  ssoStatus: string;
+  accountCollaborationStatus: string;
+  connectorGovernanceStatus: string;
+  identityIssuanceStatus: string;
+  walletSettlementStatus: string;
+  trustedSpaceAdapterStatus: string;
+  linuxImagePublishStatus: string;
+  capabilities: ProductionCapability[];
+  gaps: ProductionCapability[];
+  counts: Record<string, number | string>;
 };

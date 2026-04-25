@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -21,6 +24,7 @@ import org.tds.market.app.bootstrap.MarketApplication;
 class MarketSecurityContractTest {
     private static final String ADMIN_TOKEN = "Bearer market-admin-demo-token";
     private static final String USER_TOKEN = "Bearer market-lisi-demo-token";
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Autowired
     private MockMvc mockMvc;
@@ -89,6 +93,88 @@ class MarketSecurityContractTest {
     }
 
     @Test
+    void publicRegistrationAlwaysCreatesPersonalAccountSession() throws Exception {
+        var verificationCode = LocalDate.now().format(DateTimeFormatter.ofPattern("yyMMdd"));
+
+        var result = mockMvc.perform(post("/api/data-market/accounts/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "loginName":"evil-admin",
+                                  "phone":"13900009999",
+                                  "email":"evil-admin@example.com",
+                                  "displayName":"越权注册",
+                                  "accountType":"PLATFORM_OPERATOR",
+                                  "verificationCode":"%s"
+                                }
+                                """.formatted(verificationCode)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.account.accountType", is("PERSONAL")))
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andReturn();
+
+        var token = accessTokenFrom(result.getResponse().getContentAsString());
+        mockMvc.perform(get("/api/data-market/accounts/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accountType", is("PERSONAL")))
+                .andExpect(jsonPath("$.data.accountId", is("acct-evil-admin")));
+    }
+
+    @Test
+    void logoutRevokesBearerSessionForPortalUser() throws Exception {
+        var result = mockMvc.perform(post("/api/data-market/accounts/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginName":"lisi"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andReturn();
+
+        var token = accessTokenFrom(result.getResponse().getContentAsString());
+        mockMvc.perform(get("/api/data-market/portal/account")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accountId", is("acct-lisi")));
+
+        mockMvc.perform(post("/api/data-market/accounts/logout")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status", is("LOGGED_OUT")));
+
+        mockMvc.perform(get("/api/data-market/portal/account")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutRevokesBearerSessionForAdminUser() throws Exception {
+        var result = mockMvc.perform(post("/api/data-market/accounts/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginName":"market-admin"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andReturn();
+
+        var token = accessTokenFrom(result.getResponse().getContentAsString());
+        mockMvc.perform(get("/api/data-market/admin/overview")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/data-market/accounts/logout")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status", is("LOGGED_OUT")));
+
+        mockMvc.perform(get("/api/data-market/admin/overview")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void publicListingRejectsNonPublicAssets() throws Exception {
         mockMvc.perform(get("/api/data-market/public/listings/listing-credit-risk"))
                 .andExpect(status().isNotFound())
@@ -107,5 +193,11 @@ class MarketSecurityContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
+    }
+
+    private static String accessTokenFrom(String content) throws Exception {
+        return OBJECT_MAPPER.readTree(content)
+                .at("/data/accessToken")
+                .asText();
     }
 }

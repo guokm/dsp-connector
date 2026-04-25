@@ -27,6 +27,30 @@ export type PlatformAccount = {
   status: string;
 };
 
+export type AuthSession = {
+  sessionId: string;
+  accountId: string;
+  tokenFingerprint: string;
+  status: string;
+  issuedAt: string;
+  expiresAt: string;
+};
+
+export type AuthPayload = {
+  account: PlatformAccount;
+  session: AuthSession;
+  accessToken: string;
+};
+
+export type RegisterAccountRequest = {
+  loginName: string;
+  phone: string;
+  email: string;
+  displayName: string;
+  accountType?: "PERSONAL";
+  verificationCode: string;
+};
+
 export type SubjectContext = {
   contextId: string;
   subjectType: string;

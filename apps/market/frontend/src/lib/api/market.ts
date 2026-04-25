@@ -10,21 +10,25 @@ import {
   Overview,
   PageResult,
   PlatformAccount,
+  ProductionReadiness,
   StsGrantSnapshot,
   SubjectContext
 } from "@/lib/types";
+import type { AuthPayload } from "@/lib/types";
 
 export const marketApi = {
-  overview: () => request<Overview>("/api/data-market/overview"),
+  login: (loginName: string) => post<AuthPayload>("/api/data-market/accounts/login", { loginName }),
+  logout: () => post<{ status: string }>("/api/data-market/accounts/logout"),
+  overview: () => request<Overview>("/api/data-market/admin/overview"),
+  productionReadiness: () => request<ProductionReadiness>("/api/data-market/admin/production-readiness"),
   me: () => request<PlatformAccount>("/api/data-market/accounts/me"),
-  contexts: (accountId = "acct-market-admin") =>
-    request<SubjectContext[]>(`/api/data-market/accounts/me/contexts?accountId=${encodeURIComponent(accountId)}`),
+  contexts: () => request<SubjectContext[]>("/api/data-market/accounts/me/contexts"),
   organizations: (keyword = "") =>
-    request<PageResult<Organization>>(`/api/data-market/organizations?keyword=${encodeURIComponent(keyword)}`),
+    request<PageResult<Organization>>(`/api/data-market/admin/organizations?keyword=${encodeURIComponent(keyword)}`),
   approveOrganization: (orgId: string) => post<Organization>(`/api/data-market/organizations/${orgId}/approve`),
   suspendOrganization: (orgId: string) => post<Organization>(`/api/data-market/organizations/${orgId}/suspend`),
   connectors: (keyword = "") =>
-    request<PageResult<MarketConnector>>(`/api/data-market/connectors?keyword=${encodeURIComponent(keyword)}`),
+    request<PageResult<MarketConnector>>(`/api/data-market/admin/connectors?keyword=${encodeURIComponent(keyword)}`),
   healthCheck: (connectorId: string) => post<MarketConnector>(`/api/data-market/connectors/${connectorId}/health-check`),
   challengeConnector: (connectorId: string) => post(`/api/data-market/connectors/${connectorId}/challenge`),
   verifyChallenge: (connectorId: string) => post<MarketConnector>(`/api/data-market/connectors/${connectorId}/verify-challenge`),
@@ -33,23 +37,23 @@ export const marketApi = {
     post<CredentialSnapshot>(`/api/data-market/connectors/${connectorId}/issue-credential`),
   activateConnector: (connectorId: string) => post<MarketConnector>(`/api/data-market/connectors/${connectorId}/activate`),
   suspendConnector: (connectorId: string) => post<MarketConnector>(`/api/data-market/connectors/${connectorId}/suspend`),
-  listings: (keyword = "") => request<PageResult<MarketListing>>(`/api/data-market/listings?keyword=${encodeURIComponent(keyword)}`),
+  listings: (keyword = "") => request<PageResult<MarketListing>>(`/api/data-market/admin/listings?keyword=${encodeURIComponent(keyword)}`),
   freezeListing: (listingId: string) => post<MarketListing>(`/api/data-market/listings/${listingId}/freeze`),
   restoreListing: (listingId: string) => post<MarketListing>(`/api/data-market/listings/${listingId}/restore`),
   offlineListing: (listingId: string) => post<MarketListing>(`/api/data-market/listings/${listingId}/offline`),
-  orders: (keyword = "") => request<PageResult<MarketOrder>>(`/api/data-market/orders?keyword=${encodeURIComponent(keyword)}`),
+  orders: (keyword = "") => request<PageResult<MarketOrder>>(`/api/data-market/admin/orders?keyword=${encodeURIComponent(keyword)}`),
   createOrder: (payload: Partial<MarketOrder>) => post<MarketOrder>("/api/data-market/orders", payload),
   approveOrder: (orderId: string) => post<MarketOrder>(`/api/data-market/orders/${orderId}/approve`),
   rejectOrder: (orderId: string) => post<MarketOrder>(`/api/data-market/orders/${orderId}/reject`),
   issueOrderSts: (orderId: string) => post<StsGrantSnapshot>(`/api/data-market/orders/${orderId}/issue-sts`),
   startExchange: (orderId: string) => post(`/api/data-market/orders/${orderId}/start-exchange`),
-  credentials: () => request<CredentialSnapshot[]>("/api/data-market/identity/credentials"),
-  stsGrants: () => request<StsGrantSnapshot[]>("/api/data-market/identity/sts"),
+  credentials: () => request<CredentialSnapshot[]>("/api/data-market/admin/identity/credentials"),
+  stsGrants: () => request<StsGrantSnapshot[]>("/api/data-market/admin/identity/sts"),
   issueCredential: (subjectType: string, subjectId: string) =>
     post<CredentialSnapshot>("/api/data-market/identity/credentials/issue", { subjectType, subjectId }),
   revokeCredential: (credentialId: string) =>
     post<CredentialSnapshot>(`/api/data-market/identity/credentials/${credentialId}/revoke`),
   revokeSts: (grantId: string) => post<StsGrantSnapshot>(`/api/data-market/identity/sts/${grantId}/revoke`),
-  billing: (keyword = "") => request<PageResult<BillingRecord>>(`/api/data-market/billing?keyword=${encodeURIComponent(keyword)}`),
-  audit: (keyword = "") => request<PageResult<AuditRecord>>(`/api/data-market/audit?keyword=${encodeURIComponent(keyword)}`)
+  billing: (keyword = "") => request<PageResult<BillingRecord>>(`/api/data-market/admin/billing?keyword=${encodeURIComponent(keyword)}`),
+  audit: (keyword = "") => request<PageResult<AuditRecord>>(`/api/data-market/admin/audit?keyword=${encodeURIComponent(keyword)}`)
 };

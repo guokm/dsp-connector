@@ -7,14 +7,21 @@ import {
   HomeOutlined,
   IdcardOutlined,
   InboxOutlined,
+  LoginOutlined,
   ProfileOutlined,
   RocketOutlined,
-  SearchOutlined
+  SearchOutlined,
+  UserAddOutlined
 } from "@ant-design/icons";
-import { Avatar, Badge, Button, Layout, Space, Tag } from "antd";
+import { App, Avatar, Badge, Button, Layout, Space, Tag } from "antd";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { PropsWithChildren, ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { clearPortalAuth, storedPortalAccount } from "@/lib/auth";
+import { portalApi } from "@/lib/api/portal";
+import { PlatformAccount } from "@/lib/types";
 
 const NAVIGATION: Array<{ href: string; label: string; icon: ReactNode }> = [
   { href: "/", label: "首页", icon: <HomeOutlined /> },
@@ -32,7 +39,28 @@ type PortalShellProps = PropsWithChildren<{
 }>;
 
 export function PortalShell({ children, cta }: PortalShellProps) {
+  const { message } = App.useApp();
   const pathname = usePathname();
+  const router = useRouter();
+  const [account, setAccount] = useState<PlatformAccount | null>(null);
+
+  useEffect(() => {
+    setAccount(storedPortalAccount());
+  }, [pathname]);
+
+  async function logout() {
+    try {
+      await portalApi.logout();
+    } catch {
+      // Local sign-out still clears expired or already-revoked sessions.
+    } finally {
+      clearPortalAuth();
+      setAccount(null);
+      message.success("已退出数据资产市场");
+      router.push("/");
+    }
+  }
+
   return (
     <Layout className="portal-shell">
       <header className="portal-header">
@@ -55,13 +83,29 @@ export function PortalShell({ children, cta }: PortalShellProps) {
           })}
         </nav>
         <Space className="portal-account" size={12}>
-          <Tag color="blue">个人 / 企业可用</Tag>
-          <Badge dot>
-            <Avatar className="portal-avatar">李</Avatar>
-          </Badge>
-          <Button type="primary" icon={<RocketOutlined />}>
-            进入市场
-          </Button>
+          {account ? (
+            <>
+              <Tag color="blue">{account.accountType}</Tag>
+              <Badge dot>
+                <Avatar className="portal-avatar">{account.displayName?.slice(0, 1) || "用"}</Avatar>
+              </Badge>
+              <Button onClick={logout}>退出</Button>
+            </>
+          ) : (
+            <>
+              <Link href="/login">
+                <Button icon={<LoginOutlined />}>登录</Button>
+              </Link>
+              <Link href="/register">
+                <Button type="primary" icon={<UserAddOutlined />}>注册</Button>
+              </Link>
+            </>
+          )}
+          <Link href="/datasets">
+            <Button type={account ? "primary" : "default"} icon={<RocketOutlined />}>
+              进入市场
+            </Button>
+          </Link>
         </Space>
       </header>
       <Layout.Content className="portal-content">{children}</Layout.Content>

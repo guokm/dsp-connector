@@ -477,7 +477,7 @@ export function LoginPage() {
               }}
             >
               <Checkbox defaultChecked>记住我的租户与账号</Checkbox>
-              <Link href="http://localhost:8096/swagger-ui.html" target="_blank" style={{ color: "#1677FF", fontSize: 12 }}>
+              <Link href="/swagger-ui.html" target="_blank" style={{ color: "#1677FF", fontSize: 12 }}>
                 查看后端 Swagger
               </Link>
             </div>
@@ -493,7 +493,7 @@ export function LoginPage() {
               {submitLabel}
             </Button>
 
-            <Button block size="large" style={{ marginTop: 12 }} href="http://localhost:8096/swagger-ui.html" target="_blank">
+            <Button block size="large" style={{ marginTop: 12 }} href="/swagger-ui.html" target="_blank">
               查看身份与接口调试入口
             </Button>
 

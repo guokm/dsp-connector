@@ -203,6 +203,7 @@ class MarketApiFacadeTest {
                 .andExpect(jsonPath("$.data.capabilities[*].capabilityCode", hasItem("LINUX_IMAGE_PUBLISH")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("SSO_GATEWAY")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("IDENTITY_SERVICE_ADAPTER")))
-                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("TRUSTED_SPACE_ADAPTER")));
+                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("TRUSTED_SPACE_ADAPTER")))
+                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("WALLET_SERVICE_ADAPTER")));
     }
 }

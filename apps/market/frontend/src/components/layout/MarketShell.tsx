@@ -10,14 +10,18 @@ import {
   FileSearchOutlined,
   SafetyCertificateOutlined,
   ShoppingCartOutlined,
+  LogoutOutlined,
   WalletOutlined
 } from "@ant-design/icons";
-import { Avatar, Badge, Button, Layout, Menu, Select, Space, Tag, Typography } from "antd";
+import { App, Avatar, Badge, Button, Layout, Menu, Select, Space, Spin, Tag, Typography } from "antd";
 import type { ItemType } from "antd/es/menu/interface";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { PropsWithChildren, ReactNode, useEffect, useMemo, useState } from "react";
 import { marketApi } from "@/lib/api/market";
+import { clearAdminAuth, hasAdminToken, storedAdminAccount } from "@/lib/auth";
+import { MarketRequestError } from "@/lib/request";
 import { PlatformAccount, SubjectContext } from "@/lib/types";
 
 const NAVIGATION: Array<{ key: string; title: string; icon: ReactNode }> = [
@@ -37,21 +41,50 @@ type MarketShellProps = PropsWithChildren<{
 }>;
 
 export function MarketShell({ title, subtitle, children }: MarketShellProps) {
+  const { message } = App.useApp();
   const pathname = usePathname();
-  const [account, setAccount] = useState<PlatformAccount | null>(null);
+  const router = useRouter();
+  const [account, setAccount] = useState<PlatformAccount | null>(() => storedAdminAccount());
   const [contexts, setContexts] = useState<SubjectContext[]>([]);
   const [contextId, setContextId] = useState<string>();
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
     void loadIdentity();
   }, []);
 
   async function loadIdentity() {
-    const current = await marketApi.me();
-    setAccount(current);
-    const records = await marketApi.contexts(current.accountId);
-    setContexts(records);
-    setContextId(records[0]?.contextId);
+    if (!hasAdminToken()) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    try {
+      const current = await marketApi.me();
+      setAccount(current);
+      const records = await marketApi.contexts();
+      setContexts(records);
+      setContextId(records[0]?.contextId);
+    } catch (error) {
+      if (error instanceof MarketRequestError && [401, 403].includes(error.status)) {
+        clearAdminAuth();
+        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+        return;
+      }
+      message.error(error instanceof Error ? error.message : "管理员身份加载失败");
+    } finally {
+      setCheckingAuth(false);
+    }
+  }
+
+  async function logout() {
+    try {
+      await marketApi.logout();
+    } catch {
+      // Local sign-out must still clear the browser session if the token is already expired.
+    } finally {
+      clearAdminAuth();
+      router.replace("/login");
+    }
   }
 
   const menuItems = useMemo<ItemType[]>(
@@ -109,10 +142,21 @@ export function MarketShell({ title, subtitle, children }: MarketShellProps) {
               <div>{account?.displayName || "平台用户"}</div>
               <span>{account?.accountType || "PLATFORM"}</span>
             </div>
-            <Button>平台账号</Button>
+            <Button icon={<LogoutOutlined />} onClick={logout}>
+              退出
+            </Button>
           </Space>
         </Layout.Header>
-        <Layout.Content className="market-content">{children}</Layout.Content>
+        <Layout.Content className="market-content">
+          {checkingAuth ? (
+            <div className="auth-checking">
+              <Spin />
+              <span>正在校验管理员登录态</span>
+            </div>
+          ) : (
+            children
+          )}
+        </Layout.Content>
       </Layout>
     </Layout>
   );

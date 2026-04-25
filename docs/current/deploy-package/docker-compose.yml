@@ -337,8 +337,8 @@ services:
   tds-enterprise-frontend:
     image: ${TDS_ENTERPRISE_FRONTEND_IMAGE}
     container_name: tds-enterprise-frontend
-    ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_ENTERPRISE_FRONTEND_PORT:-3000}:3000"
+    expose:
+      - "3000"
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -346,6 +346,20 @@ services:
     depends_on:
       tds-enterprise-backend:
         condition: service_healthy
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-enterprise-frontend-gateway:
+    image: ${TDS_FRONTEND_IMAGE}
+    container_name: tds-enterprise-frontend-gateway
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_ENTERPRISE_FRONTEND_PORT:-3000}:80"
+    volumes:
+      - ./nginx/enterprise-frontend.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - tds-enterprise-frontend
+      - tds-enterprise-backend
     networks:
       - dsp-network
     restart: unless-stopped
@@ -382,8 +396,8 @@ services:
   tds-market-admin-frontend:
     image: ${TDS_MARKET_ADMIN_FRONTEND_IMAGE}
     container_name: tds-market-admin-frontend
-    ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_ADMIN_FRONTEND_PORT:-3001}:3001"
+    expose:
+      - "3001"
     environment:
       NODE_ENV: production
       PORT: 3001
@@ -395,11 +409,25 @@ services:
       - dsp-network
     restart: unless-stopped
 
+  tds-market-admin-frontend-gateway:
+    image: ${TDS_FRONTEND_IMAGE}
+    container_name: tds-market-admin-frontend-gateway
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_ADMIN_FRONTEND_PORT:-3001}:80"
+    volumes:
+      - ./nginx/market-admin-frontend.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - tds-market-admin-frontend
+      - tds-market-backend
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
   tds-market-portal-frontend:
     image: ${TDS_MARKET_PORTAL_FRONTEND_IMAGE}
     container_name: tds-market-portal-frontend
-    ports:
-      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_PORTAL_FRONTEND_PORT:-3002}:3002"
+    expose:
+      - "3002"
     environment:
       NODE_ENV: production
       PORT: 3002
@@ -407,6 +435,20 @@ services:
     depends_on:
       tds-market-backend:
         condition: service_healthy
+    networks:
+      - dsp-network
+    restart: unless-stopped
+
+  tds-market-portal-frontend-gateway:
+    image: ${TDS_FRONTEND_IMAGE}
+    container_name: tds-market-portal-frontend-gateway
+    ports:
+      - "${TDS_BIND_HOST:-127.0.0.1}:${TDS_MARKET_PORTAL_FRONTEND_PORT:-3002}:80"
+    volumes:
+      - ./nginx/market-portal-frontend.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - tds-market-portal-frontend
+      - tds-market-backend
     networks:
       - dsp-network
     restart: unless-stopped

@@ -60,9 +60,9 @@ public class MarketController {
     }
 
     @PostMapping("/accounts/logout")
-    @Operation(summary = "退出登录", description = "返回退出状态；当前演示实现不持久化注销 token")
-    public ApiResponse<?> logout() {
-        return ApiResponse.ok(Map.of("status", "LOGGED_OUT"));
+    @Operation(summary = "退出登录", description = "撤销当前 Bearer session，并返回退出状态")
+    public ApiResponse<?> logout(HttpServletRequest request) {
+        return ApiResponse.ok(marketService.logout(bearerToken(request)));
     }
 
     @GetMapping("/accounts/me/contexts")
@@ -372,5 +372,13 @@ public class MarketController {
     @Operation(summary = "查询审计", description = "查询市场关键动作审计记录")
     public ApiResponse<?> audits(@RequestParam(required = false) String keyword) {
         return ApiResponse.ok(marketService.audits(keyword));
+    }
+
+    private String bearerToken(HttpServletRequest request) {
+        var authorization = request.getHeader("Authorization");
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return "";
+        }
+        return authorization.substring("Bearer ".length()).trim();
     }
 }

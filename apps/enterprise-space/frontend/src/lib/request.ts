@@ -1,7 +1,7 @@
 import { ApiResponse } from "@/lib/types";
 import { clearSession, getAccessToken, getRefreshToken, replaceSessionToken } from "@/lib/session";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8096";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 let refreshPromise: Promise<boolean> | null = null;
 
 /**

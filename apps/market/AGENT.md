@@ -1,6 +1,6 @@
 # TDS 数据市场平台项目档案 (MARKET AGENT)
 
-> 更新时间：2026-04-24
+> 更新时间：2026-04-25
 > 本文件是 `apps/market` 的长期上下文入口。凡是修改数据市场平台账号、组织、Connector、市场目录、订单、身份、账单、审计、前端路由或脚本，必须同步更新本文件。
 
 ## 1. 模块定位
@@ -62,6 +62,10 @@ apps/market
 3002
 ```
 
+生产部署中，后台管理端和用户端浏览器请求必须走同源 `/api/data-market/*`，由部署包前端 Nginx 网关代理到 Docker 内网 `tds-market-backend:8097`，不要把 `localhost:8097` 或服务器后端端口编进浏览器产物。
+
+后台管理端和用户端都必须通过登录页获取市场会话 token；前端请求层不得内置 demo token 默认值。`NEXT_PUBLIC_MARKET_TOKEN` 只允许作为显式运维/联调覆盖项。
+
 常用脚本：
 
 ```bash
@@ -90,6 +94,8 @@ http://localhost:8097/v3/api-docs
 7. 钱包主账本在 wallet-service；市场账单只能保存业务镜像和 walletSettlementId。
 8. 每次组织、Connector、目录、订单、身份、交换和账单关键动作都要写审计。
 9. 用户端 `portal-frontend` 不得出现 Connector 运维、组织审批、平台结算管理、全局审计等后台管理入口；这些能力只保留在 `frontend` 后台管理端。
+10. 用户端公开资产市场可以匿名浏览；工作台、订单、交付、身份、账单、草稿和资产申请必须使用当前登录账号与其主体上下文。
+11. 后台管理端浏览器调用优先使用 `/api/data-market/admin/**` 语义入口；旧 `/api/data-market/*` 只保留兼容和少量尚未迁移的治理动作。
 
 ## 6. 文档维护
 

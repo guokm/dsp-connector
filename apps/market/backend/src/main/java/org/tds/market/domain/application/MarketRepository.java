@@ -190,7 +190,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 firstText(request.phone(), ""),
                 firstText(request.email(), request.loginName() + "@example.com"),
                 firstText(request.displayName(), request.loginName()),
-                firstText(request.accountType(), "PERSONAL"),
+                "PERSONAL",
                 "UNVERIFIED",
                 "ACTIVE");
         accounts.put(accountId, account);
@@ -248,6 +248,24 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var account = login(request);
         var session = createSession(account.accountId(), null);
         return authPayload(account, session);
+    }
+
+    public Map<String, Object> logout(String token) {
+        var session = sessionByToken(token);
+        if (session == null) {
+            return Map.of("status", "LOGGED_OUT");
+        }
+        var revoked = new AuthSession(
+                session.sessionId(),
+                session.accountId(),
+                session.tokenFingerprint(),
+                "REVOKED",
+                session.issuedAt(),
+                session.expiresAt());
+        sessions.put(revoked.sessionId(), revoked);
+        mirrorSession(revoked);
+        audit(revoked.accountId(), "", "ACCOUNT_LOGOUT", "ACCOUNT", revoked.accountId(), "SUCCESS", "退出数据市场平台");
+        return Map.of("status", "LOGGED_OUT");
     }
 
     public AuthSession sessionByToken(String token) {
@@ -538,6 +556,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         readiness.put("accountCollaborationStatus", checks.accountCollaborationStatus());
         readiness.put("connectorGovernanceStatus", checks.connectorGovernanceStatus());
         readiness.put("identityIssuanceStatus", checks.identityIssuanceStatus());
+        readiness.put("walletSettlementStatus", "billing mirror with walletSettlementId enabled; production wallet-service integration required");
         readiness.put("trustedSpaceAdapterStatus", checks.trustedSpaceAdapterStatus());
         readiness.put("linuxImagePublishStatus", "scripts/push-images-to-registry.sh requires Linux by default");
         readiness.put("capabilities", checks.productionCapabilities());
@@ -598,6 +617,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                         "INTEGRATION_REQUIRED",
                         "DID/VC/STS issue boundary is present in market service",
                         "配置生产 identity-service endpoint、证书、密钥托管和签发审计"),
+                new ProductionCapability(
+                        "WALLET_SERVICE_ADAPTER",
+                        "wallet-service 钱包主账本",
+                        "INTEGRATION_REQUIRED",
+                        "Market stores billing mirror records and walletSettlementId references",
+                        "接入生产 wallet-service 账单、钱包、分账、对账和结算状态回写"),
                 new ProductionCapability(
                         "TRUSTED_SPACE_ADAPTER",
                         "可信数据空间底座交换",

@@ -10,6 +10,7 @@ import {
   FileTextOutlined,
   FilterOutlined,
   IdcardOutlined,
+  LoginOutlined,
   LockOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
@@ -39,10 +40,13 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { PortalShell } from "@/components/portal/PortalShell";
 import { portalApi } from "@/lib/api/portal";
+import { clearPortalAuth, hasPortalToken } from "@/lib/auth";
+import { PortalRequestError } from "@/lib/request";
 import {
   BillingRecord,
   CredentialSnapshot,
@@ -67,9 +71,14 @@ type PortalMode =
   | "drafts"
   | "newDraft";
 
+const PROTECTED_MODES: PortalMode[] = ["workspace", "orders", "deliveries", "identity", "billing", "drafts", "newDraft"];
+
 export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: string }) {
   const { message } = App.useApp();
+  const router = useRouter();
+  const pathname = usePathname();
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [listings, setListings] = useState<MarketListing[]>([]);
@@ -91,6 +100,12 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
   }, [mode, listingId]);
 
   async function loadData(search = keyword) {
+    setAuthRequired(false);
+    if (PROTECTED_MODES.includes(mode) && !hasPortalToken()) {
+      setLoading(false);
+      setAuthRequired(true);
+      return;
+    }
     setLoading(true);
     try {
       if (mode === "home") {
@@ -104,7 +119,7 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
       if (mode === "detail" && listingId) {
         setListing(await portalApi.listing(listingId));
       }
-      if (["workspace", "orders", "deliveries", "identity", "billing", "drafts"].includes(mode)) {
+      if (PROTECTED_MODES.includes(mode)) {
         const [accountRecord, contextRecords] = await Promise.all([portalApi.account(), portalApi.contexts()]);
         setAccount(accountRecord);
         setContexts(contextRecords);
@@ -139,6 +154,11 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
         setDrafts(await portalApi.drafts());
       }
     } catch (error) {
+      if (error instanceof PortalRequestError && [401, 403].includes(error.status) && PROTECTED_MODES.includes(mode)) {
+        clearPortalAuth();
+        setAuthRequired(true);
+        return;
+      }
       message.error(error instanceof Error ? error.message : "用户端数据加载失败");
     } finally {
       setLoading(false);
@@ -146,16 +166,33 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
   }
 
   async function applyForListing(target: MarketListing) {
+    if (!hasPortalToken()) {
+      message.warning("请先登录或注册后再申请使用资产");
+      router.push(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
     try {
-      const personal = target.visibility === "PUBLIC";
+      let current = account;
+      let contextRecords = contexts;
+      if (!current || !contextRecords.length) {
+        const [accountRecord, records] = await Promise.all([portalApi.account(), portalApi.contexts()]);
+        current = accountRecord;
+        contextRecords = records;
+      }
+      setAccount(current);
+      setContexts(contextRecords);
+      const selectedContext = selectApplicationContext(target, contextRecords);
+      if (!selectedContext) {
+        throw new Error("当前账号没有可用于申请资产的代表身份");
+      }
       const order = await portalApi.createOrder({
         listingId: target.listingId,
-        consumerSubjectType: personal ? "PERSONAL" : "ENTERPRISE",
-        consumerOrgId: personal ? "personal-lisi" : "org-b",
-        consumerConnectorId: personal ? "connector-market-hosted" : "connector-b",
-        applicantAccountId: personal ? "acct-lisi" : "acct-zhangsan",
-        usagePurpose: personal ? "用户端数据分析与模型验证" : "企业业务决策分析",
-        deliveryMode: personal ? "MARKET_WORKSPACE" : "OBJECT_STORAGE"
+        consumerSubjectType: selectedContext.subjectType,
+        consumerOrgId: selectedContext.subjectOrgId,
+        consumerConnectorId: selectedContext.connectorId,
+        applicantAccountId: current.accountId,
+        usagePurpose: `${selectedContext.displayName}申请使用：${target.title}`,
+        deliveryMode: selectedContext.subjectType === "PERSONAL" ? "MARKET_WORKSPACE" : "OBJECT_STORAGE"
       });
       message.success(`申请已提交：${order.orderId}`);
       if (mode === "detail") {
@@ -164,6 +201,13 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
     } catch (error) {
       message.error(error instanceof Error ? error.message : "申请提交失败");
     }
+  }
+
+  function selectApplicationContext(target: MarketListing, contextRecords: SubjectContext[]) {
+    if (target.visibility === "PUBLIC") {
+      return contextRecords.find((item) => item.subjectType === "PERSONAL") || contextRecords[0];
+    }
+    return contextRecords.find((item) => item.subjectType !== "PERSONAL") || contextRecords[0];
   }
 
   const filteredListings = useMemo(
@@ -182,6 +226,14 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
       }),
     [keyword, listings, pricingFilter, sensitivityFilter, themeFilter]
   );
+
+  if (authRequired) {
+    return (
+      <PortalShell>
+        <LoginRequiredView next={pathname} />
+      </PortalShell>
+    );
+  }
 
   return (
     <PortalShell>
@@ -512,6 +564,26 @@ function WorkspaceView({
   );
 }
 
+function LoginRequiredView({ next }: { next: string }) {
+  return (
+    <Space direction="vertical" size={18} className="portal-stack login-required">
+      <LockOutlined />
+      <Typography.Title level={2}>请先登录数据资产市场</Typography.Title>
+      <Typography.Paragraph>
+        资产市场可以公开浏览；我的工作台、订单、交付、身份、账单和资产草稿都只展示当前登录账号的数据。
+      </Typography.Paragraph>
+      <Space>
+        <Link href={`/login?next=${encodeURIComponent(next)}`}>
+          <Button type="primary" icon={<LoginOutlined />}>登录</Button>
+        </Link>
+        <Link href="/register">
+          <Button>注册个人账号</Button>
+        </Link>
+      </Space>
+    </Space>
+  );
+}
+
 function OrdersView({ loading, orders, keyword, setKeyword, reload }: { loading: boolean; orders: MarketOrder[]; keyword: string; setKeyword: (value: string) => void; reload: () => void }) {
   return (
     <Space direction="vertical" size={18} className="portal-stack">
@@ -545,6 +617,12 @@ function IdentityView({
   return (
     <Space direction="vertical" size={18} className="portal-stack">
       <PageTitle title="我的可信身份" subtitle="查看当前账号和代表身份可用的 VC / STS 摘要。" />
+      <Card className="portal-card">
+        <Typography.Paragraph>
+          这里展示的是当前登录账号相关的 DID/VC 凭证快照和短期 STS 授权记录。生产环境中 VC / STS 的权威签发、校验和撤销仍由
+          identity-service 承担，市场侧保留可审计的业务快照。
+        </Typography.Paragraph>
+      </Card>
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={8}>
           <Card className="portal-card" title="代表身份">
@@ -568,7 +646,10 @@ function IdentityView({
               columns={[
                 { title: "类型", dataIndex: "credentialType" },
                 { title: "主体", dataIndex: "subjectId" },
+                { title: "DID", dataIndex: "did", ellipsis: true },
+                { title: "签发方", dataIndex: "issuerDid", ellipsis: true },
                 { title: "状态", dataIndex: "credentialStatus", render: statusTag },
+                { title: "校验", dataIndex: "verifyStatus", render: statusTag },
                 { title: "到期", dataIndex: "expiresAt", render: formatDate }
               ]}
             />
@@ -582,8 +663,12 @@ function IdentityView({
           dataSource={stsGrants}
           columns={[
             { title: "授权", dataIndex: "grantId" },
+            { title: "账号", dataIndex: "subjectAccountId" },
+            { title: "主体", dataIndex: "subjectOrgId" },
             { title: "资产", dataIndex: "assetId" },
+            { title: "Audience", dataIndex: "audience", ellipsis: true },
             { title: "范围", dataIndex: "scope" },
+            { title: "指纹", dataIndex: "tokenFingerprint", ellipsis: true },
             { title: "状态", dataIndex: "status", render: statusTag },
             { title: "到期", dataIndex: "expiresAt", render: formatDate }
           ]}
@@ -597,6 +682,12 @@ function BillingView({ loading, billing }: { loading: boolean; billing: BillingR
   return (
     <Space direction="vertical" size={18} className="portal-stack">
       <PageTitle title="我的账单" subtitle="查看个人或企业代表身份产生的数据资产使用账单。" />
+      <Card className="portal-card">
+        <Typography.Paragraph>
+          市场侧账单是资产订单产生的业务镜像，包含 walletSettlementId 用于对接 wallet-service 主账本。生产环境的余额、充值、分账和最终清结算以
+          wallet-service 为准。
+        </Typography.Paragraph>
+      </Card>
       <Table
         rowKey="billingId"
         loading={loading}
@@ -604,8 +695,12 @@ function BillingView({ loading, billing }: { loading: boolean; billing: BillingR
         columns={[
           { title: "账单", dataIndex: "billingId" },
           { title: "订单", dataIndex: "orderId" },
+          { title: "付款账号", dataIndex: "payerAccountId" },
+          { title: "付款主体", dataIndex: "payerOrgId" },
+          { title: "收款组织", dataIndex: "payeeOrgId" },
           { title: "金额", render: (_, row) => `${row.amount} ${row.currency}` },
           { title: "状态", dataIndex: "billingStatus", render: statusTag },
+          { title: "钱包结算", dataIndex: "walletSettlementId", ellipsis: true },
           { title: "时间", dataIndex: "createdAt", render: formatDate }
         ]}
       />

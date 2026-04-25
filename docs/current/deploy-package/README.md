@@ -17,10 +17,10 @@
 9. Consumer Connector：底座 Consumer 节点、管理面、DSP 协议面。
 10. Internal Console：底座内部控制台。
 11. Enterprise Backend：企业协同空间后端。
-12. Enterprise Frontend：企业协同空间前端。
+12. Enterprise Frontend：企业协同空间前端，由前端 Nginx 网关对外提供同源 `/api` 代理。
 13. Market Backend：数据市场后端，默认 MySQL 持久化。
-14. Market Admin Frontend：数据市场后台管理端。
-15. Market Portal Frontend：数据市场用户端。
+14. Market Admin Frontend：数据市场后台管理端，由前端 Nginx 网关对外提供同源 `/api` 代理。
+15. Market Portal Frontend：数据市场用户端，由前端 Nginx 网关对外提供同源 `/api` 代理。
 
 ## 2. 目录文件
 
@@ -29,10 +29,11 @@
 3. `private-registry-images.env`：镜像推送脚本生成的镜像清单；存在时由打包脚本自动带入。
 4. `init.sql`：MySQL 初始化脚本；由打包脚本从 `infra/sql/init.sql` 带入。
 5. `conf/certs/`：联盟链证书和交易账户挂载目录。
-6. `scripts/verify-env.sh`：检查 `.env` 关键变量是否齐全。
-7. `scripts/verify-image-platform.sh`：校验当前服务器为 Linux x86_64，并确认镜像 manifest 包含 `linux/amd64`。
-8. `scripts/pull-images.sh`：校验 `.env` 和镜像平台后拉取镜像。
-9. `scripts/start.sh`：校验 `.env` 后启动服务。
+6. `nginx/`：企业协同空间、市场后台和市场用户端的前端网关配置，`/api/*` 转发到 Docker 内网后端服务。
+7. `scripts/verify-env.sh`：检查 `.env` 关键变量是否齐全。
+8. `scripts/verify-image-platform.sh`：校验当前服务器为 Linux x86_64，并确认镜像 manifest 包含 `linux/amd64`。
+9. `scripts/pull-images.sh`：校验 `.env` 和镜像平台后拉取镜像。
+10. `scripts/start.sh`：校验 `.env` 后启动服务。
 
 ## 3. Linux 构建机 / CI 构建并推送镜像
 
@@ -45,10 +46,10 @@ PRIVATE_REGISTRY=registry.example.com \
 PRIVATE_NAMESPACE=tds \
 IMAGE_TAG=v1.0.0 \
 TARGET_PLATFORM=linux/amd64 \
-ENTERPRISE_PUBLIC_API_BASE_URL=https://enterprise.example.com \
-MARKET_PUBLIC_API_BASE_URL=https://market.example.com \
 bash scripts/push-images-to-registry.sh
 ```
+
+默认构建的业务前端使用同源相对 API，即浏览器请求 `/api/...`，由部署包里的前端 Nginx 网关转发到 `tds-enterprise-backend:8096` 或 `tds-market-backend:8097`。只有在明确需要浏览器直连外部 API 网关时，才设置 `ENTERPRISE_PUBLIC_API_BASE_URL` 或 `MARKET_PUBLIC_API_BASE_URL`。
 
 脚本完成后会生成 `build/private-registry-images.env`。该文件会在生成部署包时自动复制进部署包。
 如果只需要补推基础镜像或刷新镜像清单，可设置 `BUILD_CORE_IMAGES=false BUILD_ENTERPRISE_IMAGES=false BUILD_MARKET_IMAGES=false`，避免重复构建业务镜像。
@@ -60,8 +61,6 @@ PRIVATE_REGISTRY=registry.example.com \
 PRIVATE_NAMESPACE=tds \
 IMAGE_TAG=v1.0.1 \
 TARGET_PLATFORM=linux/amd64 \
-ENTERPRISE_PUBLIC_API_BASE_URL=https://enterprise.example.com \
-MARKET_PUBLIC_API_BASE_URL=https://market.example.com \
 bash scripts/push-images-to-registry.sh
 ```
 
@@ -250,11 +249,14 @@ docker-compose --env-file .env -f docker-compose.yml down
 ```bash
 curl -sf http://127.0.0.1:8088
 curl -sf http://127.0.0.1:3000/login
+curl -sf -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3000/api/enterprise-space/iam/idp/list
 curl -sf http://127.0.0.1:8096/actuator/health
 curl -sf http://127.0.0.1:8097/actuator/health
 curl -sf http://127.0.0.1:8097/swagger-ui.html
 curl -sf http://127.0.0.1:3001
+curl -sf -H 'Authorization: Bearer market-admin-demo-token' http://127.0.0.1:3001/api/data-market/overview
 curl -sf http://127.0.0.1:3002
+curl -sf -H 'Authorization: Bearer market-lisi-demo-token' http://127.0.0.1:3002/api/data-market/public/overview
 curl -sf http://127.0.0.1:8091/actuator/health
 curl -sf http://127.0.0.1:8092/actuator/health
 curl -sf http://127.0.0.1:8181/api/check/health
