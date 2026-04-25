@@ -2,6 +2,7 @@ package org.tds.market.domain.application;
 
 import static org.tds.market.domain.model.MarketModels.AuditRecord;
 import static org.tds.market.domain.model.MarketModels.BillingRecord;
+import static org.tds.market.domain.model.MarketModels.AssetDetailSnapshot;
 import static org.tds.market.domain.model.MarketModels.ConnectorHealthRecord;
 import static org.tds.market.domain.model.MarketModels.CredentialSnapshot;
 import static org.tds.market.domain.model.MarketModels.RetryTask;
@@ -17,6 +18,8 @@ import static org.tds.market.domain.model.MarketModels.ExchangeExecution;
 import static org.tds.market.domain.model.MarketModels.MarketConnector;
 import static org.tds.market.domain.model.MarketModels.MarketListing;
 import static org.tds.market.domain.model.MarketModels.MarketOrder;
+import static org.tds.market.domain.model.MarketModels.ListingPublishWorkflow;
+import static org.tds.market.domain.model.MarketModels.PortalDraft;
 import static org.tds.market.domain.model.MarketModels.MetricCard;
 import static org.tds.market.domain.model.MarketModels.Organization;
 import static org.tds.market.domain.model.MarketModels.OrganizationMembership;
@@ -25,6 +28,7 @@ import static org.tds.market.domain.model.MarketModels.PageResult;
 import static org.tds.market.domain.model.MarketModels.PartnerRelation;
 import static org.tds.market.domain.model.MarketModels.PlatformAccount;
 import static org.tds.market.domain.model.MarketModels.ProductionCapability;
+import static org.tds.market.domain.model.MarketModels.WalletProjection;
 import static org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
 import static org.tds.market.domain.model.MarketModels.SubjectContext;
 
@@ -59,6 +63,8 @@ import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrganizationRequest;
 import org.tds.market.domain.application.TrustedSpaceExchangeAdapter.DataExchangeCommand;
+import org.tds.market.domain.application.TrustedSpaceAssetAdapter.AssetCreationResult;
+import org.tds.market.domain.application.TrustedSpaceAssetAdapter.CreateAssetCommand;
 import org.tds.market.domain.model.MarketModels.IssueStsRequest;
 import org.tds.market.domain.model.MarketModels.LoginRequest;
 import org.tds.market.domain.model.MarketModels.AuthSession;
@@ -91,7 +97,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     private final Map<String, IdempotencyRecord> idempotencyRecords = new ConcurrentHashMap<>();
     private final Map<String, String> listingPayloadHashes = new ConcurrentHashMap<>();
     private final Map<String, AuthSession> sessions = new ConcurrentHashMap<>();
+    private final Map<String, PortalDraft> portalDrafts = new ConcurrentHashMap<>();
+    private final Map<String, ListingPublishWorkflow> publishWorkflows = new ConcurrentHashMap<>();
+    private final Map<String, AssetDetailSnapshot> detailSnapshots = new ConcurrentHashMap<>();
+    private final Map<String, WalletProjection> walletProjections = new ConcurrentHashMap<>();
+    private final Map<String, EnterpriseAssetPublishedEvent> latestAssetEvents = new ConcurrentHashMap<>();
     private TrustedSpaceExchangeAdapter trustedSpaceExchangeAdapter = new LocalTrustedSpaceExchangeAdapter();
+    private TrustedSpaceAssetAdapter trustedSpaceAssetAdapter = new LocalTrustedSpaceAssetAdapter();
+    private EnterpriseAssetDetailClient enterpriseAssetDetailClient = new LocalEnterpriseAssetDetailClient();
     private MarketAuthPersistence authPersistence;
     private MarketListingPersistence listingPersistence;
     private MarketOrderPersistence orderPersistence;
@@ -114,6 +127,20 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     public void setTrustedSpaceExchangeAdapter(TrustedSpaceExchangeAdapter trustedSpaceExchangeAdapter) {
         if (trustedSpaceExchangeAdapter != null) {
             this.trustedSpaceExchangeAdapter = trustedSpaceExchangeAdapter;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setTrustedSpaceAssetAdapter(TrustedSpaceAssetAdapter trustedSpaceAssetAdapter) {
+        if (trustedSpaceAssetAdapter != null) {
+            this.trustedSpaceAssetAdapter = trustedSpaceAssetAdapter;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setEnterpriseAssetDetailClient(EnterpriseAssetDetailClient enterpriseAssetDetailClient) {
+        if (enterpriseAssetDetailClient != null) {
+            this.enterpriseAssetDetailClient = enterpriseAssetDetailClient;
         }
     }
 
