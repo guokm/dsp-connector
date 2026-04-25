@@ -3,15 +3,12 @@ package org.tds.market.domain.application;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 @Component
 public class LocalEnterpriseAssetDetailClient implements EnterpriseAssetDetailClient {
     @Override
     public DetailFetchResult fetch(DetailFetchCommand command) {
-        if (StringUtils.hasText(command.detailUrl()) && command.detailUrl().startsWith("file://")) {
-            return new DetailFetchResult("FAILED", Map.of(), "private file detailUrl is not allowed");
-        }
+        EnterpriseDetailFetchPolicy.requireAllowedDetailUrl(command.detailUrl());
         var payload = new LinkedHashMap<String, Object>();
         if (command.fallbackPayload() != null) {
             payload.putAll(command.fallbackPayload());

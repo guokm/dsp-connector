@@ -427,7 +427,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 stringValue(listingPayload.get("pricingMode"), "DISPLAY_LEDGER_ONLY"),
                 "APPROVAL_REQUIRED",
                 stringValue(listingPayload.get("visibility"), "PUBLIC"),
-                "DELETE".equalsIgnoreCase(firstText(event.operation(), "UPSERT")) ? "OFFLINE" : "ACTIVE",
+                "DELETE".equalsIgnoreCase(firstText(event.operation(), "UPSERT")) ? "OFFLINE" : "PENDING_REVIEW",
                 now);
         listings.put(listingId, listing);
         mirrorListing(listing, new ListingSource(
@@ -445,9 +445,36 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var syncIdempotency = new IdempotencyRecord(event.sourceEventId(), "ENTERPRISE_ASSET_SYNC", listingId, payloadHash, "COMPLETED", now, now);
         idempotencyRecords.put(event.sourceEventId(), syncIdempotency);
         mirrorIdempotency(syncIdempotency);
+        latestAssetEvents.put(listingId, event);
+        var approvalStatus = stringValue(listingPayload.get("approvalStatus"), "APPROVED");
+        var detailUrl = safeDetailUrl(stringValue(listingPayload.get("detailUrl"), ""));
+        var detailApi = stringValue(listingPayload.get("detailApi"), "");
+        var workflow = new ListingPublishWorkflow(
+                listingId,
+                event.sourceAssetDraftId(),
+                firstText(event.sourcePublishOrderId(), "publish-" + event.sourceAssetDraftId()),
+                version,
+                approvalStatus,
+                stringValue(listingPayload.get("approvalProof"), event.sourceEventId()),
+                "APPROVED".equalsIgnoreCase(approvalStatus) ? "MARKET_REVIEW_PENDING" : "ENTERPRISE_REJECTED",
+                null,
+                "NOT_STARTED",
+                null,
+                "NOT_STARTED",
+                detailUrl,
+                detailApi,
+                List.of(),
+                now);
+        publishWorkflows.put(listingId, workflow);
+        portalDrafts.computeIfPresent(event.sourceAssetDraftId(), (ignored, draft) -> new PortalDraft(
+                draft.draftId(), draft.accountId(), draft.subjectContextId(), draft.subjectOrgId(), draft.subjectType(), draft.subjectDisplayName(),
+                draft.sourceConnectorId(), draft.title(), draft.themeDomain(), draft.sensitivityLevel(), draft.pricingMode(),
+                firstText(detailUrl, draft.detailUrl()), firstText(detailApi, draft.detailApi()), draft.description(), draft.policySummary(),
+                approvalStatus, workflow.marketReviewStatus(), workflow.trustedSpaceStatus(), workflow.detailSyncStatus(), "ENTERPRISE_APPROVED", listingId, null,
+                draft.validationErrors(), now));
         audit("enterprise-space", providerOrgId, "ENTERPRISE_LISTING_SYNC", "LISTING", listingId, "SUCCESS",
-                "企业协同空间资产发布事件已同步为市场 Listing：" + listing.title());
-        return new EnterpriseSyncResult(event.sourceEventId(), "SYNCED", listingId, syncRecord.syncRecordId(), "listing upserted");
+                "企业协同空间资产发布事件已同步为市场 Listing，等待市场审核：" + listing.title());
+        return new EnterpriseSyncResult(event.sourceEventId(), "SYNCED", listingId, syncRecord.syncRecordId(), "listing upserted; market review pending");
     }
 
     public EnterpriseSyncResult syncEnterpriseMembership(EnterpriseMembershipAuthorizedEvent event) {
@@ -946,6 +973,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "公开市场中不存在该资产");
         }
         return listing;
+    }
+
+    public Map<String, Object> publicListingDetail(String listingId) {
+        return listingDetail(publicListing(listingId));
     }
 
     public MarketListing updateListingStatus(String listingId, String status, String operation) {
@@ -1568,40 +1599,494 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     public List<Map<String, Object>> draftsForAccount(String accountId) {
-        var displayName = accountById(accountId).displayName();
-        return List.of(
-                new LinkedHashMap<>(Map.of(
-                        "draftId", "draft-supply-score",
-                        "title", displayName + "的供应链景气指数草稿",
-                        "themeDomain", "供应链",
-                        "sensitivityLevel", "L2",
-                        "pricingMode", "NEGOTIABLE",
-                        "draftStatus", "REVIEWING",
-                        "updatedAt", LocalDateTime.now().minusHours(3).toString())),
-                new LinkedHashMap<>(Map.of(
-                        "draftId", "draft-device-summary",
-                        "title", "设备健康摘要样例",
-                        "themeDomain", "工业设备",
-                        "sensitivityLevel", "L1",
-                        "pricingMode", "FREE",
-                        "draftStatus", "DRAFT",
-                        "updatedAt", LocalDateTime.now().minusDays(1).toString())));
+        var items = new ArrayList<Map<String, Object>>();
+        portalDrafts.values().stream()
+                .filter(item -> item.accountId().equals(accountId))
+                .sorted(Comparator.comparing(PortalDraft::updatedAt).reversed())
+                .map(this::draftDetail)
+                .forEach(items::add);
+        if (items.isEmpty()) {
+            var displayName = accountById(accountId).displayName();
+            var reviewing = new LinkedHashMap<String, Object>();
+            reviewing.put("draftId", "draft-supply-score");
+            reviewing.put("title", displayName + "的供应链景气指数草稿");
+            reviewing.put("themeDomain", "供应链");
+            reviewing.put("sensitivityLevel", "L2");
+            reviewing.put("pricingMode", "NEGOTIABLE");
+            reviewing.put("draftStatus", "ENTERPRISE_REVIEWING");
+            reviewing.put("enterpriseApprovalStatus", "PENDING");
+            reviewing.put("marketReviewStatus", "NOT_READY");
+            reviewing.put("trustedSpaceStatus", "NOT_STARTED");
+            reviewing.put("detailSyncStatus", "NOT_STARTED");
+            reviewing.put("updatedAt", LocalDateTime.now().minusHours(3).toString());
+            items.add(reviewing);
+            var draft = new LinkedHashMap<String, Object>();
+            draft.put("draftId", "draft-device-summary");
+            draft.put("title", "设备健康摘要样例");
+            draft.put("themeDomain", "工业设备");
+            draft.put("sensitivityLevel", "L1");
+            draft.put("pricingMode", "FREE");
+            draft.put("draftStatus", "DRAFT");
+            draft.put("enterpriseApprovalStatus", "NOT_SUBMITTED");
+            draft.put("marketReviewStatus", "NOT_READY");
+            draft.put("trustedSpaceStatus", "NOT_STARTED");
+            draft.put("detailSyncStatus", "NOT_STARTED");
+            draft.put("updatedAt", LocalDateTime.now().minusDays(1).toString());
+            items.add(draft);
+        }
+        return items;
     }
 
     public Map<String, Object> submitDraft(String accountId, Map<String, String> request) {
-        requireText(request.get("title"), "title is required");
-        var draft = new LinkedHashMap<String, Object>();
-        draft.put("draftId", "draft-" + shortId());
-        draft.put("title", request.get("title"));
-        draft.put("themeDomain", firstText(request.get("themeDomain"), "未分类"));
-        draft.put("sensitivityLevel", firstText(request.get("sensitivityLevel"), "L2"));
-        draft.put("pricingMode", firstText(request.get("pricingMode"), "NEGOTIABLE"));
-        draft.put("draftStatus", "SUBMITTED");
-        draft.put("updatedAt", LocalDateTime.now().toString());
-        audit(accountId, contexts(accountId).stream().findFirst().map(SubjectContext::subjectOrgId).orElse(""),
-                "PORTAL_DRAFT_SUBMIT", "LISTING_DRAFT", String.valueOf(draft.get("draftId")), "SUCCESS",
-                "用户端提交资产草稿：" + request.get("title"));
-        return draft;
+        var payload = request == null ? Map.<String, String>of() : request;
+        requireText(payload.get("title"), "title is required");
+        var account = account(accountId);
+        var selectedContext = selectContext(accountId, payload.get("subjectContextId"), payload.get("subjectOrgId"));
+        if (!"ENTERPRISE".equalsIgnoreCase(selectedContext.subjectType())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有企业代表身份可以发布市场资产草稿");
+        }
+        var now = LocalDateTime.now();
+        var draftId = "draft-" + shortId();
+        var draft = new PortalDraft(
+                draftId,
+                account.accountId(),
+                selectedContext.contextId(),
+                selectedContext.subjectOrgId(),
+                selectedContext.subjectType(),
+                selectedContext.displayName(),
+                firstText(payload.get("sourceConnectorId"), selectedContext.connectorId()),
+                payload.get("title"),
+                firstText(payload.get("themeDomain"), "未分类"),
+                firstText(payload.get("sensitivityLevel"), "L2"),
+                firstText(payload.get("pricingMode"), "NEGOTIABLE"),
+                safeDetailUrl(payload.get("detailUrl")),
+                firstText(payload.get("detailApi"), ""),
+                firstText(payload.get("description"), "企业用户在市场提交的资产发布草稿，等待企业治理审批。"),
+                firstText(payload.get("policySummary"), "企业审批通过后进入市场审核，审核通过后调用可信数据空间 createAsset。"),
+                "PENDING",
+                "NOT_READY",
+                "NOT_STARTED",
+                "NOT_STARTED",
+                "SUBMITTED",
+                null,
+                null,
+                List.of(),
+                now);
+        portalDrafts.put(draftId, draft);
+        ensureWalletProjection(selectedContext.subjectType(), selectedContext.subjectOrgId());
+        audit(accountId, selectedContext.subjectOrgId(), "PORTAL_DRAFT_SUBMIT", "LISTING_DRAFT", draftId, "SUCCESS",
+                "用户端提交资产草稿并进入企业审批：" + payload.get("title"));
+        return draftDetail(draft);
+    }
+
+    public List<Map<String, Object>> publishWorkflows() {
+        return publishWorkflows.values().stream()
+                .sorted(Comparator.comparing(ListingPublishWorkflow::updatedAt).reversed())
+                .map(this::workflowDetail)
+                .toList();
+    }
+
+    public List<WalletProjection> walletProjections() {
+        return walletProjections.values().stream()
+                .sorted(Comparator.comparing(WalletProjection::updatedAt).reversed())
+                .toList();
+    }
+
+    public List<WalletProjection> walletProjectionsForAccount(String accountId) {
+        var orgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        return walletProjections.values().stream()
+                .filter(item -> item.subjectId().equals(accountId) || orgIds.contains(item.subjectId()))
+                .sorted(Comparator.comparing(WalletProjection::updatedAt).reversed())
+                .toList();
+    }
+
+    public Map<String, Object> approveListingForMarket(String listingId, Map<String, String> request) {
+        var current = publishWorkflows.get(listingId);
+        if (current == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "企业审批工作流不存在，市场不能代替企业审批");
+        }
+        if (!"APPROVED".equalsIgnoreCase(current.enterpriseApprovalStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "企业审批未通过，市场不能确认发布");
+        }
+        var reviewed = new ListingPublishWorkflow(current.listingId(), current.draftId(), current.sourcePublishOrderId(), current.assetVersion(),
+                current.enterpriseApprovalStatus(), current.approvalProof(), "MARKET_APPROVED",
+                firstText(request == null ? null : request.get("comment"), "市场审核通过，准备调用可信数据空间 createAsset"),
+                current.trustedSpaceStatus(), current.trustedSpaceAssetId(), current.detailSyncStatus(), current.detailUrl(), current.detailApi(),
+                current.sanitizerWarnings(), LocalDateTime.now());
+        publishWorkflows.put(listingId, reviewed);
+        audit("acct-market-admin", listing(listingId).providerOrgId(), "MARKET_LISTING_APPROVE", "LISTING", listingId, "SUCCESS", reviewed.marketReviewComment());
+        var afterAsset = createTrustedAsset(reviewed);
+        var afterDetail = syncEnterpriseDetail(afterAsset);
+        publishListingIfReady(afterDetail);
+        return workflowDetail(afterDetail);
+    }
+
+    public Map<String, Object> rejectListingForMarket(String listingId, Map<String, String> request) {
+        var current = publishWorkflows.get(listingId);
+        if (current == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "企业审批工作流不存在，市场不能代替企业审批");
+        }
+        var rejected = new ListingPublishWorkflow(current.listingId(), current.draftId(), current.sourcePublishOrderId(), current.assetVersion(),
+                current.enterpriseApprovalStatus(), current.approvalProof(), "MARKET_REJECTED",
+                firstText(request == null ? null : request.get("comment"), "市场审核驳回"),
+                "NOT_STARTED", null, "NOT_STARTED", current.detailUrl(), current.detailApi(), current.sanitizerWarnings(), LocalDateTime.now());
+        publishWorkflows.put(listingId, rejected);
+        audit("acct-market-admin", listing(listingId).providerOrgId(), "MARKET_LISTING_REJECT", "LISTING", listingId, "SUCCESS", rejected.marketReviewComment());
+        return workflowDetail(rejected);
+    }
+
+    public Map<String, Object> retryCreateAsset(String listingId) {
+        var workflow = publishWorkflows.get(listingId);
+        if (workflow == null) {
+            throw new IllegalArgumentException("市场发布流程不存在：" + listingId);
+        }
+        var afterAsset = createTrustedAsset(workflow);
+        var afterDetail = syncEnterpriseDetail(afterAsset);
+        publishListingIfReady(afterDetail);
+        return workflowDetail(afterDetail);
+    }
+
+    public Map<String, Object> retryDetailSync(String listingId) {
+        var workflow = publishWorkflows.get(listingId);
+        if (workflow == null) {
+            throw new IllegalArgumentException("市场发布流程不存在：" + listingId);
+        }
+        var afterDetail = syncEnterpriseDetail(workflow);
+        publishListingIfReady(afterDetail);
+        return workflowDetail(afterDetail);
+    }
+
+    private ListingPublishWorkflow createTrustedAsset(ListingPublishWorkflow workflow) {
+        if (!"APPROVED".equalsIgnoreCase(workflow.enterpriseApprovalStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "企业审批未通过，不能调用可信数据空间 createAsset");
+        }
+        if (!"MARKET_APPROVED".equalsIgnoreCase(workflow.marketReviewStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "市场审核未通过，不能调用可信数据空间 createAsset");
+        }
+        if (StringUtils.hasText(workflow.trustedSpaceAssetId()) && "CREATED".equalsIgnoreCase(workflow.trustedSpaceStatus())) {
+            return workflow;
+        }
+        var listing = listing(workflow.listingId());
+        var commandKey = "create-asset:" + firstText(workflow.sourcePublishOrderId(), workflow.listingId()) + ":" + (workflow.assetVersion() == null ? 1 : workflow.assetVersion());
+        var now = LocalDateTime.now();
+        var existing = findIdempotencyRecord(commandKey);
+        if (existing != null && "COMPLETED".equalsIgnoreCase(existing.status()) && StringUtils.hasText(workflow.trustedSpaceAssetId())) {
+            return workflow;
+        }
+        createAssetOutbox(commandKey, listing, workflow, "RUNNING", null, false);
+        try {
+            var result = trustedSpaceAssetAdapter.createAsset(new CreateAssetCommand(
+                    commandKey,
+                    listing.listingId(),
+                    listing.title(),
+                    listing.providerOrgId(),
+                    listing.providerConnectorId(),
+                    workflow.detailUrl(),
+                    new LinkedHashMap<>(Map.of(
+                            "globalAssetKey", listing.globalAssetKey(),
+                            "policySummary", listing.policySummary(),
+                            "sensitivityLevel", listing.sensitivityLevel(),
+                            "marketReviewStatus", workflow.marketReviewStatus()))));
+            var completed = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(), workflow.assetVersion(),
+                    workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(), workflow.marketReviewComment(),
+                    firstText(result.status(), "CREATED"), result.assetId(), "DETAIL_SYNC_PENDING", workflow.detailUrl(), workflow.detailApi(),
+                    workflow.sanitizerWarnings(), now);
+            publishWorkflows.put(workflow.listingId(), completed);
+            createAssetOutbox(commandKey, listing, completed, "COMPLETED", result.message(), false);
+            var metadata = result.metadata() == null ? Map.<String, Object>of() : result.metadata();
+            idempotencyRecords.put(commandKey, new IdempotencyRecord(commandKey, "TRUSTED_SPACE_CREATE_ASSET", listing.listingId(),
+                    payloadHash(metadata), "COMPLETED", now, now));
+            mirrorIdempotency(idempotencyRecords.get(commandKey));
+            audit("acct-market-admin", listing.providerOrgId(), "TRUSTED_SPACE_CREATE_ASSET", "LISTING", listing.listingId(), "SUCCESS",
+                    "可信数据空间 createAsset 完成：" + result.assetId());
+            return completed;
+        } catch (RuntimeException ex) {
+            var failed = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(), workflow.assetVersion(),
+                    workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(), workflow.marketReviewComment(),
+                    "FAILED_RETRYABLE", workflow.trustedSpaceAssetId(), workflow.detailSyncStatus(), workflow.detailUrl(), workflow.detailApi(),
+                    workflow.sanitizerWarnings(), now);
+            publishWorkflows.put(workflow.listingId(), failed);
+            createAssetOutbox(commandKey, listing, failed, "FAILED", ex.getMessage(), true);
+            audit("acct-market-admin", listing.providerOrgId(), "TRUSTED_SPACE_CREATE_ASSET", "LISTING", listing.listingId(), "FAILED", ex.getMessage());
+            return failed;
+        }
+    }
+
+    private ListingPublishWorkflow syncEnterpriseDetail(ListingPublishWorkflow workflow) {
+        if (!StringUtils.hasText(workflow.trustedSpaceAssetId())) {
+            return workflow;
+        }
+        var listing = listing(workflow.listingId());
+        var event = latestAssetEvents.get(workflow.listingId());
+        var fallback = event == null || event.listing() == null ? Map.<String, Object>of() : event.listing();
+        var now = LocalDateTime.now();
+        try {
+            var result = enterpriseAssetDetailClient.fetch(new EnterpriseAssetDetailClient.DetailFetchCommand(
+                    listing.listingId(), workflow.detailUrl(), workflow.detailApi(), fallback));
+            var sanitized = sanitizeDetailPayload(result.payload());
+            var snapshot = new AssetDetailSnapshot(listing.listingId(), workflow.detailUrl(), workflow.detailApi(), result.status(),
+                    sanitized.sections(), sanitized.warnings(), result.errorMessage(), now);
+            detailSnapshots.put(listing.listingId(), snapshot);
+            var synced = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(), workflow.assetVersion(),
+                    workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(), workflow.marketReviewComment(),
+                    workflow.trustedSpaceStatus(), workflow.trustedSpaceAssetId(), "SYNCED", workflow.detailUrl(), workflow.detailApi(),
+                    snapshot.sanitizerWarnings(), now);
+            publishWorkflows.put(workflow.listingId(), synced);
+            audit("enterprise-space", listing.providerOrgId(), "ENTERPRISE_DETAIL_SYNC", "LISTING", listing.listingId(), "SUCCESS",
+                    "企业端详情已抓取并脱敏：warnings=" + snapshot.sanitizerWarnings().size());
+            return synced;
+        } catch (RuntimeException ex) {
+            var snapshot = new AssetDetailSnapshot(listing.listingId(), workflow.detailUrl(), workflow.detailApi(), "FAILED_RETRYABLE",
+                    List.of(), List.of(), ex.getMessage(), now);
+            detailSnapshots.put(listing.listingId(), snapshot);
+            var failed = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(), workflow.assetVersion(),
+                    workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(), workflow.marketReviewComment(),
+                    workflow.trustedSpaceStatus(), workflow.trustedSpaceAssetId(), "FAILED_RETRYABLE", workflow.detailUrl(), workflow.detailApi(),
+                    List.of(), now);
+            publishWorkflows.put(workflow.listingId(), failed);
+            audit("enterprise-space", listing.providerOrgId(), "ENTERPRISE_DETAIL_SYNC", "LISTING", listing.listingId(), "FAILED", ex.getMessage());
+            return failed;
+        }
+    }
+
+    private void publishListingIfReady(ListingPublishWorkflow workflow) {
+        if ("APPROVED".equalsIgnoreCase(workflow.enterpriseApprovalStatus())
+                && "MARKET_APPROVED".equalsIgnoreCase(workflow.marketReviewStatus())
+                && "CREATED".equalsIgnoreCase(workflow.trustedSpaceStatus())
+                && "SYNCED".equalsIgnoreCase(workflow.detailSyncStatus())) {
+            var current = listing(workflow.listingId());
+            if (!"ACTIVE".equalsIgnoreCase(current.listingStatus())) {
+                updateListingStatus(workflow.listingId(), "ACTIVE", "MARKET_LISTING_PUBLISH");
+            }
+        }
+    }
+
+    private void createAssetOutbox(String commandKey, MarketListing listing, ListingPublishWorkflow workflow, String status, String message, boolean retryable) {
+        var now = LocalDateTime.now();
+        var prior = findOutboxByCommandKey(commandKey);
+        var outbox = new OutboxEvent(
+                prior == null ? "outbox-" + shortId() : prior.eventId(),
+                "TRUSTED_SPACE_CREATE_ASSET",
+                "MARKET_LISTING",
+                listing.listingId(),
+                commandKey,
+                new LinkedHashMap<>(Map.of(
+                        "listingId", listing.listingId(),
+                        "title", listing.title(),
+                        "providerOrgId", listing.providerOrgId(),
+                        "trustedSpaceAssetId", firstText(workflow.trustedSpaceAssetId(), ""))),
+                status,
+                retryable && prior != null ? prior.retryCount() + 1 : prior == null ? 0 : prior.retryCount(),
+                retryable ? now.plusMinutes(5) : null,
+                retryable ? message : null,
+                prior == null ? now : prior.createdAt(),
+                now);
+        outboxEvents.put(commandKey, outbox);
+        mirrorOutbox(outbox);
+        if (retryable) {
+            var retry = new RetryTask("retry-" + shortId(), outbox.eventId(), commandKey, "TRUSTED_SPACE_CREATE_ASSET", "OPEN", outbox.retryCount(), message, now, now.plusMinutes(5));
+            retryTasks.put(commandKey, retry);
+            mirrorRetryTask(retry);
+        }
+    }
+
+    private Map<String, Object> listingDetail(MarketListing listing) {
+        var detail = new LinkedHashMap<String, Object>();
+        detail.put("listingId", listing.listingId());
+        detail.put("globalAssetKey", listing.globalAssetKey());
+        detail.put("providerOrgId", listing.providerOrgId());
+        detail.put("providerOrgName", listing.providerOrgName());
+        detail.put("providerConnectorId", listing.providerConnectorId());
+        detail.put("providerDid", listing.providerDid());
+        detail.put("assetId", listing.assetId());
+        detail.put("title", listing.title());
+        detail.put("description", listing.description());
+        detail.put("themeDomain", listing.themeDomain());
+        detail.put("tags", listing.tags());
+        detail.put("sensitivityLevel", listing.sensitivityLevel());
+        detail.put("sampleSummary", listing.sampleSummary());
+        detail.put("fieldSummary", listing.fieldSummary());
+        detail.put("policySummary", listing.policySummary());
+        detail.put("pricingMode", listing.pricingMode());
+        detail.put("applyMode", listing.applyMode());
+        detail.put("visibility", listing.visibility());
+        detail.put("listingStatus", listing.listingStatus());
+        detail.put("catalogSyncedAt", listing.catalogSyncedAt());
+        detail.put("publishWorkflow", publicWorkflowDetail(publishWorkflows.get(listing.listingId())));
+        detail.put("detailSnapshot", publicDetailSnapshot(detailSnapshots.get(listing.listingId())));
+        return detail;
+    }
+
+    private Map<String, Object> draftDetail(PortalDraft draft) {
+        var map = new LinkedHashMap<String, Object>();
+        map.put("draftId", draft.draftId());
+        map.put("accountId", draft.accountId());
+        map.put("subjectContextId", draft.subjectContextId());
+        map.put("subjectOrgId", draft.subjectOrgId());
+        map.put("subjectType", draft.subjectType());
+        map.put("subjectDisplayName", draft.subjectDisplayName());
+        map.put("sourceConnectorId", draft.sourceConnectorId());
+        map.put("title", draft.title());
+        map.put("themeDomain", draft.themeDomain());
+        map.put("sensitivityLevel", draft.sensitivityLevel());
+        map.put("pricingMode", draft.pricingMode());
+        map.put("detailUrl", draft.detailUrl());
+        map.put("detailApi", draft.detailApi());
+        map.put("description", draft.description());
+        map.put("policySummary", draft.policySummary());
+        map.put("enterpriseApprovalStatus", draft.enterpriseApprovalStatus());
+        map.put("marketReviewStatus", draft.marketReviewStatus());
+        map.put("trustedSpaceStatus", draft.trustedSpaceStatus());
+        map.put("detailSyncStatus", draft.detailSyncStatus());
+        map.put("draftStatus", draft.draftStatus());
+        map.put("listingId", draft.listingId());
+        map.put("externalAssetId", draft.externalAssetId());
+        map.put("validationErrors", draft.validationErrors());
+        map.put("updatedAt", draft.updatedAt());
+        return map;
+    }
+
+    private Map<String, Object> workflowDetail(ListingPublishWorkflow workflow) {
+        if (workflow == null) {
+            return null;
+        }
+        var map = new LinkedHashMap<String, Object>();
+        map.put("listingId", workflow.listingId());
+        map.put("draftId", workflow.draftId());
+        map.put("sourcePublishOrderId", workflow.sourcePublishOrderId());
+        map.put("assetVersion", workflow.assetVersion());
+        map.put("enterpriseApprovalStatus", workflow.enterpriseApprovalStatus());
+        map.put("approvalProof", workflow.approvalProof());
+        map.put("marketReviewStatus", workflow.marketReviewStatus());
+        map.put("marketReviewComment", workflow.marketReviewComment());
+        map.put("trustedSpaceStatus", workflow.trustedSpaceStatus());
+        map.put("trustedSpaceAssetId", workflow.trustedSpaceAssetId());
+        map.put("detailSyncStatus", workflow.detailSyncStatus());
+        map.put("detailUrl", workflow.detailUrl());
+        map.put("detailApi", workflow.detailApi());
+        map.put("sanitizerWarnings", workflow.sanitizerWarnings());
+        map.put("updatedAt", workflow.updatedAt());
+        map.put("detailSnapshot", detailSnapshots.get(workflow.listingId()));
+        return map;
+    }
+
+    private Map<String, Object> publicWorkflowDetail(ListingPublishWorkflow workflow) {
+        if (workflow == null) {
+            return null;
+        }
+        var map = new LinkedHashMap<String, Object>();
+        map.put("listingId", workflow.listingId());
+        map.put("draftId", workflow.draftId());
+        map.put("sourcePublishOrderId", workflow.sourcePublishOrderId());
+        map.put("assetVersion", workflow.assetVersion());
+        map.put("enterpriseApprovalStatus", workflow.enterpriseApprovalStatus());
+        map.put("approvalProof", workflow.approvalProof());
+        map.put("marketReviewStatus", workflow.marketReviewStatus());
+        map.put("marketReviewComment", workflow.marketReviewComment());
+        map.put("trustedSpaceStatus", workflow.trustedSpaceStatus());
+        map.put("trustedSpaceAssetId", workflow.trustedSpaceAssetId());
+        map.put("detailSyncStatus", workflow.detailSyncStatus());
+        map.put("sanitizerWarnings", workflow.sanitizerWarnings());
+        map.put("updatedAt", workflow.updatedAt());
+        map.put("detailSnapshot", publicDetailSnapshot(detailSnapshots.get(workflow.listingId())));
+        return map;
+    }
+
+    private Map<String, Object> publicDetailSnapshot(AssetDetailSnapshot snapshot) {
+        if (snapshot == null) {
+            return null;
+        }
+        var map = new LinkedHashMap<String, Object>();
+        map.put("listingId", snapshot.listingId());
+        map.put("syncStatus", snapshot.syncStatus());
+        map.put("sanitizedSections", snapshot.sanitizedSections());
+        map.put("sanitizerWarnings", snapshot.sanitizerWarnings());
+        map.put("updatedAt", snapshot.updatedAt());
+        return map;
+    }
+
+    private SubjectContext selectContext(String accountId, String contextId, String subjectOrgId) {
+        var allowed = contexts(accountId);
+        return allowed.stream()
+                .filter(item -> !StringUtils.hasText(contextId) || item.contextId().equals(contextId))
+                .filter(item -> !StringUtils.hasText(subjectOrgId) || item.subjectOrgId().equals(subjectOrgId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号无权代表该主体发布资产"));
+    }
+
+    private void ensureWalletProjection(String subjectType, String subjectId) {
+        var key = subjectType + ":" + subjectId;
+        walletProjections.putIfAbsent(key, new WalletProjection(
+                "wallet-proj-" + normalize(subjectId),
+                subjectType,
+                subjectId,
+                "wallet-" + normalize(subjectId),
+                "ACTIVE",
+                "0.00",
+                "CNY",
+                "DISPLAY_ONLY_NO_REAL_MONEY_SETTLEMENT",
+                "wallet-service-projection",
+                LocalDateTime.now()));
+    }
+
+    private String safeDetailUrl(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        try {
+            return EnterpriseDetailFetchPolicy.requireAllowedDetailUrl(value);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+    }
+
+    private SanitizedDetail sanitizeDetailPayload(Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return new SanitizedDetail(List.of(), List.of());
+        }
+        var allowed = List.of("title", "summary", "description", "fields", "fieldSummary", "policySummary", "quality", "coverage", "updateFrequency", "samples", "examples");
+        var denyHints = List.of("password", "secret", "token", "apikey", "api_key", "jdbc", "sql", "dataaddress", "assetdataaddress", "credential", "privatekey");
+        var section = new LinkedHashMap<String, Object>();
+        var warnings = new ArrayList<String>();
+        for (var entry : payload.entrySet()) {
+            var key = String.valueOf(entry.getKey());
+            var lower = key.toLowerCase(Locale.ROOT);
+            if (denyHints.stream().anyMatch(lower::contains)) {
+                warnings.add("stripped:" + key);
+                continue;
+            }
+            if (allowed.contains(key)) {
+                section.put(key, sanitizeValue(entry.getValue(), warnings, denyHints));
+            }
+        }
+        if (section.isEmpty()) {
+            section.put("summary", "企业端详情已抓取，但没有可公开展示的字段。");
+        }
+        return new SanitizedDetail(List.of(section), warnings);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object sanitizeValue(Object value, List<String> warnings, List<String> denyHints) {
+        if (value instanceof Map<?, ?> map) {
+            var sanitized = new LinkedHashMap<String, Object>();
+            for (var entry : map.entrySet()) {
+                var key = String.valueOf(entry.getKey());
+                var lower = key.toLowerCase(Locale.ROOT);
+                if (denyHints.stream().anyMatch(lower::contains)) {
+                    warnings.add("stripped:" + key);
+                    continue;
+                }
+                sanitized.put(key, sanitizeValue(entry.getValue(), warnings, denyHints));
+            }
+            return sanitized;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(item -> sanitizeValue(item, warnings, denyHints)).toList();
+        }
+        return value;
+    }
+
+    private record SanitizedDetail(List<Map<String, Object>> sections, List<String> warnings) {
     }
 
     public PageResult<AuditRecord> audits(String keyword) {
@@ -1637,6 +2122,8 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "lisi@example.com", "李四", "PERSONAL", "VERIFIED", "ACTIVE"));
         sessions.put("session-market-admin", new AuthSession(
                 "session-market-admin", "acct-market-admin", "market-admin-demo-token", "ACTIVE", now.minusHours(8), now.plusDays(7)));
+        sessions.put("session-zhangsan", new AuthSession(
+                "session-zhangsan", "acct-zhangsan", "market-zhangsan-demo-token", "ACTIVE", now.minusHours(4), now.plusDays(7)));
         sessions.put("session-lisi", new AuthSession(
                 "session-lisi", "acct-lisi", "market-lisi-demo-token", "ACTIVE", now.minusHours(4), now.plusDays(7)));
 

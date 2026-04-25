@@ -56,7 +56,8 @@ import {
   PlatformAccount,
   PortalDraft,
   StsGrantSnapshot,
-  SubjectContext
+  SubjectContext,
+  WalletProjection
 } from "@/lib/types";
 
 type PortalMode =
@@ -89,6 +90,7 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
   const [deliveries, setDeliveries] = useState<MarketOrder[]>([]);
   const [credentials, setCredentials] = useState<CredentialSnapshot[]>([]);
   const [stsGrants, setStsGrants] = useState<StsGrantSnapshot[]>([]);
+  const [walletProjections, setWalletProjections] = useState<WalletProjection[]>([]);
   const [billing, setBilling] = useState<BillingRecord[]>([]);
   const [drafts, setDrafts] = useState<PortalDraft[]>([]);
   const [themeFilter, setThemeFilter] = useState<string>();
@@ -143,9 +145,10 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
         setDeliveries(await portalApi.deliveries());
       }
       if (mode === "identity") {
-        const [credentialRecords, stsRecords] = await Promise.all([portalApi.credentials(), portalApi.stsGrants()]);
+        const [credentialRecords, stsRecords, walletRecords] = await Promise.all([portalApi.credentials(), portalApi.stsGrants(), portalApi.wallet()]);
         setCredentials(credentialRecords);
         setStsGrants(stsRecords);
+        setWalletProjections(walletRecords);
       }
       if (mode === "billing") {
         setBilling((await portalApi.billing()).records);
@@ -271,10 +274,12 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
       )}
       {mode === "orders" && <OrdersView loading={loading} orders={orders} keyword={keyword} setKeyword={setKeyword} reload={loadData} />}
       {mode === "deliveries" && <DeliveriesView loading={loading} deliveries={deliveries} />}
-      {mode === "identity" && <IdentityView loading={loading} credentials={credentials} stsGrants={stsGrants} contexts={contexts} />}
+      {mode === "identity" && (
+        <IdentityView loading={loading} credentials={credentials} stsGrants={stsGrants} walletProjections={walletProjections} contexts={contexts} />
+      )}
       {mode === "billing" && <BillingView loading={loading} billing={billing} />}
       {mode === "drafts" && <DraftsView loading={loading} drafts={drafts} />}
-      {mode === "newDraft" && <NewDraftView />}
+      {mode === "newDraft" && <NewDraftView contexts={contexts} />}
     </PortalShell>
   );
 
@@ -505,11 +510,45 @@ function DatasetDetailView({ loading, listing, onApply }: { loading: boolean; li
                 <Descriptions.Item label="资产编号">{listing.assetId}</Descriptions.Item>
               </Descriptions>
             </Card>
+            {listing.detailSnapshot && (
+              <Card title="企业端脱敏详情" className="portal-card">
+                <Space direction="vertical" size={12} className="portal-stack">
+                  <Descriptions column={1} size="small">
+                    <Descriptions.Item label="同步状态">{statusTag(listing.detailSnapshot.syncStatus)}</Descriptions.Item>
+                    <Descriptions.Item label="详情来源">企业端脱敏快照（源地址不公开）</Descriptions.Item>
+                    <Descriptions.Item label="更新时间">{formatDate(listing.detailSnapshot.updatedAt)}</Descriptions.Item>
+                  </Descriptions>
+                  {listing.detailSnapshot.sanitizerWarnings?.length > 0 && (
+                    <Space wrap>
+                      {listing.detailSnapshot.sanitizerWarnings.map((warning) => (
+                        <Tag color="orange" key={warning}>{warning}</Tag>
+                      ))}
+                    </Space>
+                  )}
+                  {(listing.detailSnapshot.sanitizedSections || []).map((section, index) => (
+                    <Descriptions key={index} column={1} size="small" bordered>
+                      {Object.entries(section).map(([key, value]) => (
+                        <Descriptions.Item label={key} key={key}>
+                          {renderDetailValue(value)}
+                        </Descriptions.Item>
+                      ))}
+                    </Descriptions>
+                  ))}
+                </Space>
+              </Card>
+            )}
           </Space>
         </Col>
       </Row>
     </Space>
   );
+}
+
+function renderDetailValue(value: unknown) {
+  if (Array.isArray(value) || (value && typeof value === "object")) {
+    return <Typography.Text>{JSON.stringify(value)}</Typography.Text>;
+  }
+  return <Typography.Text>{String(value ?? "-")}</Typography.Text>;
 }
 
 function WorkspaceView({
@@ -607,11 +646,13 @@ function IdentityView({
   loading,
   credentials,
   stsGrants,
+  walletProjections,
   contexts
 }: {
   loading: boolean;
   credentials: CredentialSnapshot[];
   stsGrants: StsGrantSnapshot[];
+  walletProjections: WalletProjection[];
   contexts: SubjectContext[];
 }) {
   return (
@@ -619,8 +660,8 @@ function IdentityView({
       <PageTitle title="我的可信身份" subtitle="查看当前账号和代表身份可用的 VC / STS 摘要。" />
       <Card className="portal-card">
         <Typography.Paragraph>
-          这里展示的是当前登录账号相关的 DID/VC 凭证快照和短期 STS 授权记录。生产环境中 VC / STS 的权威签发、校验和撤销仍由
-          identity-service 承担，市场侧保留可审计的业务快照。
+          这里展示的是当前登录账号相关的 DID/VC 凭证、短期 STS 授权和钱包投影。生产环境中 VC / STS 的权威签发、校验和撤销仍由
+          identity-service 承担，钱包余额与清结算以 wallet-service 主账本为准，市场侧只保留可审计的只读业务快照。
         </Typography.Paragraph>
       </Card>
       <Row gutter={[16, 16]}>
@@ -671,6 +712,21 @@ function IdentityView({
             { title: "指纹", dataIndex: "tokenFingerprint", ellipsis: true },
             { title: "状态", dataIndex: "status", render: statusTag },
             { title: "到期", dataIndex: "expiresAt", render: formatDate }
+          ]}
+        />
+      </Card>
+      <Card className="portal-card" title="钱包投影">
+        <Table
+          rowKey="projectionId"
+          loading={loading}
+          dataSource={walletProjections}
+          columns={[
+            { title: "钱包", dataIndex: "walletId" },
+            { title: "主体", dataIndex: "subjectId" },
+            { title: "主体类型", dataIndex: "subjectType", render: tag },
+            { title: "状态", dataIndex: "walletStatus", render: statusTag },
+            { title: "余额投影", dataIndex: "balance", render: (value, row) => `${value} ${row.currency}` },
+            { title: "清结算说明", dataIndex: "settlementStatus", render: statusTag }
           ]}
         />
       </Card>
@@ -729,7 +785,11 @@ function DraftsView({ loading, drafts }: { loading: boolean; drafts: PortalDraft
           { title: "主题域", dataIndex: "themeDomain", render: tag },
           { title: "敏感级别", dataIndex: "sensitivityLevel", render: tag },
           { title: "价格模式", dataIndex: "pricingMode", render: pricingLabel },
-          { title: "状态", dataIndex: "draftStatus", render: statusTag },
+          { title: "草稿", dataIndex: "draftStatus", render: statusTag },
+          { title: "企业审批", dataIndex: "enterpriseApprovalStatus", render: statusTag },
+          { title: "市场审核", dataIndex: "marketReviewStatus", render: statusTag },
+          { title: "可信空间", dataIndex: "trustedSpaceStatus", render: statusTag },
+          { title: "详情同步", dataIndex: "detailSyncStatus", render: statusTag },
           { title: "更新", dataIndex: "updatedAt", render: formatDate }
         ]}
       />
@@ -737,10 +797,11 @@ function DraftsView({ loading, drafts }: { loading: boolean; drafts: PortalDraft
   );
 }
 
-function NewDraftView() {
+function NewDraftView({ contexts }: { contexts: SubjectContext[] }) {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
+  const enterpriseContexts = contexts.filter((item) => item.subjectType === "ENTERPRISE");
   async function submit(values: Partial<PortalDraft> & { description: string; policySummary: string }) {
     setSubmitting(true);
     try {
@@ -755,9 +816,15 @@ function NewDraftView() {
   }
   return (
     <Space direction="vertical" size={18} className="portal-stack">
-      <PageTitle title="提交资产草稿" subtitle="描述数据样本、字段、策略和定价，提交后等待平台审核。" />
+      <PageTitle title="提交资产草稿" subtitle="企业代表身份描述数据样本、字段、策略和定价，提交后等待企业治理审批与市场复核。" />
       <Card className="portal-card">
-        <Form form={form} layout="vertical" onFinish={submit} initialValues={{ sensitivityLevel: "L2", pricingMode: "NEGOTIABLE" }}>
+        {!enterpriseContexts.length ? (
+          <Empty description="当前账号没有企业代表身份，不能发布市场资产草稿" />
+        ) : (
+        <Form form={form} layout="vertical" onFinish={submit} initialValues={{ sensitivityLevel: "L2", pricingMode: "NEGOTIABLE", subjectContextId: enterpriseContexts[0]?.contextId }}>
+          <Form.Item label="发布企业身份" name="subjectContextId" rules={[{ required: true, message: "请选择企业代表身份" }]}>
+            <Select options={enterpriseContexts.map((item) => ({ label: `${item.displayName} / ${item.subjectOrgId}`, value: item.contextId }))} />
+          </Form.Item>
           <Row gutter={16}>
             <Col xs={24} lg={12}>
               <Form.Item label="资产标题" name="title" rules={[{ required: true, message: "请输入资产标题" }]}>
@@ -780,6 +847,18 @@ function NewDraftView() {
               </Form.Item>
             </Col>
           </Row>
+          <Row gutter={16}>
+            <Col xs={24} lg={12}>
+              <Form.Item label="企业端详情 URL" name="detailUrl" extra="市场审核通过后由后端抓取并脱敏缓存；生产环境禁止内网/本地地址。">
+                <Input placeholder="https://enterprise.example.com/assets/detail/xxx" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} lg={12}>
+              <Form.Item label="企业端详情 API" name="detailApi">
+                <Input placeholder="/api/assets/detail/xxx" />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item label="样本与字段说明" name="description" rules={[{ required: true, message: "请描述样本与字段" }]}>
             <Input.TextArea rows={4} placeholder="说明样本摘要、字段字典、更新周期和可用场景" />
           </Form.Item>
@@ -791,6 +870,7 @@ function NewDraftView() {
             <Link href="/workspace/drafts"><Button>返回草稿</Button></Link>
           </Space>
         </Form>
+        )}
       </Card>
     </Space>
   );

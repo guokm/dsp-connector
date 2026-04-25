@@ -5,6 +5,7 @@ import {
   CredentialSnapshot,
   MarketConnector,
   MarketListing,
+  ListingPublishWorkflow,
   MarketOrder,
   Organization,
   Overview,
@@ -12,7 +13,8 @@ import {
   PlatformAccount,
   ProductionReadiness,
   StsGrantSnapshot,
-  SubjectContext
+  SubjectContext,
+  WalletProjection
 } from "@/lib/types";
 import type { AuthPayload } from "@/lib/types";
 
@@ -38,6 +40,13 @@ export const marketApi = {
   activateConnector: (connectorId: string) => post<MarketConnector>(`/api/data-market/connectors/${connectorId}/activate`),
   suspendConnector: (connectorId: string) => post<MarketConnector>(`/api/data-market/connectors/${connectorId}/suspend`),
   listings: (keyword = "") => request<PageResult<MarketListing>>(`/api/data-market/admin/listings?keyword=${encodeURIComponent(keyword)}`),
+  listingReviews: () => request<ListingPublishWorkflow[]>("/api/data-market/admin/listings/reviews"),
+  approveListing: (listingId: string, comment = "市场审核通过") =>
+    post<ListingPublishWorkflow>(`/api/data-market/admin/listings/${listingId}/approve`, { comment }),
+  rejectListing: (listingId: string, comment = "市场审核驳回") =>
+    post<ListingPublishWorkflow>(`/api/data-market/admin/listings/${listingId}/reject`, { comment }),
+  retryCreateAsset: (listingId: string) => post<ListingPublishWorkflow>(`/api/data-market/admin/listings/${listingId}/retry-create-asset`),
+  retryDetailSync: (listingId: string) => post<ListingPublishWorkflow>(`/api/data-market/admin/listings/${listingId}/retry-detail-sync`),
   freezeListing: (listingId: string) => post<MarketListing>(`/api/data-market/listings/${listingId}/freeze`),
   restoreListing: (listingId: string) => post<MarketListing>(`/api/data-market/listings/${listingId}/restore`),
   offlineListing: (listingId: string) => post<MarketListing>(`/api/data-market/listings/${listingId}/offline`),
@@ -54,6 +63,7 @@ export const marketApi = {
   revokeCredential: (credentialId: string) =>
     post<CredentialSnapshot>(`/api/data-market/identity/credentials/${credentialId}/revoke`),
   revokeSts: (grantId: string) => post<StsGrantSnapshot>(`/api/data-market/identity/sts/${grantId}/revoke`),
+  wallet: () => request<WalletProjection[]>("/api/data-market/admin/wallet"),
   billing: (keyword = "") => request<PageResult<BillingRecord>>(`/api/data-market/admin/billing?keyword=${encodeURIComponent(keyword)}`),
   audit: (keyword = "") => request<PageResult<AuditRecord>>(`/api/data-market/admin/audit?keyword=${encodeURIComponent(keyword)}`)
 };

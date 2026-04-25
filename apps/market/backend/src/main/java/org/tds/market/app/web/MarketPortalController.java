@@ -84,6 +84,13 @@ public class MarketPortalController {
         return ApiResponse.ok(marketService.billingsForAccount(requestContext.portalAccount(request)));
     }
 
+    @GetMapping("/wallet")
+    @Operation(summary = "我的钱包投影", description = "查询 wallet-service 钱包镜像投影；市场不执行真实充值或扣款")
+    public ApiResponse<?> wallet(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.walletProjectionsForAccount(requestContext.portalAccount(request)));
+    }
+
     @GetMapping("/drafts")
     @Operation(summary = "我的资产草稿", description = "查询当前用户在市场侧提交的资产草稿")
     public ApiResponse<?> drafts(HttpServletRequest request, @RequestParam(required = false) String accountId) {

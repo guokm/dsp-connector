@@ -81,6 +81,48 @@ export type MarketListing = {
   visibility: string;
   listingStatus: string;
   catalogSyncedAt: string;
+  publishWorkflow?: ListingPublishWorkflow | null;
+  detailSnapshot?: AssetDetailSnapshot | null;
+};
+
+
+export type AssetDetailSnapshot = {
+  listingId: string;
+  syncStatus: string;
+  sanitizedSections: Array<Record<string, unknown>>;
+  sanitizerWarnings: string[];
+  errorMessage?: string | null;
+  updatedAt: string;
+};
+
+export type ListingPublishWorkflow = {
+  listingId: string;
+  draftId?: string | null;
+  sourcePublishOrderId?: string | null;
+  assetVersion?: number | null;
+  enterpriseApprovalStatus: string;
+  approvalProof?: string | null;
+  marketReviewStatus: string;
+  marketReviewComment?: string | null;
+  trustedSpaceStatus: string;
+  trustedSpaceAssetId?: string | null;
+  detailSyncStatus: string;
+  sanitizerWarnings: string[];
+  updatedAt: string;
+  detailSnapshot?: AssetDetailSnapshot | null;
+};
+
+export type WalletProjection = {
+  projectionId: string;
+  subjectType: string;
+  subjectId: string;
+  walletId: string;
+  walletStatus: string;
+  balance: string;
+  currency: string;
+  settlementStatus: string;
+  projectionSource: string;
+  updatedAt: string;
 };
 
 export type MarketOrder = {
@@ -157,10 +199,27 @@ export type Overview = {
 
 export type PortalDraft = {
   draftId: string;
+  accountId?: string;
+  subjectContextId?: string;
+  subjectOrgId?: string;
+  subjectType?: string;
+  subjectDisplayName?: string;
+  sourceConnectorId?: string;
   title: string;
   themeDomain: string;
   sensitivityLevel: string;
   pricingMode: string;
+  detailUrl?: string;
+  detailApi?: string;
+  description?: string;
+  policySummary?: string;
+  enterpriseApprovalStatus?: string;
+  marketReviewStatus?: string;
+  trustedSpaceStatus?: string;
+  detailSyncStatus?: string;
   draftStatus: string;
+  listingId?: string | null;
+  externalAssetId?: string | null;
+  validationErrors?: string[];
   updatedAt: string;
 };

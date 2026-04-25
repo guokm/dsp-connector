@@ -101,6 +101,50 @@ export type MarketListing = {
   catalogSyncedAt: string;
 };
 
+
+export type AssetDetailSnapshot = {
+  listingId: string;
+  detailUrl: string;
+  detailApi: string;
+  syncStatus: string;
+  sanitizedSections: Array<Record<string, unknown>>;
+  sanitizerWarnings: string[];
+  errorMessage?: string | null;
+  updatedAt: string;
+};
+
+export type ListingPublishWorkflow = {
+  listingId: string;
+  draftId?: string | null;
+  sourcePublishOrderId?: string | null;
+  assetVersion?: number | null;
+  enterpriseApprovalStatus: string;
+  approvalProof?: string | null;
+  marketReviewStatus: string;
+  marketReviewComment?: string | null;
+  trustedSpaceStatus: string;
+  trustedSpaceAssetId?: string | null;
+  detailSyncStatus: string;
+  detailUrl?: string | null;
+  detailApi?: string | null;
+  sanitizerWarnings: string[];
+  updatedAt: string;
+  detailSnapshot?: AssetDetailSnapshot | null;
+};
+
+export type WalletProjection = {
+  projectionId: string;
+  subjectType: string;
+  subjectId: string;
+  walletId: string;
+  walletStatus: string;
+  balance: string;
+  currency: string;
+  settlementStatus: string;
+  projectionSource: string;
+  updatedAt: string;
+};
+
 export type MarketOrder = {
   orderId: string;
   listingId: string;

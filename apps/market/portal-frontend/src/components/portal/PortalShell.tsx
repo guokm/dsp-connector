@@ -43,9 +43,18 @@ export function PortalShell({ children, cta }: PortalShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [account, setAccount] = useState<PlatformAccount | null>(null);
+  const [canPublishDrafts, setCanPublishDrafts] = useState(false);
 
   useEffect(() => {
-    setAccount(storedPortalAccount());
+    const nextAccount = storedPortalAccount();
+    setAccount(nextAccount);
+    if (!nextAccount) {
+      setCanPublishDrafts(false);
+      return;
+    }
+    portalApi.contexts()
+      .then((contexts) => setCanPublishDrafts(contexts.some((item) => item.subjectType === "ENTERPRISE")))
+      .catch(() => setCanPublishDrafts(false));
   }, [pathname]);
 
   async function logout() {
@@ -72,7 +81,7 @@ export function PortalShell({ children, cta }: PortalShellProps) {
           </span>
         </Link>
         <nav className="portal-nav" aria-label="用户端导航">
-          {NAVIGATION.map((item) => {
+          {NAVIGATION.filter((item) => item.href !== "/workspace/drafts" || canPublishDrafts).map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
               <Link key={item.href} href={item.href} className={active ? "active" : ""}>

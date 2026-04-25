@@ -24,6 +24,7 @@ import org.tds.market.app.bootstrap.MarketApplication;
 class MarketApiFacadeTest {
     private static final String ADMIN_TOKEN = "Bearer market-admin-demo-token";
     private static final String USER_TOKEN = "Bearer market-lisi-demo-token";
+    private static final String ENTERPRISE_TOKEN = "Bearer market-zhangsan-demo-token";
 
     @Autowired
     private MockMvc mockMvc;
@@ -95,6 +96,20 @@ class MarketApiFacadeTest {
                                   "pricingMode":"NEGOTIABLE"
                                 }
                                 """))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/data-market/portal/drafts")
+                        .header("Authorization", ENTERPRISE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "subjectContextId":"ctx-org-b",
+                                  "title":"区域产业链景气指数",
+                                  "themeDomain":"供应链",
+                                  "sensitivityLevel":"L2",
+                                  "pricingMode":"NEGOTIABLE"
+                                }
+                                """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
                 .andExpect(jsonPath("$.data.draftStatus", is("SUBMITTED")));
@@ -149,13 +164,15 @@ class MarketApiFacadeTest {
                     "summary":"审批后同步到市场的测试资产",
                     "category":"协同测试",
                     "tags":["enterprise-space","sync"],
-                    "visibility":"PUBLIC",
-                    "pricingMode":"DISPLAY_LEDGER_ONLY",
-                    "connectorId":"connector-a",
-                    "providerDid":"did:tds:connector-a"
-                  }
-                }
-                """;
+	                    "visibility":"PUBLIC",
+	                    "pricingMode":"DISPLAY_LEDGER_ONLY",
+	                    "connectorId":"connector-a",
+	                    "providerDid":"did:tds:connector-a",
+	                    "detailUrl":"https://enterprise-a.example.com/assets/test-published",
+	                    "detailApi":"/api/assets/test-published"
+	                  }
+	                }
+	                """;
 
         mockMvc.perform(post("/api/data-market/integration/enterprise/assets/sync")
                         .header("X-Market-Service-Token", "market-dev-service-token")
@@ -171,6 +188,46 @@ class MarketApiFacadeTest {
                         .content(event))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.message", is("duplicate event replay")));
+
+        mockMvc.perform(get("/api/data-market/portal/wallet")
+                        .header("Authorization", USER_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code", is("0")))
+                .andExpect(jsonPath("$.data").isArray());
+
+        mockMvc.perform(get("/api/data-market/admin/wallet")
+                        .header("Authorization", ADMIN_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code", is("0")))
+                .andExpect(jsonPath("$.data").isArray());
+
+        mockMvc.perform(get("/api/data-market/admin/listings/reviews")
+                        .header("Authorization", ADMIN_TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code", is("0")))
+                .andExpect(jsonPath("$.data[*].listingId", hasItem("listing-asset-test-published")))
+                .andExpect(jsonPath("$.data[*].marketReviewStatus", hasItem("MARKET_REVIEW_PENDING")));
+
+        mockMvc.perform(get("/api/data-market/public/listings/listing-asset-test-published"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/data-market/admin/listings/listing-asset-test-published/approve")
+                        .header("Authorization", ADMIN_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"市场确认企业审批有效\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.marketReviewStatus", is("MARKET_APPROVED")))
+                .andExpect(jsonPath("$.data.trustedSpaceStatus", is("CREATED")))
+                .andExpect(jsonPath("$.data.detailSyncStatus", is("SYNCED")));
+
+	        mockMvc.perform(get("/api/data-market/public/listings/listing-asset-test-published"))
+	                .andExpect(status().isOk())
+	                .andExpect(jsonPath("$.data.publishWorkflow.trustedSpaceStatus", is("CREATED")))
+	                .andExpect(jsonPath("$.data.publishWorkflow.detailUrl").doesNotExist())
+	                .andExpect(jsonPath("$.data.publishWorkflow.detailApi").doesNotExist())
+	                .andExpect(jsonPath("$.data.detailSnapshot.syncStatus", is("SYNCED")))
+	                .andExpect(jsonPath("$.data.detailSnapshot.detailUrl").doesNotExist())
+	                .andExpect(jsonPath("$.data.detailSnapshot.detailApi").doesNotExist());
 
         mockMvc.perform(post("/api/data-market/portal/orders")
                         .header("Authorization", USER_TOKEN)
@@ -204,6 +261,44 @@ class MarketApiFacadeTest {
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("SSO_GATEWAY")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("IDENTITY_SERVICE_ADAPTER")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("TRUSTED_SPACE_ADAPTER")))
-                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("WALLET_SERVICE_ADAPTER")));
-    }
-}
+	                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("WALLET_SERVICE_ADAPTER")));
+	    }
+
+	    @Test
+	    void loginSessionCanAccessEnterpriseContextsDraftsAndWallet() throws Exception {
+	        var loginResult = mockMvc.perform(post("/api/data-market/accounts/login")
+	                        .contentType(MediaType.APPLICATION_JSON)
+	                        .content("{\"loginName\":\"zhangsan\"}"))
+	                .andExpect(status().isOk())
+	                .andExpect(jsonPath("$.code", is("0")))
+	                .andExpect(jsonPath("$.data.account.accountId", is("acct-zhangsan")))
+	                .andExpect(jsonPath("$.data.accessToken").isString())
+	                .andReturn();
+	        var token = com.jayway.jsonpath.JsonPath.read(loginResult.getResponse().getContentAsString(), "$.data.accessToken").toString();
+
+	        mockMvc.perform(get("/api/data-market/accounts/me/contexts")
+	                        .header("Authorization", "Bearer " + token))
+	                .andExpect(status().isOk())
+	                .andExpect(jsonPath("$.data[*].subjectType", hasItem("ENTERPRISE")));
+
+	        mockMvc.perform(post("/api/data-market/portal/drafts")
+	                        .header("Authorization", "Bearer " + token)
+	                        .contentType(MediaType.APPLICATION_JSON)
+	                        .content("""
+	                                {
+	                                  "subjectContextId":"ctx-org-b",
+	                                  "title":"登录后企业身份发布资产",
+	                                  "themeDomain":"供应链",
+	                                  "sensitivityLevel":"L2",
+	                                  "pricingMode":"NEGOTIABLE"
+	                                }
+	                                """))
+	                .andExpect(status().isOk())
+	                .andExpect(jsonPath("$.data.draftStatus", is("SUBMITTED")));
+
+	        mockMvc.perform(get("/api/data-market/portal/wallet")
+	                        .header("Authorization", "Bearer " + token))
+	                .andExpect(status().isOk())
+	                .andExpect(jsonPath("$.data[*].settlementStatus", hasItem("DISPLAY_ONLY_NO_REAL_MONEY_SETTLEMENT")));
+	    }
+	}

@@ -35,6 +35,6 @@ public class MarketPublicController {
     @GetMapping("/listings/{listingId}")
     @Operation(summary = "公开资产详情", description = "查询公开资产名片和策略摘要，不暴露底层数据源地址")
     public ApiResponse<?> listing(@PathVariable String listingId) {
-        return ApiResponse.ok(marketService.publicListing(listingId));
+        return ApiResponse.ok(marketService.publicListingDetail(listingId));
     }
 }

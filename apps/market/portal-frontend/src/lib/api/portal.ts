@@ -4,6 +4,7 @@ import {
   CredentialSnapshot,
   MarketListing,
   MarketOrder,
+  WalletProjection,
   Overview,
   PageResult,
   PlatformAccount,
@@ -29,6 +30,7 @@ export const portalApi = {
   deliveries: () => request<MarketOrder[]>("/api/data-market/portal/deliveries"),
   credentials: () => request<CredentialSnapshot[]>("/api/data-market/portal/identity/credentials"),
   stsGrants: () => request<StsGrantSnapshot[]>("/api/data-market/portal/identity/sts"),
+  wallet: () => request<WalletProjection[]>("/api/data-market/portal/wallet"),
   billing: () => request<PageResult<BillingRecord>>("/api/data-market/portal/billing"),
   drafts: () => request<PortalDraft[]>("/api/data-market/portal/drafts"),
   submitDraft: (payload: Partial<PortalDraft> & { description?: string; policySummary?: string }) =>

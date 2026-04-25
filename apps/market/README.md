@@ -17,10 +17,10 @@ apps/market/scripts          本地启动与验证脚本
 
 - `/`：蓝色 marketplace 首页、搜索、指标、精选资产、场景模块。
 - `/datasets`：公开数据资产列表，支持关键词、主题域、价格模式、敏感级别筛选。
-- `/datasets/[listingId]`：资产详情、样本摘要、字段字典、策略摘要、价格与交付说明、申请 CTA。
+- `/datasets/[listingId]`：资产详情、样本摘要、字段字典、策略摘要、企业端脱敏详情快照、价格与交付说明、申请 CTA；公开 DTO 不暴露企业端 `detailUrl/detailApi`。
 - `/workspace`：我的工作台。
-- `/workspace/orders`、`/workspace/deliveries`、`/workspace/identity`、`/workspace/billing`：用户侧订单、交付、可信身份、账单。
-- `/workspace/drafts`、`/workspace/drafts/new`：企业发布者资产草稿提交与维护。
+- `/workspace/orders`、`/workspace/deliveries`、`/workspace/identity`、`/workspace/billing`：用户侧订单、交付、可信身份、STS、钱包投影、账单。
+- `/workspace/drafts`、`/workspace/drafts/new`：企业发布者资产草稿提交与维护；草稿先进入企业治理审批，审批通过后由市场端复核发布。
 - `/login`、`/register`：用户登录和个人账号注册；公开注册只创建个人账号，企业/伙伴身份来自企业协同空间授权同步。
 
 用户端不提供后台治理能力入口；Connector 运维、组织审批、平台结算管理和全局审计只属于管理端。
@@ -32,9 +32,9 @@ apps/market/scripts          本地启动与验证脚本
 - Dashboard / 数据市场后台管理控制台。
 - Organizations / 入驻企业。
 - Connectors / Connector 运维。
-- Listings / 资产治理。
+- Listings / 资产治理：冻结、恢复、下线、市场审核通过/驳回、重试可信空间建资产、重试企业端详情同步；仅在可信空间建资产与企业详情脱敏同步均成功后公开上架。
 - Orders / 订单监管。
-- Identity / 可信身份。
+- Identity / 可信身份：VC、STS 和 wallet-service 只读钱包投影。
 - Billing / 平台结算。
 - Audit / 全局审计。
 - `/login`：后台管理端登录；只有平台管理员会话可以进入管理控制台。
@@ -50,9 +50,9 @@ apps/market/scripts          本地启动与验证脚本
 新增语义入口：
 
 ```text
-/api/data-market/public/*   公开市场浏览：overview、公开资产列表、资产详情
-/api/data-market/portal/*   用户工作台：账号、上下文、订单、交付、身份、账单、资产草稿
-/api/data-market/admin/*    后台管理：组织、Connector、资产治理、订单、身份、结算、审计
+/api/data-market/public/*   公开市场浏览：overview、公开资产列表、资产详情（含企业端脱敏详情快照）
+/api/data-market/portal/*   用户工作台：账号、上下文、订单、交付、身份、钱包投影、账单、资产草稿
+/api/data-market/admin/*    后台管理：组织、Connector、资产治理、发布审核、可信空间建资产重试、身份、钱包投影、结算、审计
 ```
 
 第一版 facade 复用 `MarketApplicationService` 与内存仓库，后续接入真实认证、VC / STS、Connector 交换和持久化时保持语义路径稳定。后台管理端优先调用 `/api/data-market/admin/**`，用户工作台优先调用 `/api/data-market/portal/**`。
@@ -158,7 +158,8 @@ docker build -t tds-market-portal-frontend:local .
   - `POST /api/data-market/integration/enterprise/assets/sync` 接收 `market.enterprise.asset-published.v1`。
   - `POST /api/data-market/integration/enterprise/memberships/sync` 接收 `market.enterprise.membership-authorized.v1`。
   - 需要 `X-Market-Service-Token`，默认 `market-dev-service-token`。
-- Trusted-space 首版采用 mock adapter 语义：订单审批先写 exchange intent + outbox；STS/transfer 结果通过幂等 handler 更新 exchange、delivery、billing、audit。
+- 企业资产发布流程：市场用户提交草稿 → 企业协同空间审批 → 市场接收 `asset-published.v1` → 管理端市场复核 → 调用可信数据空间 `createAsset` adapter → 抓取企业端详情 URL/API 并脱敏入市场详情快照。
+- Trusted-space 首版采用 mock adapter 语义：资产复核通过写 `TRUSTED_SPACE_CREATE_ASSET` outbox，订单审批先写 exchange intent + outbox；STS/transfer 结果通过幂等 handler 更新 exchange、delivery、billing、audit。
 - 管理端与用户端端口已拆分：Admin `3001`，Portal `3002`。
 
 本地验证：

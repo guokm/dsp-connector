@@ -3,7 +3,11 @@ package org.tds.market.app.web;
 import jakarta.servlet.http.HttpServletRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -73,6 +77,48 @@ public class MarketAdminController {
     public ApiResponse<?> stsGrants(HttpServletRequest request) {
         requestContext.requireAdmin(request);
         return ApiResponse.ok(marketService.stsGrants());
+    }
+
+    @GetMapping("/wallet")
+    @Operation(summary = "后台钱包投影", description = "查询 wallet-service 钱包镜像投影；市场不执行真实资金结算")
+    public ApiResponse<?> wallet(HttpServletRequest request) {
+        requestContext.requireAdmin(request);
+        return ApiResponse.ok(marketService.walletProjections());
+    }
+
+    @GetMapping("/listings/reviews")
+    @Operation(summary = "市场资产发布审核流程", description = "查询企业审批、市场审核、可信空间 createAsset 和详情同步状态")
+    public ApiResponse<?> listingReviews(HttpServletRequest request) {
+        requestContext.requireAdmin(request);
+        return ApiResponse.ok(marketService.publishWorkflows());
+    }
+
+    @PostMapping("/listings/{listingId}/approve")
+    @Operation(summary = "市场审核通过资产", description = "市场审核通过后调用可信数据空间 createAsset 并抓取企业端脱敏详情")
+    public ApiResponse<?> approveListing(HttpServletRequest request, @PathVariable String listingId, @RequestBody(required = false) Map<String, String> payload) {
+        requestContext.requireAdmin(request);
+        return ApiResponse.ok(marketService.approveListingForMarket(listingId, payload));
+    }
+
+    @PostMapping("/listings/{listingId}/reject")
+    @Operation(summary = "市场审核驳回资产", description = "驳回企业审批通过后的市场资产发布申请")
+    public ApiResponse<?> rejectListing(HttpServletRequest request, @PathVariable String listingId, @RequestBody(required = false) Map<String, String> payload) {
+        requestContext.requireAdmin(request);
+        return ApiResponse.ok(marketService.rejectListingForMarket(listingId, payload));
+    }
+
+    @PostMapping("/listings/{listingId}/retry-create-asset")
+    @Operation(summary = "重试可信空间 createAsset", description = "按幂等 commandKey 重试可信数据空间资产创建")
+    public ApiResponse<?> retryCreateAsset(HttpServletRequest request, @PathVariable String listingId) {
+        requestContext.requireAdmin(request);
+        return ApiResponse.ok(marketService.retryCreateAsset(listingId));
+    }
+
+    @PostMapping("/listings/{listingId}/retry-detail-sync")
+    @Operation(summary = "重试企业详情同步", description = "重新抓取并脱敏企业端资产详情")
+    public ApiResponse<?> retryDetailSync(HttpServletRequest request, @PathVariable String listingId) {
+        requestContext.requireAdmin(request);
+        return ApiResponse.ok(marketService.retryDetailSync(listingId));
     }
 
     @GetMapping("/billing")

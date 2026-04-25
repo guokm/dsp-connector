@@ -21,13 +21,15 @@ import {
   AuditRecord,
   BillingRecord,
   CredentialSnapshot,
+  ListingPublishWorkflow,
   MarketConnector,
   MarketListing,
   MarketOrder,
   Organization,
   Overview,
   ProductionReadiness,
-  StsGrantSnapshot
+  StsGrantSnapshot,
+  WalletProjection
 } from "@/lib/types";
 
 type Mode = "dashboard" | "listings" | "connectors" | "organizations" | "orders" | "identity" | "billing" | "audit";
@@ -76,9 +78,11 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [connectors, setConnectors] = useState<MarketConnector[]>([]);
   const [listings, setListings] = useState<MarketListing[]>([]);
+  const [listingReviews, setListingReviews] = useState<ListingPublishWorkflow[]>([]);
   const [orders, setOrders] = useState<MarketOrder[]>([]);
   const [credentials, setCredentials] = useState<CredentialSnapshot[]>([]);
   const [stsGrants, setStsGrants] = useState<StsGrantSnapshot[]>([]);
+  const [walletProjections, setWalletProjections] = useState<WalletProjection[]>([]);
   const [billing, setBilling] = useState<BillingRecord[]>([]);
   const [audit, setAudit] = useState<AuditRecord[]>([]);
 
@@ -103,15 +107,18 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
         setConnectors((await marketApi.connectors(search)).records);
       }
       if (mode === "listings") {
-        setListings((await marketApi.listings(search)).records);
+        const [listingPage, reviewRecords] = await Promise.all([marketApi.listings(search), marketApi.listingReviews()]);
+        setListings(listingPage.records);
+        setListingReviews(reviewRecords);
       }
       if (mode === "orders") {
         setOrders((await marketApi.orders(search)).records);
       }
       if (mode === "identity") {
-        const [credentialRecords, stsRecords] = await Promise.all([marketApi.credentials(), marketApi.stsGrants()]);
+        const [credentialRecords, stsRecords, walletRecords] = await Promise.all([marketApi.credentials(), marketApi.stsGrants(), marketApi.wallet()]);
         setCredentials(credentialRecords);
         setStsGrants(stsRecords);
+        setWalletProjections(walletRecords);
       }
       if (mode === "billing") {
         setBilling((await marketApi.billing(search)).records);
@@ -185,6 +192,11 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
         <ListingsView
           loading={loading}
           records={listings}
+          workflows={listingReviews}
+          onApproveMarket={(id) => runAction(() => marketApi.approveListing(id), "市场审核通过，已触发可信空间建资产与详情同步")}
+          onRejectMarket={(id) => runAction(() => marketApi.rejectListing(id), "市场审核已驳回")}
+          onRetryCreateAsset={(id) => runAction(() => marketApi.retryCreateAsset(id), "可信空间 createAsset 已重试")}
+          onRetryDetailSync={(id) => runAction(() => marketApi.retryDetailSync(id), "企业端详情同步已重试")}
           onFreeze={(id) => runAction(() => marketApi.freezeListing(id), "资产已冻结")}
           onRestore={(id) => runAction(() => marketApi.restoreListing(id), "资产已恢复")}
           onOffline={(id) => runAction(() => marketApi.offlineListing(id), "资产已下线")}
@@ -205,6 +217,7 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           loading={loading}
           credentials={credentials}
           stsGrants={stsGrants}
+          walletProjections={walletProjections}
           onIssueConnector={() => runAction(() => marketApi.issueCredential("CONNECTOR", "connector-b"), "Connector 凭证已签发")}
           onRevokeCredential={(id) => runAction(() => marketApi.revokeCredential(id), "凭证已撤销")}
           onRevokeSts={(id) => runAction(() => marketApi.revokeSts(id), "STS 已撤销")}
@@ -405,7 +418,12 @@ function ListingsView({
   records,
   loading,
   compact,
+  workflows = [],
   onApply,
+  onApproveMarket,
+  onRejectMarket,
+  onRetryCreateAsset,
+  onRetryDetailSync,
   onFreeze,
   onRestore,
   onOffline
@@ -413,11 +431,20 @@ function ListingsView({
   records: MarketListing[];
   loading: boolean;
   compact?: boolean;
+  workflows?: ListingPublishWorkflow[];
   onApply?: (listing: MarketListing) => void;
+  onApproveMarket?: (id: string) => void;
+  onRejectMarket?: (id: string) => void;
+  onRetryCreateAsset?: (id: string) => void;
+  onRetryDetailSync?: (id: string) => void;
   onFreeze?: (id: string) => void;
   onRestore?: (id: string) => void;
   onOffline?: (id: string) => void;
 }) {
+  const workflowByListingId = useMemo(
+    () => new Map(workflows.map((workflow) => [workflow.listingId, workflow])),
+    [workflows]
+  );
   const columns: ColumnsType<MarketListing> = [
     {
       title: "资产",
@@ -441,27 +468,68 @@ function ListingsView({
     { title: "状态", dataIndex: "listingStatus", render: statusTag }
   ];
   if (!compact) {
+    columns.push(
+      {
+        title: "企业审批",
+        render: (_, row) => statusTag(workflowByListingId.get(row.listingId)?.enterpriseApprovalStatus || "-")
+      },
+      {
+        title: "市场审核",
+        render: (_, row) => statusTag(workflowByListingId.get(row.listingId)?.marketReviewStatus || "-")
+      },
+      {
+        title: "可信空间",
+        render: (_, row) => statusTag(workflowByListingId.get(row.listingId)?.trustedSpaceStatus || "-")
+      },
+      {
+        title: "详情同步",
+        render: (_, row) => statusTag(workflowByListingId.get(row.listingId)?.detailSyncStatus || "-")
+      }
+    );
     columns.push({
       title: "操作",
       fixed: "right",
-      render: (_, row) => (
-        <Space>
-          {onApply && (
-            <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onApply(row)}>
-              申请并交换
+      render: (_, row) => {
+        const workflow = workflowByListingId.get(row.listingId);
+        return (
+          <Space>
+            {onApply && (
+              <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onApply(row)}>
+                申请并交换
+              </Button>
+            )}
+            {workflow && onApproveMarket && (
+              <Button size="small" type="primary" onClick={() => onApproveMarket(row.listingId)}>
+                市场通过
+              </Button>
+            )}
+            {workflow && onRejectMarket && (
+              <Button size="small" danger onClick={() => onRejectMarket(row.listingId)}>
+                审核驳回
+              </Button>
+            )}
+            {workflow && onRetryCreateAsset && (
+              <Button size="small" icon={<CloudSyncOutlined />} onClick={() => onRetryCreateAsset(row.listingId)}>
+                重试建资产
+              </Button>
+            )}
+            {workflow && onRetryDetailSync && (
+              <Button size="small" icon={<SyncOutlined />} onClick={() => onRetryDetailSync(row.listingId)}>
+                重试详情
+              </Button>
+            )}
+            <Button size="small" onClick={() => onFreeze?.(row.listingId)}>
+              冻结
             </Button>
-          )}
-          <Button size="small" onClick={() => onFreeze?.(row.listingId)}>
-            冻结
-          </Button>
-          <Button size="small" onClick={() => onRestore?.(row.listingId)}>
-            恢复
-          </Button>
-          <Button size="small" danger onClick={() => onOffline?.(row.listingId)}>
-            下线
-          </Button>
-        </Space>
-      )
+            <Button size="small" onClick={() => onRestore?.(row.listingId)}>
+              恢复
+            </Button>
+            <Button size="small" danger onClick={() => onOffline?.(row.listingId)}>
+              下线
+            </Button>
+          </Space>
+        );
+      }
     });
   }
   return <Table rowKey="listingId" columns={columns} dataSource={records} loading={loading} pagination={compact ? false : undefined} scroll={{ x: 1180 }} />;
@@ -518,6 +586,7 @@ function OrdersView({
 function IdentityView({
   credentials,
   stsGrants,
+  walletProjections,
   loading,
   onIssueConnector,
   onRevokeCredential,
@@ -525,6 +594,7 @@ function IdentityView({
 }: {
   credentials: CredentialSnapshot[];
   stsGrants: StsGrantSnapshot[];
+  walletProjections: WalletProjection[];
   loading: boolean;
   onIssueConnector: () => void;
   onRevokeCredential: (id: string) => void;
@@ -563,10 +633,18 @@ function IdentityView({
       )
     }
   ];
+  const walletColumns: ColumnsType<WalletProjection> = [
+    { title: "钱包", dataIndex: "walletId", render: (text, row) => <EntityTitle title={text} subtitle={`${row.subjectType} / ${row.subjectId}`} /> },
+    { title: "状态", dataIndex: "walletStatus", render: statusTag },
+    { title: "余额投影", dataIndex: "balance", render: (value, row) => `${value} ${row.currency}` },
+    { title: "清结算", dataIndex: "settlementStatus", render: statusTag },
+    { title: "来源", dataIndex: "projectionSource", render: tag }
+  ];
   return (
     <Card className="market-panel">
       <Typography.Paragraph>
-        管理端展示 VC / STS 治理快照和市场侧操作入口。生产环境的 DID、VC、STS 权威签发、校验和撤销仍由 identity-service 承担。
+        管理端展示 VC / STS / 钱包投影治理快照和市场侧操作入口。生产环境的 DID、VC、STS 权威签发、校验和撤销仍由
+        identity-service 承担；钱包余额和清结算以 wallet-service 主账本为准，市场端只做只读投影。
       </Typography.Paragraph>
       <Tabs
         items={[
@@ -586,6 +664,11 @@ function IdentityView({
             key: "sts",
             label: "STS 授权",
             children: <Table rowKey="grantId" columns={stsColumns} dataSource={stsGrants} loading={loading} scroll={{ x: 1120 }} />
+          },
+          {
+            key: "wallet",
+            label: "钱包投影",
+            children: <Table rowKey="projectionId" columns={walletColumns} dataSource={walletProjections} loading={loading} scroll={{ x: 980 }} />
           }
         ]}
       />

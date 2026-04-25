@@ -34,6 +34,7 @@ import org.tds.market.domain.model.MarketModels.PlatformAccount;
 import org.tds.market.domain.model.MarketModels.RegisterAccountRequest;
 import org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
 import org.tds.market.domain.model.MarketModels.SubjectContext;
+import org.tds.market.domain.model.MarketModels.WalletProjection;
 
 @Service
 public class MarketApplicationService {
@@ -175,6 +176,10 @@ public class MarketApplicationService {
         return repository.publicListing(listingId);
     }
 
+    public Map<String, Object> publicListingDetail(String listingId) {
+        return repository.publicListingDetail(listingId);
+    }
+
     public MarketListing freezeListing(String listingId) {
         return repository.updateListingStatus(listingId, "FROZEN", "LISTING_FREEZE");
     }
@@ -299,6 +304,14 @@ public class MarketApplicationService {
         return repository.billingsForAccount(accountId);
     }
 
+    public List<WalletProjection> walletProjections() {
+        return repository.walletProjections();
+    }
+
+    public List<WalletProjection> walletProjectionsForAccount(String accountId) {
+        return repository.walletProjectionsForAccount(accountId);
+    }
+
     public List<Map<String, Object>> draftsForAccount(String accountId) {
         return repository.draftsForAccount(accountId);
     }
@@ -309,6 +322,26 @@ public class MarketApplicationService {
 
     public EnterpriseSyncResult syncEnterpriseAsset(EnterpriseAssetPublishedEvent event) {
         return repository.syncEnterpriseAsset(event);
+    }
+
+    public List<Map<String, Object>> publishWorkflows() {
+        return repository.publishWorkflows();
+    }
+
+    public Map<String, Object> approveListingForMarket(String listingId, Map<String, String> request) {
+        return repository.approveListingForMarket(listingId, request);
+    }
+
+    public Map<String, Object> rejectListingForMarket(String listingId, Map<String, String> request) {
+        return repository.rejectListingForMarket(listingId, request);
+    }
+
+    public Map<String, Object> retryCreateAsset(String listingId) {
+        return repository.retryCreateAsset(listingId);
+    }
+
+    public Map<String, Object> retryDetailSync(String listingId) {
+        return repository.retryDetailSync(listingId);
     }
 
     public EnterpriseSyncResult syncEnterpriseMembership(EnterpriseMembershipAuthorizedEvent event) {
