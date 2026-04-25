@@ -179,6 +179,66 @@ public final class MarketModels {
             LocalDateTime updatedAt) {
     }
 
+
+    @Schema(description = "市场门户资产发布草稿")
+    public record PortalDraft(
+            String draftId,
+            String accountId,
+            String subjectContextId,
+            String subjectOrgId,
+            String subjectType,
+            String subjectDisplayName,
+            String sourceConnectorId,
+            String title,
+            String themeDomain,
+            String sensitivityLevel,
+            String pricingMode,
+            String detailUrl,
+            String detailApi,
+            String description,
+            String policySummary,
+            String enterpriseApprovalStatus,
+            String marketReviewStatus,
+            String trustedSpaceStatus,
+            String detailSyncStatus,
+            String draftStatus,
+            String listingId,
+            String externalAssetId,
+            List<String> validationErrors,
+            LocalDateTime updatedAt) {
+    }
+
+    @Schema(description = "资产详情脱敏快照")
+    public record AssetDetailSnapshot(
+            String listingId,
+            String detailUrl,
+            String detailApi,
+            String syncStatus,
+            List<Map<String, Object>> sanitizedSections,
+            List<String> sanitizerWarnings,
+            String errorMessage,
+            LocalDateTime updatedAt) {
+    }
+
+    @Schema(description = "市场发布审核与可信空间流程快照")
+    public record ListingPublishWorkflow(
+            String listingId,
+            String draftId,
+            String sourcePublishOrderId,
+            Integer assetVersion,
+            String enterpriseApprovalStatus,
+            String approvalProof,
+            String marketReviewStatus,
+            String marketReviewComment,
+            String trustedSpaceStatus,
+            String trustedSpaceAssetId,
+            String detailSyncStatus,
+            String detailUrl,
+            String detailApi,
+            List<String> sanitizerWarnings,
+            LocalDateTime updatedAt) {
+    }
+
     @Schema(description = "可信数据空间交换执行记录")
     public record ExchangeExecution(
             String executionId,
@@ -224,6 +284,21 @@ public final class MarketModels {
             String billingStatus,
             String walletSettlementId,
             LocalDateTime createdAt) {
+    }
+
+
+    @Schema(description = "钱包服务投影视图")
+    public record WalletProjection(
+            String projectionId,
+            String subjectType,
+            String subjectId,
+            String walletId,
+            String walletStatus,
+            String balance,
+            String currency,
+            String settlementStatus,
+            String projectionSource,
+            LocalDateTime updatedAt) {
     }
 
     @Schema(description = "市场审计记录")
