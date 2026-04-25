@@ -51,9 +51,11 @@ mvn test
 
 echo "[market] production artifacts"
 require_path "$ROOT_DIR/PRODUCTION_DATA_MARKET_ARCHITECTURE.md" "production data market architecture document"
+require_path "$ROOT_DIR/PRODUCTION_GAP_ANALYSIS.md" "production gap analysis document"
 require_path "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "market MySQL schema"
 require_path "$MARKET_DIR/backend/src/main/resources/sql/init.sql" "market MySQL seed"
 require_source_text "$ROOT_DIR/PRODUCTION_DATA_MARKET_ARCHITECTURE.md" "统一 SSO 网关|可信数据空间底座|多企业 Connector|生产能力状态" "production architecture and gap map"
+require_source_text "$ROOT_DIR/PRODUCTION_GAP_ANALYSIS.md" "P0-01|全系统统一 SSO|identity-service|TrustedSpaceExchangeAdapter|Outbox/DLQ|Linux x86_64" "production gap analysis priorities"
 require_source_text "$MARKET_DIR/backend/src/main/resources/sql/schema.sql" "market_account|market_listing|market_order|market_outbox_event|market_listing_sync_record" "production market schema tables"
 require_source_text "$MARKET_DIR/backend/src/main/java" "market.enterprise.asset-published.v1|syncEnterpriseAsset|market_outbox_event|OutboxEvent|FunctionalChecks" "enterprise sync and outbox implementation"
 require_source_text "$MARKET_DIR/backend/src/main/java" "assertNoPortalImpersonation|Authorization|X-Market-Service-Token|sessionByToken" "principal and integration security guard"

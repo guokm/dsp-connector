@@ -2,6 +2,8 @@
 
 本文档描述当前仓库中的生产级目标架构：数据市场是统一控制面，负责多企业入驻、Connector 管理、资产上架、使用申请、授权、计费和审计；企业协同空间负责企业内部资产治理和成员协同；可信数据空间作为底座，提供 DID/VC、合约、STS、Connector 数据交换和可验证审计。
 
+生产级缺失项和补录优先级见 [PRODUCTION_GAP_ANALYSIS.md](PRODUCTION_GAP_ANALYSIS.md)。
+
 ## 总体架构图
 
 ```mermaid

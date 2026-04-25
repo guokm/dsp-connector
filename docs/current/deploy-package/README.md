@@ -95,6 +95,46 @@ tar -xzf tds-production-deploy-package.tar.gz
 cd tds-production-deploy-package
 ```
 
+也可以在源码仓库根目录使用本地一键脚本完成“生成 SSH key -> 打包 -> 上传 -> 远端拉镜像 -> 启动”：
+
+```bash
+TDS_SSH_HOST=prod-server \
+TDS_SSH_USER=tds \
+TDS_REMOTE_DIR=/opt/tds \
+TDS_ENV_FILE=/path/to/production.env \
+bash scripts/deploy-linux-oneclick.sh
+```
+
+首次执行时脚本会在 `build/ssh/tds_linux_deploy_ed25519` 生成本地部署私钥，并打印对应公钥。把 `.pub` 内容追加到 Linux 用户的 `~/.ssh/authorized_keys` 后，再重新执行上面的命令。私钥位于 `build/` 下，已被 `.gitignore` 忽略，不要复制到仓库或聊天消息里。
+
+如果服务器允许密码登录，也可以让脚本调用 `ssh-copy-id`：
+
+```bash
+TDS_SSH_HOST=prod-server \
+TDS_SSH_USER=tds \
+TDS_INSTALL_PUBLIC_KEY=true \
+TDS_ENV_FILE=/path/to/production.env \
+bash scripts/deploy-linux-oneclick.sh
+```
+
+脚本默认不会覆盖服务器已有 `.env`。如需用本地生产配置替换服务器 `.env`：
+
+```bash
+TDS_SSH_HOST=prod-server \
+TDS_ENV_FILE=/path/to/production.env \
+TDS_REMOTE_OVERWRITE_ENV=true \
+bash scripts/deploy-linux-oneclick.sh
+```
+
+为了避免误启动模板配置，脚本会拒绝包含 `CHANGE_ME`、`example.com` 或 `replace-with` 的 `.env`。只想上传和解压检查时，可显式跳过启动：
+
+```bash
+TDS_SSH_HOST=prod-server \
+TDS_REMOTE_SKIP_START=true \
+TDS_REMOTE_ALLOW_PLACEHOLDER_ENV=true \
+bash scripts/deploy-linux-oneclick.sh
+```
+
 ## 6. 准备 .env
 
 ```bash
@@ -173,22 +213,32 @@ bash scripts/pull-images.sh
 bash scripts/start.sh
 ```
 
+`scripts/pull-images.sh` 和 `scripts/start.sh` 会自动选择 `docker compose` 插件入口；如果服务器只安装了 standalone `docker-compose`，也会自动兼容。
+
+如果服务器本机已经运行 Redis 并占用 `6379`，可以只修改宿主机映射端口，例如在 `.env` 中设置 `TDS_REDIS_PORT=16379`；容器内服务仍通过 `tds-redis:6379` 通信。
+
 查看状态：
 
 ```bash
 docker compose --env-file .env -f docker-compose.yml ps
+# 如果服务器只安装 standalone docker-compose：
+docker-compose --env-file .env -f docker-compose.yml ps
 ```
 
 查看日志：
 
 ```bash
 docker compose --env-file .env -f docker-compose.yml logs -f --tail=200
+# 如果服务器只安装 standalone docker-compose：
+docker-compose --env-file .env -f docker-compose.yml logs -f --tail=200
 ```
 
 停止服务：
 
 ```bash
 docker compose --env-file .env -f docker-compose.yml down
+# 如果服务器只安装 standalone docker-compose：
+docker-compose --env-file .env -f docker-compose.yml down
 ```
 
 生产环境不要执行 `down -v`，否则会删除数据卷。
@@ -226,6 +276,9 @@ curl -sf http://127.0.0.1:8283/api/protocol/.well-known/dspace-version
 ```bash
 docker compose --env-file .env -f docker-compose.yml pull
 docker compose --env-file .env -f docker-compose.yml up -d
+# 如果服务器只安装 standalone docker-compose：
+docker-compose --env-file .env -f docker-compose.yml pull
+docker-compose --env-file .env -f docker-compose.yml up -d
 ```
 
 回滚：
