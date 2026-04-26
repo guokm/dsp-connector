@@ -177,6 +177,52 @@ class MarketApplicationTest {
                 .anyMatch(item -> item.aggregateId().equals(order.orderId()) && "FAILED".equals(item.status())));
     }
 
+    @Test
+    void issuerAuthorizationSubjectCredentialCatalogAndSnapshotsAreClosedLoop() {
+        var service = service();
+
+        var authorization = service.grantIssuerAuthorization("org-a", java.util.Map.of(
+                "credentialTypes", java.util.List.of("TdsEnterpriseMemberCredential"),
+                "scopes", java.util.List.of("IDENTITY_ISSUE")));
+        assertEquals("ACTIVE", authorization.status());
+
+        var binding = service.issueSubjectCredential(java.util.Map.of(
+                "issuerOrgId", "org-a",
+                "subjectAccountId", "acct-zhangsan",
+                "subjectOrgId", "org-b",
+                "credentialType", "TdsEnterpriseMemberCredential"));
+        assertEquals("ACTIVE", binding.status());
+        assertTrue(service.subjectCredentialBindings("acct-zhangsan").stream()
+                .anyMatch(item -> item.bindingId().equals(binding.bindingId())));
+
+        service.syncCatalog("connector-a");
+        assertTrue(service.catalogSnapshots("connector-a").stream()
+                .anyMatch(item -> "SYNCED".equals(item.syncStatus())));
+
+        var policy = service.upsertApprovalPolicy("listing-device-health", java.util.Map.of("approvalMode", "OPEN"));
+        assertEquals("OPEN", policy.approvalMode());
+        var order = service.createOrder(new CreateOrderRequest(
+                "listing-device-health",
+                "PERSONAL",
+                "personal-lisi",
+                "connector-market-hosted",
+                "acct-lisi",
+                "免审批资产自动进入可信空间流程",
+                "MARKET_WORKSPACE"));
+        assertEquals("APPROVED", order.approvalStatus());
+
+        service.issueStsForOrder(order.orderId());
+        service.startExchange(order.orderId());
+
+        assertTrue(service.exchangeStatusEvents(order.orderId()).stream()
+                .anyMatch(item -> "COMPLETED".equals(item.exchangeStatus())));
+        assertTrue(service.walletSnapshots("personal-lisi").stream()
+                .anyMatch(item -> "VERIFIED".equals(item.signatureVerified())));
+        assertTrue(service.settlementSnapshots(order.orderId()).stream()
+                .anyMatch(item -> "SETTLED".equals(item.status())));
+        assertTrue(service.archiveAuditTrail().size() > 0);
+    }
+
     private MarketApplicationService service() {
         return new MarketApplicationService(new MarketRepository());
     }

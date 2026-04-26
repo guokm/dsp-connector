@@ -131,6 +131,33 @@ public final class MarketModels {
             LocalDateTime expiresAt) {
     }
 
+    @Schema(description = "平台授予企业的身份颁发权")
+    public record OrgIssuerAuthorization(
+            String authorizationId,
+            String orgId,
+            String issuerDid,
+            List<String> credentialTypes,
+            List<String> scopes,
+            String status,
+            String grantedBy,
+            LocalDateTime grantedAt,
+            LocalDateTime revokedAt) {
+    }
+
+    @Schema(description = "企业给用户或主体颁发身份后的绑定投影")
+    public record SubjectCredentialBinding(
+            String bindingId,
+            String issuerOrgId,
+            String subjectAccountId,
+            String subjectOrgId,
+            String subjectDid,
+            String credentialId,
+            String credentialType,
+            String status,
+            LocalDateTime issuedAt,
+            LocalDateTime expiresAt) {
+    }
+
     @Schema(description = "数据市场资产名片")
     public record MarketListing(
             String listingId,
@@ -155,6 +182,17 @@ public final class MarketModels {
             LocalDateTime catalogSyncedAt) {
     }
 
+    @Schema(description = "Connector Catalog 原始快照")
+    public record CatalogSnapshot(
+            String snapshotId,
+            String connectorId,
+            String sourceUrl,
+            String payloadHash,
+            String syncStatus,
+            String rawPayload,
+            LocalDateTime capturedAt) {
+    }
+
     @Schema(description = "市场资产使用订单")
     public record MarketOrder(
             String orderId,
@@ -176,6 +214,18 @@ public final class MarketModels {
             String billingStatus,
             String stsGrantId,
             LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+    }
+
+    @Schema(description = "资产使用审批策略")
+    public record OrderApprovalPolicy(
+            String policyId,
+            String listingId,
+            String providerOrgId,
+            String approvalMode,
+            String identityRequirement,
+            String approverType,
+            String status,
             LocalDateTime updatedAt) {
     }
 
@@ -254,6 +304,20 @@ public final class MarketModels {
             LocalDateTime completedAt) {
     }
 
+    @Schema(description = "可信空间交换状态事件投影")
+    public record ExchangeStatusEvent(
+            String eventId,
+            String orderId,
+            String negotiationId,
+            String contractAgreementId,
+            String transferId,
+            String exchangeStatus,
+            String traceId,
+            String signatureVerified,
+            String errorMessage,
+            LocalDateTime eventTime) {
+    }
+
     @Schema(description = "STS 授权令牌签发快照")
     public record StsGrantSnapshot(
             String grantId,
@@ -299,6 +363,45 @@ public final class MarketModels {
             String settlementStatus,
             String projectionSource,
             LocalDateTime updatedAt) {
+    }
+
+    @Schema(description = "wallet-service 钱包快照")
+    public record WalletSnapshot(
+            String snapshotId,
+            String subjectType,
+            String subjectId,
+            String walletId,
+            String walletDid,
+            String balance,
+            String currency,
+            String status,
+            String traceId,
+            String signatureVerified,
+            LocalDateTime capturedAt) {
+    }
+
+    @Schema(description = "wallet-service 结算快照")
+    public record SettlementSnapshot(
+            String snapshotId,
+            String orderId,
+            String settlementId,
+            String walletId,
+            String amount,
+            String currency,
+            String status,
+            String traceId,
+            String signatureVerified,
+            LocalDateTime capturedAt) {
+    }
+
+    @Schema(description = "审计不可篡改归档记录")
+    public record AuditArchiveRecord(
+            String archiveId,
+            String auditId,
+            String previousHash,
+            String currentHash,
+            String archiveStatus,
+            LocalDateTime archivedAt) {
     }
 
     @Schema(description = "市场审计记录")

@@ -139,8 +139,10 @@ docker build -t tds-market-portal-frontend:local .
 3. identity-service / trusted-space 真实 VC、STS、Contract、Transfer adapter，生产证书和密钥托管不得硬编码。
 4. wallet-service 真实账单、钱包、分账、对账和清结算对接；市场侧只保存 billing mirror 与 `walletSettlementId`。
 5. Connector management registry 与真实数仓 adapter。
-6. 镜像上传在 Linux 构建/发布机执行，使用 `scripts/push-images-to-registry.sh` 生成镜像清单后再打部署包。
+6. 镜像上传在 Linux 构建/发布机执行，使用 `scripts/release/push-images-to-registry.sh` 生成镜像清单后再打部署包。
 7. HA/K8s/备份恢复/生产监控。
+
+真实业务闭环整改以 [数据市场真实业务闭环整改计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/数据市场真实业务闭环整改计划.md) 为主清单。完成任一整改项后，必须在该文档中勾选并补充验证记录。除模拟数仓外，生产链路中的身份、钱包、可信数据空间、Connector、交易和结算状态都必须走真实服务。
 
 
 ## 7. 生产级最小闭环（MVP Production）

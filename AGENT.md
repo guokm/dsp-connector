@@ -91,7 +91,7 @@
 3. 精简版也必须支持发布本方资产、被其他空间发现、发现其他空间资产、发起合同协商和完成数据传输，不能降级为普通文件上传工具。
 4. 精简版默认口径是“控制面云端托管、数据源本地控制”；真实数据源地址、数据库密码、API Token 和 `AssetDataAddress` 不进入公开 Catalog。
 5. 精简版如需云端数据中转，必须具备加密、限时留存、自动清理、审计和可关闭能力。
-6. 两种形态的详细产品和部署设计见 [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)。
+6. 两种形态的详细产品和部署设计见 [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/participants/空间参与方全量与精简部署方案.md)。
 
 ### 2.6 政府/信创部署规则
 
@@ -102,7 +102,7 @@
 3. 新增或修改数据库表、SQL、MyBatis 查询、初始化数据或迁移脚本时，必须判断国产数据库兼容性；只支持 MySQL/Postgres 的写法必须在对应文档里说明原因和替换计划。
 4. 业务摘要、签名、加密、VC、STS、链上存证、订阅回调和钱包结算不得新增散落的 `MessageDigest` / 固定 `SHA-256` 依赖，必须走可切换 SM3 / SM2 / SM4 的统一密码服务或明确标注兼容原因。
 5. 政府部署包必须同时通过生产 P0 readiness 和信创专项 readiness；默认密码、Mock 身份、自动建表、inline SQL、公网下载、通用镜像和 `tools/mock-warehouse` 都不得进入正式交付步骤。
-6. 信创适配、国产数据库、国密、离线供应链、目标 OS/CPU 或政府部署口径发生变化时，必须同步更新 [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md) 以及受影响模块的 `AGENT.md`。
+6. 信创适配、国产数据库、国密、离线供应链、目标 OS/CPU 或政府部署口径发生变化时，必须同步更新 [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创部署差距分析与改进计划.md) 以及受影响模块的 `AGENT.md`。
 
 ## 3. 当前技术基线
 
@@ -153,9 +153,9 @@
 
 标准开关：
 
-1. `bash scripts/blockchain-mode.sh on`
-2. `bash scripts/blockchain-mode.sh off`
-3. `bash scripts/blockchain-mode.sh status`
+1. `bash scripts/blockchain/blockchain-mode.sh on`
+2. `bash scripts/blockchain/blockchain-mode.sh off`
+3. `bash scripts/blockchain/blockchain-mode.sh status`
 
 详细规则见：`infra/blockchain/AGENT.md`
 
@@ -396,7 +396,7 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 ### 7.1 开链模式
 
-`scripts/blockchain-mode.sh on` 会拉起本地 FISCO BCOS，编译部署合约，写入 `.env.blockchain.local`，并重启相关运行时。
+`scripts/blockchain/blockchain-mode.sh on` 会拉起本地 FISCO BCOS，编译部署合约，写入 `.env.blockchain.local`，并重启相关运行时。
 
 开链时：
 
@@ -408,7 +408,7 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 ### 7.2 关链模式
 
-`scripts/blockchain-mode.sh off` 的语义是“关闭链写入，不关闭可信业务”。
+`scripts/blockchain/blockchain-mode.sh off` 的语义是“关闭链写入，不关闭可信业务”。
 
 关链时：
 
@@ -423,10 +423,10 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 
 常用脚本：
 
-1. `bash scripts/demo-flow.sh`：双 Connector 端到端验收
-2. `bash scripts/blockchain-mode.sh on|off|status`：区块链总开关
+1. `bash scripts/demo/demo-flow.sh`：双 Connector 端到端验收
+2. `bash scripts/blockchain/blockchain-mode.sh on|off|status`：区块链总开关
 3. `apps/enterprise-space/scripts/verify.sh`：企业应用校验脚本
-4. `bash scripts/verify-production-readiness.sh`：生产 P0 配置和脚本基线检查
+4. `bash scripts/server/verify-production-readiness.sh`：生产 P0 配置和脚本基线检查
 5. `apps/enterprise-space/scripts/start-backend.sh`：企业应用后端启动
 6. `apps/enterprise-space/scripts/start-frontend.sh`：企业应用前端启动
 
@@ -461,7 +461,7 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 1. 企业应用新增可信主体快照、钱包账户快照和钱包结算复核申请表。
 2. `tds-business-sdk` 的钱包账号响应补充余额和状态字段，企业应用可同步 wallet-service 快照并在不可用时降级本地账本。
 3. 企业应用补齐凭证到期扫描提醒、我的身份到期展示、我的钱包流水筛选和治理中心结算复核处理。
-4. 可信身份与钱包详细验收口径以 `docs/roadmap/企业协同空间可信身份与钱包功能设计.md` 和 `apps/enterprise-space/AGENT.md` 为准。
+4. 可信身份与钱包详细验收口径以 `docs/roadmap/enterprise-space/企业协同空间可信身份与钱包功能设计.md` 和 `apps/enterprise-space/AGENT.md` 为准。
 
 2026-04-21，本仓库完成生产级 Monorepo 目录重组，并补齐 P0 生产基线：
 
@@ -472,7 +472,7 @@ EDC 0.16.0 的 `default / management / protocol / control` 不能共端口复用
 5. `scripts/` 承载项目级命令入口，`tools/` 只保留本地辅助工具。
 6. 企业应用可信校验、目录治理、申请审批、订阅回调和钱包结算规则继续以 `apps/enterprise-space/AGENT.md` 为准。
 7. 新增 `TDS_PRODUCTION_MODE`、Connector `/tds/production-readiness`、Spring Prometheus endpoint、`X-Request-Id` 和生产启动护栏。
-8. 新增 [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md) 与 `infra/production/env.production.example`。
+8. 新增 [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/security/生产级P0基线与验证.md) 与 `infra/production/env.production.example`。
 
 ## 11. 子模块文档索引
 

@@ -1,6 +1,6 @@
 # TDS 数据市场平台项目档案 (MARKET AGENT)
 
-> 更新时间：2026-04-25
+> 更新时间：2026-04-26
 > 本文件是 `apps/market` 的长期上下文入口。凡是修改数据市场平台账号、组织、Connector、市场目录、订单、身份、账单、审计、前端路由或脚本，必须同步更新本文件。
 
 ## 1. 模块定位
@@ -98,11 +98,14 @@ http://localhost:8097/v3/api-docs
 11. 后台管理端浏览器调用优先使用 `/api/data-market/admin/**` 语义入口；旧 `/api/data-market/*` 只保留兼容和少量尚未迁移的治理动作。
 12. 企业用户在市场端提交资产草稿后，市场只能等待企业协同空间治理审批事件；不得替代企业端审批。企业审批通过后，市场后台再做复核、调用可信数据空间 createAsset，并只抓取/保存企业端资产详情的脱敏展示快照。
 13. 市场端可展示 wallet-service 投影和结算引用，但不得在本域内执行真实充值、扣款、分账或清结算。
+14. 真实业务闭环整改以 V3.0 [数据市场真实业务闭环整改计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/数据市场真实业务闭环整改计划.md) 为主清单；完成一项整改并验证后，必须同步勾选该文档。
+15. 除模拟数仓外，生产 profile 不允许使用本地身份、钱包、可信空间、Connector mock；身份、钱包、交易和结算状态必须以对应真实服务为准。
 
 ## 6. 文档维护
 
 涉及 V3.0 市场架构、数据模型、API 或现有模块改造时，必须同步更新：
 
 1. [V3.0 详细设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/数据市场平台详细设计与现有功能改造.md)
-2. [V3.0 文档索引](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/README.md)
-3. 根目录 [AGENT.md](/Users/guokemeng/own/code/dsp-connector/AGENT.md)
+2. [V3.0 真实业务闭环整改计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/数据市场真实业务闭环整改计划.md)
+3. [V3.0 文档索引](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/README.md)
+4. 根目录 [AGENT.md](/Users/guokemeng/own/code/dsp-connector/AGENT.md)

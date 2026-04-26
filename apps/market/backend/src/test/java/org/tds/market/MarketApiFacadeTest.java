@@ -83,7 +83,7 @@ class MarketApiFacadeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")))
                 .andExpect(jsonPath("$.data.applicantAccountId", is("acct-lisi")))
-                .andExpect(jsonPath("$.data.approvalStatus", is("SUBMITTED")));
+                .andExpect(jsonPath("$.data.approvalStatus", is("APPROVED")));
 
         mockMvc.perform(post("/api/data-market/portal/drafts")
                         .header("Authorization", USER_TOKEN)
@@ -144,6 +144,42 @@ class MarketApiFacadeTest {
                         .header("Authorization", USER_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code", is("0")));
+    }
+
+    @Test
+    void openApiEventSchemaTenantIsolationAndSecurityContractsHold() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['paths']['/api/data-market/portal/contexts/current']").exists())
+                .andExpect(jsonPath("$['paths']['/api/data-market/portal/orders/{orderId}/exchange-events']").exists())
+                .andExpect(jsonPath("$['paths']['/api/data-market/integration/enterprise/assets/sync']").exists());
+
+        mockMvc.perform(post("/api/data-market/integration/enterprise/assets/sync")
+                        .header("X-Market-Service-Token", "market-dev-service-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sourceEventId":"evt-schema-invalid",
+                                  "sourceTenantId":"tenant-a",
+                                  "sourceOrgId":"org-a",
+                                  "sourceAssetDraftId":"asset-invalid",
+                                  "operation":"UPSERT",
+                                  "listing":{"title":"缺少 schemaVersion"}
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code", is("400")))
+                .andExpect(jsonPath("$.message", is("schemaVersion is required")));
+
+        mockMvc.perform(get("/api/data-market/portal/orders/order-demo-001/exchange-events")
+                        .header("Authorization", USER_TOKEN))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code", is("403")));
+
+        mockMvc.perform(post("/api/data-market/integration/enterprise/assets/sync")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

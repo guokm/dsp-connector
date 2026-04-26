@@ -26,15 +26,15 @@ java -Dedc.fs.config=config.properties -jar target/connector-1.0.0-SNAPSHOT.jar
 本地推荐使用项目级演示脚本启动完整双节点链路：
 
 ```bash
-bash scripts/demo-flow.sh
+bash scripts/demo/demo-flow.sh
 ```
 
 区块链总开关：
 
 ```bash
-bash scripts/blockchain-mode.sh on
-bash scripts/blockchain-mode.sh off
-bash scripts/blockchain-mode.sh status
+bash scripts/blockchain/blockchain-mode.sh on
+bash scripts/blockchain/blockchain-mode.sh off
+bash scripts/blockchain/blockchain-mode.sh status
 ```
 
 默认 Provider 端口：
@@ -140,7 +140,7 @@ bash scripts/blockchain-mode.sh status
 - Feature: 已明确控制面状态表落点：`edc_asset`、`edc_policydefinitions`、`edc_contract_definitions`、`edc_contract_negotiation`、`edc_contract_agreement`、`edc_transfer_process`、`edc_edr_entry`、`edc_accesstokendata`。
 - Feature: 钱包模块已拆成独立 Spring Boot 3.4.7 项目 `wallet-service`，可单独打包部署；Connector 本地编译已验证不再依赖内置 `UserWalletService`。
 - Fix: `blockchain-core` 现已支持显式交易账户文件 `tds.blockchain.account.file`；本地和容器运行时统一从 `conf/certs/chain-account.pem` 读取交易私钥，避免再次误用 `sdk.key`。
-- Feature: `scripts/blockchain-mode.sh off` 现在保留 `TDS_DID_ENABLED=true`、`TDS_TOKEN_ENABLED=true`，实现“关链不关业务”；DID、奖励、钱包分账和充值改由数据库底账承接。
+- Feature: `scripts/blockchain/blockchain-mode.sh off` 现在保留 `TDS_DID_ENABLED=true`、`TDS_TOKEN_ENABLED=true`，实现“关链不关业务”；DID、奖励、钱包分账和充值改由数据库底账承接。
 - Feature: Connector 已补齐 P0 生产基线：`tds.production-mode` 启动护栏、`/tds/production-readiness` 运行时检查、生产模式下禁止 legacy 管理认证、`iam-mock`、inline SQL 和自动建表。
 
 *注：后续在上述 4 大扩展内新增 Java 逻辑设计或任何对 EDC 原生核心机制的覆写，必须在此文件予以说明。*

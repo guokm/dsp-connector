@@ -43,6 +43,17 @@ CREATE TABLE IF NOT EXISTS market_subject_context (
   INDEX idx_market_subject_account (account_id)
 ) COMMENT='账号可代表的个人或企业主体上下文';
 
+CREATE TABLE IF NOT EXISTS market_current_subject_context (
+  account_id VARCHAR(64) NOT NULL COMMENT '市场账号ID',
+  context_id VARCHAR(96) NOT NULL COMMENT '当前代表主体上下文ID',
+  subject_type VARCHAR(64) NOT NULL COMMENT '主体类型',
+  subject_org_id VARCHAR(96) NOT NULL COMMENT '主体组织或个人主体ID',
+  display_name VARCHAR(128) NOT NULL COMMENT '主体展示名称',
+  connector_id VARCHAR(96) COMMENT '主体默认Connector ID',
+  switched_at DATETIME NOT NULL COMMENT '切换时间',
+  PRIMARY KEY (account_id)
+) COMMENT='账号当前代表主体上下文';
+
 CREATE TABLE IF NOT EXISTS market_membership (
   membership_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '成员关系自增主键',
   account_id VARCHAR(64) NOT NULL COMMENT '市场账号ID',
@@ -128,6 +139,30 @@ CREATE TABLE IF NOT EXISTS market_listing_sync_record (
   UNIQUE KEY uk_market_listing_sync_event (source_event_id)
 ) COMMENT='企业协同空间资产同步记录';
 
+CREATE TABLE IF NOT EXISTS market_catalog_snapshot (
+  snapshot_id VARCHAR(96) NOT NULL COMMENT 'Catalog快照ID',
+  connector_id VARCHAR(96) NOT NULL COMMENT 'Connector ID',
+  source_url VARCHAR(512) COMMENT 'Catalog来源URL',
+  payload_hash VARCHAR(96) NOT NULL COMMENT 'Catalog载荷哈希',
+  sync_status VARCHAR(64) NOT NULL COMMENT '同步状态',
+  raw_payload JSON NOT NULL COMMENT 'Catalog原始载荷',
+  captured_at DATETIME NOT NULL COMMENT '抓取时间',
+  PRIMARY KEY (snapshot_id),
+  INDEX idx_market_catalog_snapshot_connector (connector_id, captured_at)
+) COMMENT='Connector Catalog原始快照';
+
+CREATE TABLE IF NOT EXISTS market_asset_detail_snapshot (
+  listing_id VARCHAR(96) NOT NULL COMMENT '市场资产ID',
+  detail_url VARCHAR(512) COMMENT '企业详情页URL',
+  detail_api VARCHAR(512) COMMENT '企业详情API',
+  sync_status VARCHAR(64) NOT NULL COMMENT '详情同步状态',
+  sanitized_sections_json JSON NOT NULL COMMENT '脱敏后的公开详情区块',
+  sanitizer_warnings_json JSON NOT NULL COMMENT '脱敏告警',
+  error_message TEXT COMMENT '同步失败原因',
+  updated_at DATETIME NOT NULL COMMENT '更新时间',
+  PRIMARY KEY (listing_id)
+) COMMENT='企业资产详情脱敏快照';
+
 CREATE TABLE IF NOT EXISTS market_order (
   order_id VARCHAR(96) NOT NULL COMMENT '市场订单ID',
   listing_id VARCHAR(96) NOT NULL COMMENT '市场资产ID',
@@ -155,6 +190,19 @@ CREATE TABLE IF NOT EXISTS market_order (
   INDEX idx_market_order_account (applicant_account_id)
 ) COMMENT='市场资产使用订单';
 
+CREATE TABLE IF NOT EXISTS market_order_approval_policy (
+  policy_id VARCHAR(96) NOT NULL COMMENT '审批策略ID',
+  listing_id VARCHAR(96) NOT NULL COMMENT '市场资产ID',
+  provider_org_id VARCHAR(96) NOT NULL COMMENT '供给方组织ID',
+  approval_mode VARCHAR(64) NOT NULL COMMENT '审批模式，OPEN或APPROVAL_REQUIRED',
+  identity_requirement VARCHAR(128) NOT NULL COMMENT '身份要求',
+  approver_type VARCHAR(64) NOT NULL COMMENT '审批方类型',
+  status VARCHAR(64) NOT NULL COMMENT '策略状态',
+  updated_at DATETIME NOT NULL COMMENT '更新时间',
+  PRIMARY KEY (policy_id),
+  UNIQUE KEY uk_market_order_policy_listing (listing_id)
+) COMMENT='资产使用审批策略';
+
 CREATE TABLE IF NOT EXISTS market_exchange_execution (
   execution_id VARCHAR(96) NOT NULL COMMENT '交换执行ID',
   order_id VARCHAR(96) NOT NULL COMMENT '市场订单ID',
@@ -172,6 +220,21 @@ CREATE TABLE IF NOT EXISTS market_exchange_execution (
   UNIQUE KEY uk_market_exchange_order (order_id),
   UNIQUE KEY uk_market_exchange_command (command_key)
 ) COMMENT='可信数据空间交换执行记录';
+
+CREATE TABLE IF NOT EXISTS market_exchange_status_event (
+  event_id VARCHAR(96) NOT NULL COMMENT '交换状态事件ID',
+  order_id VARCHAR(96) NOT NULL COMMENT '市场订单ID',
+  negotiation_id VARCHAR(128) COMMENT '合同协商ID',
+  contract_agreement_id VARCHAR(128) COMMENT '合同协议ID',
+  transfer_id VARCHAR(128) COMMENT '传输ID',
+  exchange_status VARCHAR(64) NOT NULL COMMENT '交换状态',
+  trace_id VARCHAR(128) COMMENT '底座追踪ID',
+  signature_verified VARCHAR(32) NOT NULL COMMENT '回调签名校验状态',
+  error_message TEXT COMMENT '失败原因',
+  event_time DATETIME NOT NULL COMMENT '事件时间',
+  PRIMARY KEY (event_id),
+  INDEX idx_market_exchange_status_order (order_id, event_time)
+) COMMENT='可信空间交换状态事件投影';
 
 CREATE TABLE IF NOT EXISTS market_delivery_record (
   delivery_id VARCHAR(96) NOT NULL COMMENT '交付记录ID',
@@ -201,6 +264,36 @@ CREATE TABLE IF NOT EXISTS market_credential_snapshot (
   expires_at DATETIME COMMENT '过期时间',
   PRIMARY KEY (credential_id)
 ) COMMENT='DID/VC凭证快照';
+
+CREATE TABLE IF NOT EXISTS market_org_issuer_authorization (
+  authorization_id VARCHAR(96) NOT NULL COMMENT '企业身份颁发授权ID',
+  org_id VARCHAR(96) NOT NULL COMMENT '被授权企业组织ID',
+  issuer_did VARCHAR(255) NOT NULL COMMENT '企业签发方DID',
+  credential_types_json JSON NOT NULL COMMENT '允许签发的凭证类型',
+  scopes_json JSON NOT NULL COMMENT '授权范围',
+  status VARCHAR(64) NOT NULL COMMENT '授权状态',
+  granted_by VARCHAR(64) NOT NULL COMMENT '授权平台账号',
+  granted_at DATETIME NOT NULL COMMENT '授权时间',
+  revoked_at DATETIME COMMENT '撤销时间',
+  PRIMARY KEY (authorization_id),
+  UNIQUE KEY uk_market_org_issuer_active (org_id, issuer_did)
+) COMMENT='平台授予企业的身份颁发权';
+
+CREATE TABLE IF NOT EXISTS market_subject_credential_binding (
+  binding_id VARCHAR(96) NOT NULL COMMENT '主体凭证绑定ID',
+  issuer_org_id VARCHAR(96) NOT NULL COMMENT '签发企业组织ID',
+  subject_account_id VARCHAR(64) NOT NULL COMMENT '被签发账号ID',
+  subject_org_id VARCHAR(96) NOT NULL COMMENT '被签发主体ID',
+  subject_did VARCHAR(255) NOT NULL COMMENT '被签发主体DID',
+  credential_id VARCHAR(128) NOT NULL COMMENT 'identity-service凭证ID',
+  credential_type VARCHAR(128) NOT NULL COMMENT '凭证类型',
+  status VARCHAR(64) NOT NULL COMMENT '绑定状态',
+  issued_at DATETIME NOT NULL COMMENT '签发时间',
+  expires_at DATETIME COMMENT '过期时间',
+  PRIMARY KEY (binding_id),
+  UNIQUE KEY uk_market_subject_credential (credential_id),
+  INDEX idx_market_subject_credential_subject (subject_account_id, subject_org_id)
+) COMMENT='企业给用户或主体颁发身份后的绑定投影';
 
 CREATE TABLE IF NOT EXISTS market_sts_grant (
   grant_id VARCHAR(96) NOT NULL COMMENT '市场STS授权ID',
@@ -241,6 +334,37 @@ CREATE TABLE IF NOT EXISTS market_billing_record (
   UNIQUE KEY uk_market_billing_command (command_key)
 ) COMMENT='市场账单镜像';
 
+CREATE TABLE IF NOT EXISTS market_wallet_snapshot (
+  snapshot_id VARCHAR(96) NOT NULL COMMENT '钱包快照ID',
+  subject_type VARCHAR(64) NOT NULL COMMENT '主体类型',
+  subject_id VARCHAR(96) NOT NULL COMMENT '主体ID',
+  wallet_id VARCHAR(128) NOT NULL COMMENT '钱包ID',
+  wallet_did VARCHAR(255) COMMENT '钱包DID',
+  balance VARCHAR(64) NOT NULL COMMENT '余额快照',
+  currency VARCHAR(16) NOT NULL COMMENT '币种',
+  status VARCHAR(64) NOT NULL COMMENT '钱包状态',
+  trace_id VARCHAR(128) COMMENT '底座追踪ID',
+  signature_verified VARCHAR(32) NOT NULL COMMENT '签名校验状态',
+  captured_at DATETIME NOT NULL COMMENT '快照时间',
+  PRIMARY KEY (snapshot_id),
+  INDEX idx_market_wallet_snapshot_subject (subject_type, subject_id, captured_at)
+) COMMENT='wallet-service钱包快照';
+
+CREATE TABLE IF NOT EXISTS market_settlement_snapshot (
+  snapshot_id VARCHAR(96) NOT NULL COMMENT '结算快照ID',
+  order_id VARCHAR(96) NOT NULL COMMENT '市场订单ID',
+  settlement_id VARCHAR(128) NOT NULL COMMENT 'wallet-service结算ID',
+  wallet_id VARCHAR(128) COMMENT '钱包ID',
+  amount VARCHAR(64) NOT NULL COMMENT '结算金额',
+  currency VARCHAR(16) NOT NULL COMMENT '币种',
+  status VARCHAR(64) NOT NULL COMMENT '结算状态',
+  trace_id VARCHAR(128) COMMENT '底座追踪ID',
+  signature_verified VARCHAR(32) NOT NULL COMMENT '签名校验状态',
+  captured_at DATETIME NOT NULL COMMENT '快照时间',
+  PRIMARY KEY (snapshot_id),
+  INDEX idx_market_settlement_snapshot_order (order_id, captured_at)
+) COMMENT='wallet-service结算快照';
+
 CREATE TABLE IF NOT EXISTS market_audit_record (
   audit_id VARCHAR(96) NOT NULL COMMENT '审计记录ID',
   request_id VARCHAR(96) NOT NULL COMMENT '请求ID',
@@ -256,6 +380,17 @@ CREATE TABLE IF NOT EXISTS market_audit_record (
   INDEX idx_market_audit_business (business_type, business_id),
   INDEX idx_market_audit_actor (account_id, org_id)
 ) COMMENT='市场关键动作审计记录';
+
+CREATE TABLE IF NOT EXISTS market_audit_archive (
+  archive_id VARCHAR(96) NOT NULL COMMENT '审计归档ID',
+  audit_id VARCHAR(96) NOT NULL COMMENT '审计记录ID',
+  previous_hash VARCHAR(128) COMMENT '上一条归档哈希',
+  current_hash VARCHAR(128) NOT NULL COMMENT '当前归档哈希',
+  archive_status VARCHAR(64) NOT NULL COMMENT '归档状态',
+  archived_at DATETIME NOT NULL COMMENT '归档时间',
+  PRIMARY KEY (archive_id),
+  UNIQUE KEY uk_market_audit_archive_audit (audit_id)
+) COMMENT='审计哈希链归档';
 
 CREATE TABLE IF NOT EXISTS market_outbox_event (
   event_id VARCHAR(96) NOT NULL COMMENT 'Outbox事件ID',

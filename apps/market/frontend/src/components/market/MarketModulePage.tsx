@@ -19,17 +19,25 @@ import { marketApi } from "@/lib/api/market";
 import { hasAdminToken } from "@/lib/auth";
 import {
   AuditRecord,
+  AuditArchiveRecord,
   BillingRecord,
+  CatalogSnapshot,
   CredentialSnapshot,
+  ExchangeStatusEvent,
   ListingPublishWorkflow,
   MarketConnector,
   MarketListing,
   MarketOrder,
+  OrderApprovalPolicy,
   Organization,
+  OrgIssuerAuthorization,
   Overview,
   ProductionReadiness,
+  SettlementSnapshot,
   StsGrantSnapshot,
-  WalletProjection
+  SubjectCredentialBinding,
+  WalletProjection,
+  WalletSnapshot
 } from "@/lib/types";
 
 type Mode = "dashboard" | "listings" | "connectors" | "organizations" | "orders" | "identity" | "billing" | "audit";
@@ -77,14 +85,22 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
   const [readiness, setReadiness] = useState<ProductionReadiness | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [connectors, setConnectors] = useState<MarketConnector[]>([]);
+  const [catalogSnapshots, setCatalogSnapshots] = useState<CatalogSnapshot[]>([]);
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [listingReviews, setListingReviews] = useState<ListingPublishWorkflow[]>([]);
+  const [approvalPolicies, setApprovalPolicies] = useState<OrderApprovalPolicy[]>([]);
   const [orders, setOrders] = useState<MarketOrder[]>([]);
+  const [exchangeEvents, setExchangeEvents] = useState<ExchangeStatusEvent[]>([]);
   const [credentials, setCredentials] = useState<CredentialSnapshot[]>([]);
   const [stsGrants, setStsGrants] = useState<StsGrantSnapshot[]>([]);
+  const [issuerAuthorizations, setIssuerAuthorizations] = useState<OrgIssuerAuthorization[]>([]);
+  const [subjectBindings, setSubjectBindings] = useState<SubjectCredentialBinding[]>([]);
   const [walletProjections, setWalletProjections] = useState<WalletProjection[]>([]);
+  const [walletSnapshots, setWalletSnapshots] = useState<WalletSnapshot[]>([]);
+  const [settlementSnapshots, setSettlementSnapshots] = useState<SettlementSnapshot[]>([]);
   const [billing, setBilling] = useState<BillingRecord[]>([]);
   const [audit, setAudit] = useState<AuditRecord[]>([]);
+  const [auditArchives, setAuditArchives] = useState<AuditArchiveRecord[]>([]);
 
   useEffect(() => {
     if (hasAdminToken()) {
@@ -104,27 +120,53 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
         setOrganizations((await marketApi.organizations(search)).records);
       }
       if (mode === "connectors") {
-        setConnectors((await marketApi.connectors(search)).records);
+        const [connectorPage, snapshotRecords] = await Promise.all([marketApi.connectors(search), marketApi.catalogSnapshots()]);
+        setConnectors(connectorPage.records);
+        setCatalogSnapshots(snapshotRecords);
       }
       if (mode === "listings") {
-        const [listingPage, reviewRecords] = await Promise.all([marketApi.listings(search), marketApi.listingReviews()]);
+        const [listingPage, reviewRecords, policyRecords] = await Promise.all([
+          marketApi.listings(search),
+          marketApi.listingReviews(),
+          marketApi.approvalPolicies()
+        ]);
         setListings(listingPage.records);
         setListingReviews(reviewRecords);
+        setApprovalPolicies(policyRecords);
       }
       if (mode === "orders") {
-        setOrders((await marketApi.orders(search)).records);
+        const orderRecords = (await marketApi.orders(search)).records;
+        setOrders(orderRecords);
+        setExchangeEvents((await Promise.all(orderRecords.map((order) => marketApi.exchangeEvents(order.orderId)))).flat());
       }
       if (mode === "identity") {
-        const [credentialRecords, stsRecords, walletRecords] = await Promise.all([marketApi.credentials(), marketApi.stsGrants(), marketApi.wallet()]);
+        const [credentialRecords, stsRecords, walletRecords, authorizationRecords, bindingRecords] = await Promise.all([
+          marketApi.credentials(),
+          marketApi.stsGrants(),
+          marketApi.wallet(),
+          marketApi.issuerAuthorizations(),
+          marketApi.subjectBindings()
+        ]);
         setCredentials(credentialRecords);
         setStsGrants(stsRecords);
         setWalletProjections(walletRecords);
+        setIssuerAuthorizations(authorizationRecords);
+        setSubjectBindings(bindingRecords);
       }
       if (mode === "billing") {
-        setBilling((await marketApi.billing(search)).records);
+        const [billingPage, walletSnapshotRecords, settlementSnapshotRecords] = await Promise.all([
+          marketApi.billing(search),
+          marketApi.walletSnapshots(),
+          marketApi.settlementSnapshots()
+        ]);
+        setBilling(billingPage.records);
+        setWalletSnapshots(walletSnapshotRecords);
+        setSettlementSnapshots(settlementSnapshotRecords);
       }
       if (mode === "audit") {
-        setAudit((await marketApi.audit(search)).records);
+        const [auditPage, archiveRecords] = await Promise.all([marketApi.audit(search), marketApi.auditArchives()]);
+        setAudit(auditPage.records);
+        setAuditArchives(archiveRecords);
       }
     } catch (error) {
       message.error(error instanceof Error ? error.message : "数据加载失败");
@@ -169,12 +211,14 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           records={organizations}
           onApprove={(id) => runAction(() => marketApi.approveOrganization(id), "入驻企业已激活")}
           onSuspend={(id) => runAction(() => marketApi.suspendOrganization(id), "组织已暂停")}
+          onGrantIssuer={(id) => runAction(() => marketApi.grantIssuerAuthorization(id), "企业身份颁发权已授予")}
         />
       )}
       {mode === "connectors" && (
         <ConnectorsView
           loading={loading}
           records={connectors}
+          catalogSnapshots={catalogSnapshots}
           onHealth={(id) => runAction(() => marketApi.healthCheck(id), "健康检查完成")}
           onChallenge={(id) =>
             runAction(async () => {
@@ -193,8 +237,11 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           loading={loading}
           records={listings}
           workflows={listingReviews}
+          approvalPolicies={approvalPolicies}
           onApproveMarket={(id) => runAction(() => marketApi.approveListing(id), "市场审核通过，已触发可信空间建资产与详情同步")}
           onRejectMarket={(id) => runAction(() => marketApi.rejectListing(id), "市场审核已驳回")}
+          onSetOpen={(id) => runAction(() => marketApi.upsertApprovalPolicy(id, "OPEN"), "资产已配置为免审批")}
+          onSetApprovalRequired={(id) => runAction(() => marketApi.upsertApprovalPolicy(id, "APPROVAL_REQUIRED"), "资产已配置为需审批")}
           onRetryCreateAsset={(id) => runAction(() => marketApi.retryCreateAsset(id), "可信空间 createAsset 已重试")}
           onRetryDetailSync={(id) => runAction(() => marketApi.retryDetailSync(id), "企业端详情同步已重试")}
           onFreeze={(id) => runAction(() => marketApi.freezeListing(id), "资产已冻结")}
@@ -206,6 +253,7 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
         <OrdersView
           loading={loading}
           records={orders}
+          exchangeEvents={exchangeEvents}
           onApprove={(id) => runAction(() => marketApi.approveOrder(id), "订单已审批通过")}
           onIssue={(id) => runAction(() => marketApi.issueOrderSts(id), "订单 STS 已签发")}
           onExchange={(id) => runAction(() => marketApi.startExchange(id), "交换已完成")}
@@ -217,14 +265,26 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           loading={loading}
           credentials={credentials}
           stsGrants={stsGrants}
+          issuerAuthorizations={issuerAuthorizations}
+          subjectBindings={subjectBindings}
           walletProjections={walletProjections}
           onIssueConnector={() => runAction(() => marketApi.issueCredential("CONNECTOR", "connector-b"), "Connector 凭证已签发")}
+          onIssueSubjectBinding={() => runAction(() => marketApi.issueSubjectBinding(), "用户企业身份已签发")}
+          onRevokeIssuer={(id) => runAction(() => marketApi.revokeIssuerAuthorization(id), "企业身份颁发权已撤销")}
+          onRevokeSubjectBinding={(id) => runAction(() => marketApi.revokeSubjectBinding(id), "用户身份绑定已撤销")}
           onRevokeCredential={(id) => runAction(() => marketApi.revokeCredential(id), "凭证已撤销")}
           onRevokeSts={(id) => runAction(() => marketApi.revokeSts(id), "STS 已撤销")}
         />
       )}
-      {mode === "billing" && <BillingView loading={loading} records={billing} />}
-      {mode === "audit" && <AuditView loading={loading} records={audit} />}
+      {mode === "billing" && <BillingView loading={loading} records={billing} walletSnapshots={walletSnapshots} settlementSnapshots={settlementSnapshots} />}
+      {mode === "audit" && (
+        <AuditView
+          loading={loading}
+          records={audit}
+          archives={auditArchives}
+          onArchive={() => runAction(() => marketApi.archiveAuditTrail(), "审计哈希链归档已生成")}
+        />
+      )}
     </MarketShell>
   );
 }
@@ -321,12 +381,14 @@ function OrganizationsView({
   records,
   loading,
   onApprove,
-  onSuspend
+  onSuspend,
+  onGrantIssuer
 }: {
   records: Organization[];
   loading: boolean;
   onApprove: (id: string) => void;
   onSuspend: (id: string) => void;
+  onGrantIssuer?: (id: string) => void;
 }) {
   const columns: ColumnsType<Organization> = [
     { title: "组织", dataIndex: "orgName", render: (text, row) => <EntityTitle title={text} subtitle={row.orgId} /> },
@@ -343,6 +405,9 @@ function OrganizationsView({
           <Button size="small" icon={<CheckCircleOutlined />} onClick={() => onApprove(row.orgId)}>
             激活
           </Button>
+          <Button size="small" icon={<SafetyCertificateOutlined />} onClick={() => onGrantIssuer?.(row.orgId)}>
+            授权颁发
+          </Button>
           <Button size="small" icon={<StopOutlined />} onClick={() => onSuspend(row.orgId)}>
             暂停
           </Button>
@@ -357,6 +422,7 @@ function ConnectorsView({
   records,
   loading,
   compact,
+  catalogSnapshots = [],
   onHealth,
   onChallenge,
   onIssue,
@@ -367,6 +433,7 @@ function ConnectorsView({
   records: MarketConnector[];
   loading: boolean;
   compact?: boolean;
+  catalogSnapshots?: CatalogSnapshot[];
   onHealth?: (id: string) => void;
   onChallenge?: (id: string) => void;
   onIssue?: (id: string) => void;
@@ -411,7 +478,27 @@ function ConnectorsView({
       )
     });
   }
-  return <Table rowKey="connectorId" columns={columns} dataSource={records} loading={loading} pagination={compact ? false : undefined} scroll={{ x: 1080 }} />;
+  const snapshotColumns: ColumnsType<CatalogSnapshot> = [
+    { title: "快照", dataIndex: "snapshotId", render: (text, row) => <EntityTitle title={text} subtitle={row.connectorId} /> },
+    { title: "状态", dataIndex: "syncStatus", render: statusTag },
+    { title: "Payload Hash", dataIndex: "payloadHash" },
+    { title: "来源", dataIndex: "sourceUrl", ellipsis: true },
+    { title: "时间", dataIndex: "capturedAt", render: formatDate }
+  ];
+  const connectorTable = (
+    <Table rowKey="connectorId" columns={columns} dataSource={records} loading={loading} pagination={compact ? false : undefined} scroll={{ x: 1080 }} />
+  );
+  if (compact) {
+    return connectorTable;
+  }
+  return (
+    <Space direction="vertical" className="market-stack">
+      {connectorTable}
+      <Card className="market-panel" title="Catalog 原始快照">
+        <Table rowKey="snapshotId" columns={snapshotColumns} dataSource={catalogSnapshots} loading={loading} scroll={{ x: 980 }} />
+      </Card>
+    </Space>
+  );
 }
 
 function ListingsView({
@@ -419,9 +506,12 @@ function ListingsView({
   loading,
   compact,
   workflows = [],
+  approvalPolicies = [],
   onApply,
   onApproveMarket,
   onRejectMarket,
+  onSetOpen,
+  onSetApprovalRequired,
   onRetryCreateAsset,
   onRetryDetailSync,
   onFreeze,
@@ -432,9 +522,12 @@ function ListingsView({
   loading: boolean;
   compact?: boolean;
   workflows?: ListingPublishWorkflow[];
+  approvalPolicies?: OrderApprovalPolicy[];
   onApply?: (listing: MarketListing) => void;
   onApproveMarket?: (id: string) => void;
   onRejectMarket?: (id: string) => void;
+  onSetOpen?: (id: string) => void;
+  onSetApprovalRequired?: (id: string) => void;
   onRetryCreateAsset?: (id: string) => void;
   onRetryDetailSync?: (id: string) => void;
   onFreeze?: (id: string) => void;
@@ -444,6 +537,10 @@ function ListingsView({
   const workflowByListingId = useMemo(
     () => new Map(workflows.map((workflow) => [workflow.listingId, workflow])),
     [workflows]
+  );
+  const policyByListingId = useMemo(
+    () => new Map(approvalPolicies.map((policy) => [policy.listingId, policy])),
+    [approvalPolicies]
   );
   const columns: ColumnsType<MarketListing> = [
     {
@@ -469,6 +566,10 @@ function ListingsView({
   ];
   if (!compact) {
     columns.push(
+      {
+        title: "审批策略",
+        render: (_, row) => statusTag(policyByListingId.get(row.listingId)?.approvalMode || row.applyMode)
+      },
       {
         title: "企业审批",
         render: (_, row) => statusTag(workflowByListingId.get(row.listingId)?.enterpriseApprovalStatus || "-")
@@ -508,6 +609,12 @@ function ListingsView({
                 审核驳回
               </Button>
             )}
+            <Button size="small" onClick={() => onSetOpen?.(row.listingId)}>
+              免审批
+            </Button>
+            <Button size="small" onClick={() => onSetApprovalRequired?.(row.listingId)}>
+              需审批
+            </Button>
             {workflow && onRetryCreateAsset && (
               <Button size="small" icon={<CloudSyncOutlined />} onClick={() => onRetryCreateAsset(row.listingId)}>
                 重试建资产
@@ -538,6 +645,7 @@ function ListingsView({
 function OrdersView({
   records,
   loading,
+  exchangeEvents = [],
   onApprove,
   onIssue,
   onExchange,
@@ -545,6 +653,7 @@ function OrdersView({
 }: {
   records: MarketOrder[];
   loading: boolean;
+  exchangeEvents?: ExchangeStatusEvent[];
   onApprove: (id: string) => void;
   onIssue: (id: string) => void;
   onExchange: (id: string) => void;
@@ -580,26 +689,86 @@ function OrdersView({
       )
     }
   ];
-  return <Table rowKey="orderId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 1180 }} />;
+  const eventColumns: ColumnsType<ExchangeStatusEvent> = [
+    { title: "事件", dataIndex: "eventId", render: (text, row) => <EntityTitle title={text} subtitle={row.orderId} /> },
+    { title: "状态", dataIndex: "exchangeStatus", render: statusTag },
+    { title: "Negotiation", dataIndex: "negotiationId", ellipsis: true },
+    { title: "Agreement", dataIndex: "contractAgreementId", ellipsis: true },
+    { title: "Transfer", dataIndex: "transferId", ellipsis: true },
+    { title: "Trace", dataIndex: "traceId", ellipsis: true },
+    { title: "签名", dataIndex: "signatureVerified", render: statusTag },
+    { title: "时间", dataIndex: "eventTime", render: formatDate }
+  ];
+  return (
+    <Space direction="vertical" className="market-stack">
+      <Table rowKey="orderId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 1180 }} />
+      <Card className="market-panel" title="可信空间交换状态事件">
+        <Table rowKey="eventId" columns={eventColumns} dataSource={exchangeEvents} loading={loading} scroll={{ x: 1280 }} />
+      </Card>
+    </Space>
+  );
 }
 
 function IdentityView({
   credentials,
   stsGrants,
+  issuerAuthorizations,
+  subjectBindings,
   walletProjections,
   loading,
   onIssueConnector,
+  onIssueSubjectBinding,
+  onRevokeIssuer,
+  onRevokeSubjectBinding,
   onRevokeCredential,
   onRevokeSts
 }: {
   credentials: CredentialSnapshot[];
   stsGrants: StsGrantSnapshot[];
+  issuerAuthorizations: OrgIssuerAuthorization[];
+  subjectBindings: SubjectCredentialBinding[];
   walletProjections: WalletProjection[];
   loading: boolean;
   onIssueConnector: () => void;
+  onIssueSubjectBinding: () => void;
+  onRevokeIssuer: (id: string) => void;
+  onRevokeSubjectBinding: (id: string) => void;
   onRevokeCredential: (id: string) => void;
   onRevokeSts: (id: string) => void;
 }) {
+  const issuerColumns: ColumnsType<OrgIssuerAuthorization> = [
+    { title: "授权", dataIndex: "authorizationId", render: (text, row) => <EntityTitle title={text} subtitle={row.orgId} /> },
+    { title: "Issuer DID", dataIndex: "issuerDid", ellipsis: true },
+    { title: "凭证类型", dataIndex: "credentialTypes", render: (values: string[]) => values?.map(tag) },
+    { title: "范围", dataIndex: "scopes", render: (values: string[]) => values?.map(tag) },
+    { title: "状态", dataIndex: "status", render: statusTag },
+    { title: "授权时间", dataIndex: "grantedAt", render: formatDate },
+    {
+      title: "操作",
+      render: (_, row) => (
+        <Button size="small" danger onClick={() => onRevokeIssuer(row.authorizationId)}>
+          撤销
+        </Button>
+      )
+    }
+  ];
+  const bindingColumns: ColumnsType<SubjectCredentialBinding> = [
+    { title: "绑定", dataIndex: "bindingId", render: (text, row) => <EntityTitle title={text} subtitle={row.credentialType} /> },
+    { title: "签发企业", dataIndex: "issuerOrgId" },
+    { title: "账号", dataIndex: "subjectAccountId" },
+    { title: "主体", dataIndex: "subjectOrgId" },
+    { title: "凭证", dataIndex: "credentialId", ellipsis: true },
+    { title: "状态", dataIndex: "status", render: statusTag },
+    { title: "签发时间", dataIndex: "issuedAt", render: formatDate },
+    {
+      title: "操作",
+      render: (_, row) => (
+        <Button size="small" danger onClick={() => onRevokeSubjectBinding(row.bindingId)}>
+          撤销
+        </Button>
+      )
+    }
+  ];
   const credentialColumns: ColumnsType<CredentialSnapshot> = [
     { title: "凭证", dataIndex: "credentialId", render: (text, row) => <EntityTitle title={text} subtitle={row.credentialType} /> },
     { title: "主体", dataIndex: "subjectId" },
@@ -649,6 +818,23 @@ function IdentityView({
       <Tabs
         items={[
           {
+            key: "issuer-authorizations",
+            label: "企业颁发授权",
+            children: <Table rowKey="authorizationId" columns={issuerColumns} dataSource={issuerAuthorizations} loading={loading} scroll={{ x: 1180 }} />
+          },
+          {
+            key: "subject-bindings",
+            label: "用户身份绑定",
+            children: (
+              <Space direction="vertical" className="market-stack">
+                <Button type="primary" icon={<SafetyCertificateOutlined />} onClick={onIssueSubjectBinding}>
+                  签发张三企业身份
+                </Button>
+                <Table rowKey="bindingId" columns={bindingColumns} dataSource={subjectBindings} loading={loading} scroll={{ x: 1180 }} />
+              </Space>
+            )
+          },
+          {
             key: "credentials",
             label: "VC 凭证",
             children: (
@@ -676,7 +862,17 @@ function IdentityView({
   );
 }
 
-function BillingView({ records, loading }: { records: BillingRecord[]; loading: boolean }) {
+function BillingView({
+  records,
+  walletSnapshots,
+  settlementSnapshots,
+  loading
+}: {
+  records: BillingRecord[];
+  walletSnapshots: WalletSnapshot[];
+  settlementSnapshots: SettlementSnapshot[];
+  loading: boolean;
+}) {
   const columns: ColumnsType<BillingRecord> = [
     { title: "账单", dataIndex: "billingId", render: (text, row) => <EntityTitle title={text} subtitle={row.orderId} /> },
     { title: "付款账号", dataIndex: "payerAccountId" },
@@ -686,6 +882,25 @@ function BillingView({ records, loading }: { records: BillingRecord[]; loading: 
     { title: "状态", dataIndex: "billingStatus", render: statusTag },
     { title: "钱包结算", dataIndex: "walletSettlementId", ellipsis: true }
   ];
+  const walletColumns: ColumnsType<WalletSnapshot> = [
+    { title: "快照", dataIndex: "snapshotId", render: (text, row) => <EntityTitle title={text} subtitle={`${row.subjectType} / ${row.subjectId}`} /> },
+    { title: "钱包", dataIndex: "walletId" },
+    { title: "余额", dataIndex: "balance", render: (value, row) => `${value} ${row.currency}` },
+    { title: "状态", dataIndex: "status", render: statusTag },
+    { title: "Trace", dataIndex: "traceId", ellipsis: true },
+    { title: "签名", dataIndex: "signatureVerified", render: statusTag },
+    { title: "时间", dataIndex: "capturedAt", render: formatDate }
+  ];
+  const settlementColumns: ColumnsType<SettlementSnapshot> = [
+    { title: "快照", dataIndex: "snapshotId", render: (text, row) => <EntityTitle title={text} subtitle={row.orderId} /> },
+    { title: "结算ID", dataIndex: "settlementId", ellipsis: true },
+    { title: "钱包", dataIndex: "walletId" },
+    { title: "金额", dataIndex: "amount", render: (value, row) => `${value} ${row.currency}` },
+    { title: "状态", dataIndex: "status", render: statusTag },
+    { title: "Trace", dataIndex: "traceId", ellipsis: true },
+    { title: "签名", dataIndex: "signatureVerified", render: statusTag },
+    { title: "时间", dataIndex: "capturedAt", render: formatDate }
+  ];
   return (
     <Space direction="vertical" className="market-stack">
       <Card className="market-panel">
@@ -694,11 +909,27 @@ function BillingView({ records, loading }: { records: BillingRecord[]; loading: 
         </Typography.Paragraph>
       </Card>
       <Table rowKey="billingId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 1080 }} />
+      <Card className="market-panel" title="wallet-service 钱包快照">
+        <Table rowKey="snapshotId" columns={walletColumns} dataSource={walletSnapshots} loading={loading} scroll={{ x: 1180 }} />
+      </Card>
+      <Card className="market-panel" title="wallet-service 结算快照">
+        <Table rowKey="snapshotId" columns={settlementColumns} dataSource={settlementSnapshots} loading={loading} scroll={{ x: 1180 }} />
+      </Card>
     </Space>
   );
 }
 
-function AuditView({ records, loading }: { records: AuditRecord[]; loading: boolean }) {
+function AuditView({
+  records,
+  archives,
+  loading,
+  onArchive
+}: {
+  records: AuditRecord[];
+  archives: AuditArchiveRecord[];
+  loading: boolean;
+  onArchive: () => void;
+}) {
   const columns: ColumnsType<AuditRecord> = [
     { title: "操作", dataIndex: "operationType", render: (text, row) => <EntityTitle title={text} subtitle={row.businessId} /> },
     { title: "账号", dataIndex: "accountId" },
@@ -707,7 +938,29 @@ function AuditView({ records, loading }: { records: AuditRecord[]; loading: bool
     { title: "结果", dataIndex: "result", render: statusTag },
     { title: "详情", dataIndex: "detail", ellipsis: true }
   ];
-  return <Table rowKey="auditId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 980 }} />;
+  const archiveColumns: ColumnsType<AuditArchiveRecord> = [
+    { title: "归档", dataIndex: "archiveId", render: (text, row) => <EntityTitle title={text} subtitle={row.auditId} /> },
+    { title: "上一哈希", dataIndex: "previousHash", ellipsis: true },
+    { title: "当前哈希", dataIndex: "currentHash", ellipsis: true },
+    { title: "状态", dataIndex: "archiveStatus", render: statusTag },
+    { title: "时间", dataIndex: "archivedAt", render: formatDate }
+  ];
+  return (
+    <Space direction="vertical" className="market-stack">
+      <Button type="primary" icon={<FileProtectOutlined />} onClick={onArchive}>
+        生成审计哈希链
+      </Button>
+      <Table rowKey="auditId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 980 }} />
+      <Card className="market-panel" title="不可篡改归档">
+        <Table rowKey="archiveId" columns={archiveColumns} dataSource={archives} loading={loading} scroll={{ x: 980 }} />
+      </Card>
+    </Space>
+  );
+}
+
+function formatDate(value: string) {
+  if (!value) return "-";
+  return value.replace("T", " ").slice(0, 19);
 }
 
 function EntityTitle({ title, subtitle }: { title: string; subtitle: string }) {
@@ -729,8 +982,8 @@ function statusTag(value: string) {
 
 function statusColor(value: string) {
   const normalized = `${value || ""}`.toUpperCase();
-  if (["ACTIVE", "VALID", "ONLINE", "SUCCESS", "COMPLETED", "SETTLED", "APPROVED"].includes(normalized)) return "success";
-  if (["PENDING", "APPROVING", "SUBMITTED", "DEGRADED", "WATCH", "SYNCED"].includes(normalized)) return "warning";
+  if (["ACTIVE", "VALID", "ONLINE", "SUCCESS", "COMPLETED", "SETTLED", "APPROVED", "VERIFIED", "ARCHIVED"].includes(normalized)) return "success";
+  if (["PENDING", "APPROVING", "SUBMITTED", "DEGRADED", "WATCH", "SYNCED", "OPEN"].includes(normalized)) return "warning";
   if (["FROZEN", "SUSPENDED", "OFFLINE", "REJECTED", "FAILED", "REVOKED"].includes(normalized)) return "error";
   return "processing";
 }

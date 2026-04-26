@@ -2,10 +2,12 @@ package org.tds.market.domain.application;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.tds.market.domain.model.MarketModels.IssueStsRequest;
 
 @Component
+@ConditionalOnProperty(name = "tds.market.trusted-space.mode", havingValue = "mock", matchIfMissing = true)
 public class LocalTrustedSpaceExchangeAdapter implements TrustedSpaceExchangeAdapter {
     @Override
     public StsTokenIssue issueStsToken(IssueStsRequest request) {

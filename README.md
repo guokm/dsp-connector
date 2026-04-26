@@ -18,13 +18,13 @@ packages/
   tds-business-sdk/      # 业务系统 Java SDK
 
 infra/
-  blockchain/            # FISCO BCOS、本地链、合约和链部署脚本
+  blockchain/            # FISCO BCOS、本地链、合约和链底层资产
   sql/                   # 全局初始化 SQL
 
 tools/
   mock-warehouse/        # 本地模拟数仓
 
-scripts/                 # 项目级启动、演示、链模式和镜像推送脚本
+scripts/                 # 发布、部署、本地启动、链部署和演示脚本，按子目录分类
 docs/                    # 当前文档和生产路线图
 ```
 
@@ -32,12 +32,30 @@ docs/                    # 当前文档和生产路线图
 
 ```bash
 # 底座双节点演示
-bash scripts/demo-flow.sh
+bash scripts/demo/demo-flow.sh
+
+# 本地一键启动
+bash scripts/local/deploy.sh
+
+# 推送 Linux 镜像到阿里云 ACR
+ACR_REGISTRY=crpi-xxx.cn-beijing.personal.cr.aliyuncs.com \
+ACR_NAMESPACE=tds0411 \
+ACR_USERNAME=<username> \
+ACR_PASSWORD=<password> \
+IMAGE_TAG=v1.0.0 \
+TARGET_PLATFORM=linux/amd64 \
+bash scripts/release/push-images-to-acr.sh
+
+# 生成生产部署包
+bash scripts/release/package-production-deploy.sh
+
+# 本地发起服务器一键部署
+TDS_ENV_FILE=/path/to/production.env bash scripts/server/deploy-linux-oneclick.sh <linux-host>
 
 # 开启或关闭链写入
-bash scripts/blockchain-mode.sh on
-bash scripts/blockchain-mode.sh off
-bash scripts/blockchain-mode.sh status
+bash scripts/blockchain/blockchain-mode.sh on
+bash scripts/blockchain/blockchain-mode.sh off
+bash scripts/blockchain/blockchain-mode.sh status
 
 # 企业应用构建验证
 bash apps/enterprise-space/scripts/verify.sh
@@ -47,7 +65,7 @@ cd apps/enterprise-space/frontend
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8096 npm run dev -- --hostname 0.0.0.0 --port 3000
 
 # 生产 P0 配置和脚本基线检查
-bash scripts/verify-production-readiness.sh
+bash scripts/server/verify-production-readiness.sh
 
 # 单独构建核心模块
 mvn -q -DskipTests package -f services/edc-connector/pom.xml
@@ -63,7 +81,7 @@ npm run build --prefix apps/internal-console
 2. [docs/README.md](/Users/guokemeng/own/code/dsp-connector/docs/README.md)：文档目录索引
 3. [docs/current/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/README.md)：当前底座能力、接口和部署说明
 4. [docs/roadmap/README.md](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/README.md)：生产级建设蓝图和实施计划
-5. [docs/current/生产级P0基线与验证.md](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)：生产模式、启动护栏、观测和验证口径
+5. [docs/current/security/生产级P0基线与验证.md](/Users/guokemeng/own/code/dsp-connector/docs/current/security/生产级P0基线与验证.md)：生产模式、启动护栏、观测和验证口径
 
 ## 企业协同空间身份与钱包入口
 

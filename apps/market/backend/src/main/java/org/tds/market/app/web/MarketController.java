@@ -65,6 +65,12 @@ public class MarketController {
         return ApiResponse.ok(marketService.logout(bearerToken(request)));
     }
 
+    @PostMapping("/accounts/refresh")
+    @Operation(summary = "刷新登录会话", description = "调用 IAM/OIDC 刷新令牌并换发市场会话")
+    public ApiResponse<?> refresh(HttpServletRequest request) {
+        return ApiResponse.ok(marketService.refreshSession(bearerToken(request)));
+    }
+
     @GetMapping("/accounts/me/contexts")
     @Operation(summary = "我的主体上下文", description = "返回账号可代表的个人或企业主体，禁止用户端冒充其他账号")
     public ApiResponse<?> contexts(HttpServletRequest request, @RequestParam(required = false) String accountId) {
@@ -73,14 +79,11 @@ public class MarketController {
     }
 
     @PostMapping("/accounts/me/switch-context")
-    @Operation(summary = "切换主体上下文", description = "按 contextId 返回用户选择的代表主体")
-    public ApiResponse<?> switchContext(@RequestBody Map<String, String> request) {
-        var accountId = request.getOrDefault("accountId", "acct-market-admin");
+    @Operation(summary = "切换主体上下文", description = "按 contextId 切换当前登录用户的代表主体并落库")
+    public ApiResponse<?> switchContext(HttpServletRequest httpRequest, @RequestBody Map<String, String> request) {
+        var accountId = requestContext.authenticatedAccountId();
         var contextId = request.getOrDefault("contextId", "");
-        return ApiResponse.ok(marketService.contexts(accountId).stream()
-                .filter(item -> item.contextId().equals(contextId))
-                .findFirst()
-                .orElseGet(() -> marketService.contexts(accountId).stream().findFirst().orElse(null)));
+        return ApiResponse.ok(marketService.switchCurrentContext(accountId, contextId));
     }
 
     @GetMapping("/organizations")
@@ -179,6 +182,12 @@ public class MarketController {
         return ApiResponse.ok(marketService.syncCatalog(connectorId));
     }
 
+    @GetMapping("/connectors/catalog-snapshots")
+    @Operation(summary = "Catalog 原始快照", description = "查询 Connector Catalog 原始抓取快照")
+    public ApiResponse<?> catalogSnapshots(@RequestParam(required = false) String connectorId) {
+        return ApiResponse.ok(marketService.catalogSnapshots(connectorId));
+    }
+
     @PostMapping("/connectors/{connectorId}/issue-credential")
     @Operation(summary = "签发 Connector 凭证", description = "为 Connector 生成市场侧 VC 快照")
     public ApiResponse<?> issueConnectorCredential(@PathVariable String connectorId) {
@@ -242,6 +251,18 @@ public class MarketController {
         return ApiResponse.ok(marketService.restoreListing(listingId));
     }
 
+    @GetMapping("/listings/approval-policies")
+    @Operation(summary = "资产审批策略列表", description = "查询资产免审批或需审批策略")
+    public ApiResponse<?> approvalPolicies() {
+        return ApiResponse.ok(marketService.approvalPolicies());
+    }
+
+    @PostMapping("/listings/{listingId}/approval-policy")
+    @Operation(summary = "配置资产审批策略", description = "配置资产 OPEN 或 APPROVAL_REQUIRED 策略")
+    public ApiResponse<?> upsertApprovalPolicy(@PathVariable String listingId, @RequestBody Map<String, String> request) {
+        return ApiResponse.ok(marketService.upsertApprovalPolicy(listingId, request));
+    }
+
     @PostMapping("/listings/{listingId}/sync-from-enterprise-space")
     @Operation(summary = "从企业协同空间同步资产", description = "兼容入口：触发或查询企业资产同步结果")
     public ApiResponse<?> syncListingFromEnterprise(@PathVariable String listingId) {
@@ -302,10 +323,22 @@ public class MarketController {
         return ApiResponse.ok(marketService.exchangeStatus(orderId));
     }
 
+    @GetMapping("/orders/{orderId}/exchange-events")
+    @Operation(summary = "交换状态事件", description = "查询底座回调或查询形成的交换状态投影事件")
+    public ApiResponse<?> exchangeEvents(@PathVariable String orderId) {
+        return ApiResponse.ok(marketService.exchangeStatusEvents(orderId));
+    }
+
     @PostMapping("/orders/{orderId}/retry-exchange")
     @Operation(summary = "重试可信交换", description = "对失败或未完成的订单交换执行重试")
     public ApiResponse<?> retryExchange(@PathVariable String orderId) {
         return ApiResponse.ok(marketService.retryExchange(orderId));
+    }
+
+    @PostMapping("/orders/{orderId}/exchange-callback")
+    @Operation(summary = "可信空间交换回调", description = "验签后接收可信空间 negotiation/agreement/transfer 状态事件")
+    public ApiResponse<?> exchangeCallback(@PathVariable String orderId, @RequestBody Map<String, String> payload) {
+        return ApiResponse.ok(marketService.recordExchangeCallback(orderId, payload));
     }
 
     @GetMapping("/identity/credentials")
@@ -318,6 +351,42 @@ public class MarketController {
     @Operation(summary = "可信签发方列表", description = "查询市场信任的 DID/VC 签发方")
     public ApiResponse<?> issuers() {
         return ApiResponse.ok(marketService.trustedIssuers());
+    }
+
+    @GetMapping("/identity/issuer-authorizations")
+    @Operation(summary = "企业身份颁发授权", description = "查询平台授予企业的身份颁发权")
+    public ApiResponse<?> issuerAuthorizations() {
+        return ApiResponse.ok(marketService.issuerAuthorizations());
+    }
+
+    @PostMapping("/identity/issuer-authorizations/{orgId}/grant")
+    @Operation(summary = "授予企业身份颁发权", description = "平台授权企业给用户或主体颁发身份")
+    public ApiResponse<?> grantIssuerAuthorization(@PathVariable String orgId, @RequestBody Map<String, Object> request) {
+        return ApiResponse.ok(marketService.grantIssuerAuthorization(orgId, request));
+    }
+
+    @PostMapping("/identity/issuer-authorizations/{authorizationId}/revoke")
+    @Operation(summary = "撤销企业身份颁发权", description = "平台撤销企业身份颁发授权")
+    public ApiResponse<?> revokeIssuerAuthorization(@PathVariable String authorizationId) {
+        return ApiResponse.ok(marketService.revokeIssuerAuthorization(authorizationId));
+    }
+
+    @GetMapping("/identity/subject-bindings")
+    @Operation(summary = "主体身份绑定", description = "查询企业给用户颁发身份后的绑定投影")
+    public ApiResponse<?> subjectCredentialBindings(@RequestParam(required = false) String accountId) {
+        return ApiResponse.ok(marketService.subjectCredentialBindings(accountId));
+    }
+
+    @PostMapping("/identity/subject-bindings/issue")
+    @Operation(summary = "企业颁发用户身份", description = "企业在获得平台授权后给用户或主体颁发身份")
+    public ApiResponse<?> issueSubjectCredential(@RequestBody Map<String, String> request) {
+        return ApiResponse.ok(marketService.issueSubjectCredential(request));
+    }
+
+    @PostMapping("/identity/subject-bindings/{bindingId}/revoke")
+    @Operation(summary = "撤销用户身份绑定", description = "撤销企业给用户颁发的身份")
+    public ApiResponse<?> revokeSubjectCredentialBinding(@PathVariable String bindingId) {
+        return ApiResponse.ok(marketService.revokeSubjectCredentialBinding(bindingId));
     }
 
     @PostMapping("/identity/credentials/issue")
@@ -368,10 +437,34 @@ public class MarketController {
         return ApiResponse.ok(marketService.billings(keyword));
     }
 
+    @GetMapping("/billing/wallet-snapshots")
+    @Operation(summary = "钱包快照", description = "查询 wallet-service 钱包权威快照投影")
+    public ApiResponse<?> walletSnapshots(@RequestParam(required = false) String subjectId) {
+        return ApiResponse.ok(marketService.walletSnapshots(subjectId));
+    }
+
+    @GetMapping("/billing/settlement-snapshots")
+    @Operation(summary = "结算快照", description = "查询 wallet-service 结算权威快照投影")
+    public ApiResponse<?> settlementSnapshots(@RequestParam(required = false) String orderId) {
+        return ApiResponse.ok(marketService.settlementSnapshots(orderId));
+    }
+
     @GetMapping("/audit")
     @Operation(summary = "查询审计", description = "查询市场关键动作审计记录")
     public ApiResponse<?> audits(@RequestParam(required = false) String keyword) {
         return ApiResponse.ok(marketService.audits(keyword));
+    }
+
+    @GetMapping("/audit/archives")
+    @Operation(summary = "审计哈希链归档", description = "查询审计不可篡改归档记录")
+    public ApiResponse<?> auditArchives() {
+        return ApiResponse.ok(marketService.auditArchives());
+    }
+
+    @PostMapping("/audit/archive")
+    @Operation(summary = "执行审计归档", description = "按当前审计轨迹生成哈希链归档")
+    public ApiResponse<?> archiveAuditTrail() {
+        return ApiResponse.ok(marketService.archiveAuditTrail());
     }
 
     private String bearerToken(HttpServletRequest request) {

@@ -7,9 +7,9 @@
 
 生产预发和上线前先读：
 
-1. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
-2. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
-3. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
+1. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/security/生产级P0基线与验证.md)
+2. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment/部署脚本与交付说明.md)
+3. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/security/端口、安全与身份认证说明.md)
 
 这组文档回答：
 
@@ -28,14 +28,14 @@
 
 建议阅读顺序：
 
-1. [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/开发人员详细指南.md)
+1. [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/开发人员详细指南.md)
 2. [可信数据空间合作方整体说明书](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间合作方整体说明书.md) / [Word](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间合作方整体说明书.docx)
-3. [企业协同空间与可信数据空间交互说明](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间与可信数据空间交互说明.md)
-4. [EDC资产目录与DataAddress安全边界说明](/Users/guokemeng/own/code/dsp-connector/docs/current/EDC资产目录与DataAddress安全边界说明.md)
-5. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
-6. [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
-7. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
-8. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+3. [企业协同空间与可信数据空间交互说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/企业协同空间与可信数据空间交互说明.md)
+4. [EDC资产目录与DataAddress安全边界说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/EDC资产目录与DataAddress安全边界说明.md)
+5. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/可信数据空间底座框架总览.md)
+6. [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
+7. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/身份颁发与DCP-VC流程说明.md)
+8. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/security/生产级P0基线与验证.md)
 
 这组文档回答：
 
@@ -56,15 +56,15 @@
 
 建议阅读顺序：
 
-1. [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口总览与存储说明.md)
-2. [EDC资产目录与DataAddress安全边界说明](/Users/guokemeng/own/code/dsp-connector/docs/current/EDC资产目录与DataAddress安全边界说明.md)
-3. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
-4. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
-5. [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口预留与缺失功能补录说明.md)
-6. [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow脚本操作说明.md)
-7. [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow接口手工调用清单.md)
-8. [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/开链与关链流程实测对比.md)
-9. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/current/tds-business-sdk接口对象与测试示例.md)
+1. [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/接口总览与存储说明.md)
+2. [EDC资产目录与DataAddress安全边界说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/EDC资产目录与DataAddress安全边界说明.md)
+3. [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/security/端口、安全与身份认证说明.md)
+4. [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/身份颁发与DCP-VC流程说明.md)
+5. [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/接口预留与缺失功能补录说明.md)
+6. [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/testing/demo-flow脚本操作说明.md)
+7. [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/testing/demo-flow接口手工调用清单.md)
+8. [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/blockchain/开链与关链流程实测对比.md)
+9. [tds-business-sdk接口对象与测试示例](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/tds-business-sdk接口对象与测试示例.md)
 
 这组文档回答：
 
@@ -88,9 +88,9 @@
 
 建议阅读顺序：
 
-1. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
-2. [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md)
-3. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级P0基线与验证.md)
+1. [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment/部署脚本与交付说明.md)
+2. [deployment-package/business/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment-package/business/README.md)
+3. [生产级P0基线与验证](/Users/guokemeng/own/code/dsp-connector/docs/current/security/生产级P0基线与验证.md)
 
 这组文档回答：
 
@@ -109,9 +109,9 @@
 
 建议阅读顺序：
 
-1. [联盟链从0到1搭建与机构入链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/联盟链从0到1搭建与机构入链说明.md)
-2. [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
-3. [CentOS7联盟链部署命令清单](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/CentOS7联盟链部署命令清单.md)
+1. [联盟链从0到1搭建与机构入链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/blockchain/联盟链从0到1搭建与机构入链说明.md)
+2. [deployment-package/blockchain/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment-package/blockchain/README.md)
+3. [CentOS7联盟链部署命令清单](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment-package/blockchain/CentOS7联盟链部署命令清单.md)
 
 这组文档回答：
 
@@ -131,9 +131,9 @@
 
 建议阅读：
 
-1. [企业协同空间非开发人员操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间非开发人员操作手册.md)
-2. [企业协同空间操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间操作手册.md)
-3. [产品运营数仓操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/产品运营数仓操作手册.md)
+1. [企业协同空间非开发人员操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/operations/企业协同空间非开发人员操作手册.md)
+2. [企业协同空间操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/operations/企业协同空间操作手册.md)
+3. [产品运营数仓操作手册](/Users/guokemeng/own/code/dsp-connector/docs/current/operations/产品运营数仓操作手册.md)
 
 这组文档回答：
 
@@ -147,23 +147,23 @@
 
 如果你是第一次接手这套底座，推荐这样读：
 
-1. 先读 [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/开发人员详细指南.md)
+1. 先读 [开发人员详细指南](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/开发人员详细指南.md)
 2. 再读 [可信数据空间合作方整体说明书](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间合作方整体说明书.md)
-3. 再读 [企业协同空间与可信数据空间交互说明](/Users/guokemeng/own/code/dsp-connector/docs/current/企业协同空间与可信数据空间交互说明.md)
-4. 再读 [EDC资产目录与DataAddress安全边界说明](/Users/guokemeng/own/code/dsp-connector/docs/current/EDC资产目录与DataAddress安全边界说明.md)
-5. 再读 [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
-6. 想理解官方底层，就读 [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
-7. 然后读 [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/身份颁发与DCP-VC流程说明.md)
-8. 再读 [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口总览与存储说明.md)
-9. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/端口、安全与身份认证说明.md)
-10. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/current/接口预留与缺失功能补录说明.md)
-11. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow脚本操作说明.md)
-12. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/demo-flow接口手工调用清单.md)
-13. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/开链与关链流程实测对比.md)
-14. 要上生产 Linux 就读 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md)
-15. 要上测试环境也按 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/生产Linux部署与私服镜像发布.md) 和 [deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deploy-package/README.md) 执行，只是 `.env` 使用测试域名、测试镜像和测试密钥。
-16. 要理解从 0 建链、机构入链和联盟管理员审批边界，就读 [联盟链从0到1搭建与机构入链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/联盟链从0到1搭建与机构入链说明.md)
-17. 要上链就读 [chain-deploy-package/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/chain-deploy-package/README.md)
+3. 再读 [企业协同空间与可信数据空间交互说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/企业协同空间与可信数据空间交互说明.md)
+4. 再读 [EDC资产目录与DataAddress安全边界说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/EDC资产目录与DataAddress安全边界说明.md)
+5. 再读 [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/可信数据空间底座框架总览.md)
+6. 想理解官方底层，就读 [Eclipse EDC源码阅读总结](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/Eclipse%20EDC%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB%E6%80%BB%E7%BB%93.md)
+7. 然后读 [身份颁发与DCP-VC流程说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/身份颁发与DCP-VC流程说明.md)
+8. 再读 [接口总览与存储说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/接口总览与存储说明.md)
+9. 再看 [端口、安全与身份认证说明](/Users/guokemeng/own/code/dsp-connector/docs/current/security/端口、安全与身份认证说明.md)
+10. 想看“预留”到底是什么，就读 [接口预留与缺失功能补录说明](/Users/guokemeng/own/code/dsp-connector/docs/current/integration/接口预留与缺失功能补录说明.md)
+11. 想跑全链路就读 [demo-flow脚本操作说明](/Users/guokemeng/own/code/dsp-connector/docs/current/testing/demo-flow脚本操作说明.md)
+12. 想手工一步一步调接口，就读 [demo-flow接口手工调用清单](/Users/guokemeng/own/code/dsp-connector/docs/current/testing/demo-flow接口手工调用清单.md)
+13. 想知道开链和关链到底差在哪，就读 [开链与关链流程实测对比](/Users/guokemeng/own/code/dsp-connector/docs/current/blockchain/开链与关链流程实测对比.md)
+14. 要上生产 Linux 就读 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment/部署脚本与交付说明.md)
+15. 要上测试环境也按 [生产Linux部署与私服镜像发布](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment/部署脚本与交付说明.md) 和 [deployment-package/business/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment-package/business/README.md) 执行，只是 `.env` 使用测试域名、测试镜像和测试密钥。
+16. 要理解从 0 建链、机构入链和联盟管理员审批边界，就读 [联盟链从0到1搭建与机构入链说明](/Users/guokemeng/own/code/dsp-connector/docs/current/blockchain/联盟链从0到1搭建与机构入链说明.md)
+17. 要上链就读 [deployment-package/blockchain/README.md](/Users/guokemeng/own/code/dsp-connector/docs/current/deployment-package/blockchain/README.md)
 
 ## 7. 关于“接口预留”的统一解释
 

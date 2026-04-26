@@ -62,7 +62,7 @@ export default function PortalRegisterPage() {
               <Form.Item
                 label="手机验证码"
                 name="verificationCode"
-                extra="本地演示环境默认使用当前日期 yyMMdd，例如 2026-04-25 为 260425。"
+                extra="本地演示环境默认使用当前日期 yyMMdd，例如 2026-04-26 为 260426。生产环境接入短信验证码后不允许默认通过。"
                 rules={[{ required: true, message: "请输入手机验证码" }]}
               >
                 <Input size="large" placeholder="yyMMdd" />

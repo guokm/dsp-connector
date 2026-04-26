@@ -57,7 +57,7 @@ bash infra/blockchain/start_network.sh
 或者：
 
 ```bash
-bash scripts/blockchain-mode.sh on
+bash scripts/blockchain/blockchain-mode.sh on
 ```
 
 这样可以同时保证：

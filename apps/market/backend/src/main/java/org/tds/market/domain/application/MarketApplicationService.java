@@ -4,12 +4,15 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.tds.market.domain.model.MarketModels.AuditRecord;
+import org.tds.market.domain.model.MarketModels.AuditArchiveRecord;
 import org.tds.market.domain.model.MarketModels.BillingRecord;
+import org.tds.market.domain.model.MarketModels.CatalogSnapshot;
 import org.tds.market.domain.model.MarketModels.ConnectorHealthRecord;
 import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.model.MarketModels.CreateOrganizationRequest;
 import org.tds.market.domain.model.MarketModels.CredentialSnapshot;
+import org.tds.market.domain.model.MarketModels.ExchangeStatusEvent;
 import org.tds.market.domain.model.MarketModels.RetryTask;
 import org.tds.market.domain.model.MarketModels.OutboxEvent;
 import org.tds.market.domain.model.MarketModels.ListingSyncRecord;
@@ -25,15 +28,20 @@ import org.tds.market.domain.model.MarketModels.LoginRequest;
 import org.tds.market.domain.model.MarketModels.MarketConnector;
 import org.tds.market.domain.model.MarketModels.MarketListing;
 import org.tds.market.domain.model.MarketModels.MarketOrder;
+import org.tds.market.domain.model.MarketModels.OrderApprovalPolicy;
 import org.tds.market.domain.model.MarketModels.Organization;
 import org.tds.market.domain.model.MarketModels.OrganizationMembership;
+import org.tds.market.domain.model.MarketModels.OrgIssuerAuthorization;
 import org.tds.market.domain.model.MarketModels.Overview;
 import org.tds.market.domain.model.MarketModels.PageResult;
 import org.tds.market.domain.model.MarketModels.PartnerRelation;
 import org.tds.market.domain.model.MarketModels.PlatformAccount;
 import org.tds.market.domain.model.MarketModels.RegisterAccountRequest;
+import org.tds.market.domain.model.MarketModels.SettlementSnapshot;
 import org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
+import org.tds.market.domain.model.MarketModels.SubjectCredentialBinding;
 import org.tds.market.domain.model.MarketModels.SubjectContext;
+import org.tds.market.domain.model.MarketModels.WalletSnapshot;
 import org.tds.market.domain.model.MarketModels.WalletProjection;
 
 @Service
@@ -80,8 +88,20 @@ public class MarketApplicationService {
         return repository.logout(token);
     }
 
+    public Map<String, Object> refreshSession(String token) {
+        return repository.refreshSession(token);
+    }
+
     public List<SubjectContext> contexts(String accountId) {
         return repository.contexts(accountId);
+    }
+
+    public SubjectContext currentContext(String accountId) {
+        return repository.currentContext(accountId);
+    }
+
+    public SubjectContext switchCurrentContext(String accountId, String contextId) {
+        return repository.switchCurrentContext(accountId, contextId);
     }
 
     public PageResult<Organization> organizations(String keyword) {
@@ -252,6 +272,10 @@ public class MarketApplicationService {
         return repository.startExchange(orderId);
     }
 
+    public ExchangeExecution recordExchangeCallback(String orderId, Map<String, String> payload) {
+        return repository.recordExchangeCallback(orderId, payload);
+    }
+
     public List<CredentialSnapshot> credentials() {
         return repository.credentials();
     }
@@ -310,6 +334,73 @@ public class MarketApplicationService {
 
     public List<WalletProjection> walletProjectionsForAccount(String accountId) {
         return repository.walletProjectionsForAccount(accountId);
+    }
+
+    public List<WalletSnapshot> walletSnapshots(String subjectId) {
+        return repository.walletSnapshots(subjectId);
+    }
+
+    public List<SettlementSnapshot> settlementSnapshots(String orderId) {
+        return repository.settlementSnapshots(orderId);
+    }
+
+    public List<ExchangeStatusEvent> exchangeStatusEvents(String orderId) {
+        return repository.exchangeStatusEvents(orderId);
+    }
+
+    public List<CatalogSnapshot> catalogSnapshots(String connectorId) {
+        return repository.catalogSnapshots(connectorId);
+    }
+
+    public List<OrderApprovalPolicy> approvalPolicies() {
+        return repository.approvalPolicies();
+    }
+
+    public OrderApprovalPolicy upsertApprovalPolicy(String listingId, Map<String, String> request) {
+        return repository.upsertApprovalPolicy(
+                listingId,
+                request == null ? null : request.get("approvalMode"),
+                request == null ? null : request.get("identityRequirement"),
+                request == null ? null : request.get("approverType"));
+    }
+
+    public List<OrgIssuerAuthorization> issuerAuthorizations() {
+        return repository.issuerAuthorizations();
+    }
+
+    public OrgIssuerAuthorization grantIssuerAuthorization(String orgId, Map<String, Object> request) {
+        return repository.grantIssuerAuthorization(
+                orgId,
+                stringList(request == null ? null : request.get("credentialTypes")),
+                stringList(request == null ? null : request.get("scopes")));
+    }
+
+    public OrgIssuerAuthorization revokeIssuerAuthorization(String authorizationId) {
+        return repository.revokeIssuerAuthorization(authorizationId);
+    }
+
+    public List<SubjectCredentialBinding> subjectCredentialBindings(String accountId) {
+        return repository.subjectCredentialBindings(accountId);
+    }
+
+    public SubjectCredentialBinding issueSubjectCredential(Map<String, String> request) {
+        return repository.issueSubjectCredential(
+                request == null ? null : request.get("issuerOrgId"),
+                request == null ? null : request.get("subjectAccountId"),
+                request == null ? null : request.get("subjectOrgId"),
+                request == null ? null : request.get("credentialType"));
+    }
+
+    public SubjectCredentialBinding revokeSubjectCredentialBinding(String bindingId) {
+        return repository.revokeSubjectCredentialBinding(bindingId);
+    }
+
+    public List<AuditArchiveRecord> auditArchives() {
+        return repository.auditArchives();
+    }
+
+    public List<AuditArchiveRecord> archiveAuditTrail() {
+        return repository.archiveAuditTrail();
     }
 
     public List<Map<String, Object>> draftsForAccount(String accountId) {
@@ -374,5 +465,16 @@ public class MarketApplicationService {
 
     public PageResult<AuditRecord> audits(String keyword) {
         return repository.audits(keyword);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> stringList(Object value) {
+        if (value instanceof List<?> list) {
+            return list.stream().map(String::valueOf).toList();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            return List.of(text.split(","));
+        }
+        return List.of();
     }
 }

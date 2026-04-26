@@ -1,0 +1,139 @@
+services:
+  market-mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: tds_market
+      MYSQL_ROOT_PASSWORD: ${MARKET_DB_ROOT_PASSWORD:?required}
+      MYSQL_USER: market
+      MYSQL_PASSWORD: ${MARKET_DB_PASSWORD:?required}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./backend/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/src/main/resources/sql/init.sql:/docker-entrypoint-initdb.d/02-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MARKET_DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  identity-service:
+    image: ${TDS_IDENTITY_IMAGE:?required}
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      IDENTITY_SERVICE_TOKEN: ${TDS_IDENTITY_SERVICE_TOKEN:?required}
+    ports:
+      - "18181:8080"
+
+  wallet-service:
+    image: ${TDS_WALLET_IMAGE:?required}
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      WALLET_SERVICE_TOKEN: ${TDS_WALLET_SERVICE_TOKEN:?required}
+    ports:
+      - "18182:8080"
+
+  trusted-space:
+    image: ${TDS_TRUSTED_SPACE_IMAGE:?required}
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      TRUSTED_SPACE_SERVICE_TOKEN: ${TDS_TRUSTED_SPACE_TOKEN:?required}
+    ports:
+      - "18183:8080"
+
+  enterprise-space:
+    image: ${TDS_ENTERPRISE_SPACE_IMAGE:?required}
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      MARKET_CALLBACK_URL: http://market-backend:8097/api/data-market/integration/events
+    ports:
+      - "18184:8080"
+
+  connector-a:
+    image: ${TDS_CONNECTOR_IMAGE:?required}
+    environment:
+      CONNECTOR_ID: connector-a
+      PARTICIPANT_ID: participant-a
+      CONNECTOR_DID: did:tds:connector-a
+      DSP_PROTOCOL_ADDRESS: http://connector-a:8282/protocol
+      MANAGEMENT_BASE_URL: http://connector-a:8282/management
+      IDENTITY_SERVICE_URL: http://identity-service:8080
+      TRUSTED_SPACE_URL: http://trusted-space:8080
+
+  connector-b:
+    image: ${TDS_CONNECTOR_IMAGE:?required}
+    environment:
+      CONNECTOR_ID: connector-b
+      PARTICIPANT_ID: participant-b
+      CONNECTOR_DID: did:tds:connector-b
+      DSP_PROTOCOL_ADDRESS: http://connector-b:8282/protocol
+      MANAGEMENT_BASE_URL: http://connector-b:8282/management
+      IDENTITY_SERVICE_URL: http://identity-service:8080
+      TRUSTED_SPACE_URL: http://trusted-space:8080
+
+  simulated-warehouse:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: warehouse
+      POSTGRES_USER: warehouse
+      POSTGRES_PASSWORD: ${WAREHOUSE_PASSWORD:-warehouse}
+    ports:
+      - "15432:5432"
+
+  market-backend:
+    build: ./backend
+    depends_on:
+      market-mysql:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+      wallet-service:
+        condition: service_started
+      trusted-space:
+        condition: service_started
+      connector-a:
+        condition: service_started
+      connector-b:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql,prod
+      MARKET_DB_URL: jdbc:mysql://market-mysql:3306/tds_market?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      MARKET_DB_USERNAME: market
+      MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD:?required}
+      MARKET_SERVICE_TOKEN: ${MARKET_SERVICE_TOKEN:?required}
+      SPRING_SECURITY_USER_PASSWORD: ${MARKET_BASIC_PASSWORD:?required}
+      TDS_TRUSTED_SPACE_BASE_URL: ${TDS_TRUSTED_SPACE_BASE_URL:?required}
+      TDS_TRUSTED_SPACE_TOKEN: ${TDS_TRUSTED_SPACE_TOKEN:?required}
+      TDS_IDENTITY_SERVICE_BASE_URL: ${TDS_IDENTITY_SERVICE_BASE_URL:?required}
+      TDS_IDENTITY_SERVICE_TOKEN: ${TDS_IDENTITY_SERVICE_TOKEN:?required}
+      TDS_WALLET_SERVICE_BASE_URL: ${TDS_WALLET_SERVICE_BASE_URL:?required}
+      TDS_WALLET_SERVICE_TOKEN: ${TDS_WALLET_SERVICE_TOKEN:?required}
+      TDS_MARKET_DEMO_MODE: "false"
+      TDS_MARKET_TRUSTED_SPACE_MODE: real
+      TDS_MARKET_CONNECTOR_CATALOG_MODE: real
+      TDS_MARKET_CONNECTOR_MANAGEMENT_MODE: real
+      TDS_MARKET_ACCOUNT_VERIFICATION_MODE: sms
+      TDS_MARKET_ACCOUNT_AUTH_MODE: iam
+      TDS_MARKET_IDENTITY_CREDENTIAL_MODE: real
+      TDS_MARKET_ENTERPRISE_DETAIL_MODE: real
+      TDS_CONNECTOR_CATALOG_TOKEN: ${TDS_CONNECTOR_CATALOG_TOKEN:?required}
+      TDS_CONNECTOR_MANAGEMENT_TOKEN: ${TDS_CONNECTOR_MANAGEMENT_TOKEN:?required}
+    ports:
+      - "8097:8097"
+
+  market-admin-frontend:
+    build: ./frontend
+    depends_on:
+      - market-backend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://market-backend:8097
+    ports:
+      - "3001:3001"
+
+  market-portal-frontend:
+    build: ./portal-frontend
+    depends_on:
+      - market-backend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://market-backend:8097
+    ports:
+      - "3002:3002"

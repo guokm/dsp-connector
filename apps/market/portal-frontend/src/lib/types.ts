@@ -125,6 +125,20 @@ export type WalletProjection = {
   updatedAt: string;
 };
 
+export type WalletSnapshot = {
+  snapshotId: string;
+  subjectType: string;
+  subjectId: string;
+  walletId: string;
+  walletDid?: string | null;
+  balance: string;
+  currency: string;
+  status: string;
+  traceId?: string | null;
+  signatureVerified: string;
+  capturedAt: string;
+};
+
 export type MarketOrder = {
   orderId: string;
   listingId: string;
@@ -146,6 +160,33 @@ export type MarketOrder = {
   stsGrantId: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type ExchangeStatusEvent = {
+  eventId: string;
+  orderId: string;
+  negotiationId?: string | null;
+  contractAgreementId?: string | null;
+  transferId?: string | null;
+  exchangeStatus: string;
+  traceId?: string | null;
+  signatureVerificationStatus?: string;
+  signatureVerified?: string;
+  errorMessage?: string | null;
+  eventTime: string;
+};
+
+export type SettlementSnapshot = {
+  snapshotId: string;
+  orderId: string;
+  settlementId: string;
+  walletId?: string | null;
+  amount: string;
+  currency: string;
+  status: string;
+  traceId?: string | null;
+  signatureVerified: string;
+  capturedAt: string;
 };
 
 export type CredentialSnapshot = {

@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +41,19 @@ public class MarketPortalController {
         return ApiResponse.ok(marketService.contexts(requestContext.portalAccount(request)));
     }
 
+    @GetMapping("/contexts/current")
+    @Operation(summary = "用户端当前代表身份", description = "返回当前登录账号已切换并落库的代表主体")
+    public ApiResponse<?> currentContext(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        return ApiResponse.ok(marketService.currentContext(requestContext.portalAccount(request)));
+    }
+
+    @PostMapping("/contexts/current")
+    @Operation(summary = "用户端切换代表身份", description = "切换当前登录账号后续订单、身份校验和钱包查询使用的代表主体")
+    public ApiResponse<?> switchContext(HttpServletRequest request, @RequestBody Map<String, String> payload) {
+        return ApiResponse.ok(marketService.switchCurrentContext(requestContext.portalAccount(request), payload.get("contextId")));
+    }
+
     @GetMapping("/orders")
     @Operation(summary = "我的资产使用订单", description = "查询当前用户提交的资产申请和使用订单")
     public ApiResponse<?> orders(
@@ -61,6 +75,20 @@ public class MarketPortalController {
     public ApiResponse<?> deliveries(HttpServletRequest request, @RequestParam(required = false) String accountId) {
         requestContext.assertNoPortalImpersonation(request, accountId);
         return ApiResponse.ok(marketService.deliveriesForAccount(requestContext.portalAccount(request)));
+    }
+
+    @GetMapping("/orders/{orderId}/exchange-events")
+    @Operation(summary = "我的订单交换事件", description = "按当前登录用户校验订单归属后返回可信空间交换状态事件")
+    public ApiResponse<?> exchangeEvents(HttpServletRequest request, @PathVariable String orderId) {
+        assertOwnOrder(requestContext.portalAccount(request), orderId);
+        return ApiResponse.ok(marketService.exchangeStatusEvents(orderId));
+    }
+
+    @GetMapping("/orders/{orderId}/settlement-snapshots")
+    @Operation(summary = "我的订单清结算快照", description = "按当前登录用户校验订单归属后返回 wallet-service 清结算快照")
+    public ApiResponse<?> settlementSnapshots(HttpServletRequest request, @PathVariable String orderId) {
+        assertOwnOrder(requestContext.portalAccount(request), orderId);
+        return ApiResponse.ok(marketService.settlementSnapshots(orderId));
     }
 
     @GetMapping("/identity/credentials")
@@ -91,6 +119,14 @@ public class MarketPortalController {
         return ApiResponse.ok(marketService.walletProjectionsForAccount(requestContext.portalAccount(request)));
     }
 
+    @GetMapping("/wallet-snapshots")
+    @Operation(summary = "我的钱包权威快照", description = "按当前代表主体返回可信数据空间 wallet-service 钱包快照")
+    public ApiResponse<?> walletSnapshots(HttpServletRequest request, @RequestParam(required = false) String accountId) {
+        requestContext.assertNoPortalImpersonation(request, accountId);
+        var current = marketService.currentContext(requestContext.portalAccount(request));
+        return ApiResponse.ok(marketService.walletSnapshots(current.subjectOrgId()));
+    }
+
     @GetMapping("/drafts")
     @Operation(summary = "我的资产草稿", description = "查询当前用户在市场侧提交的资产草稿")
     public ApiResponse<?> drafts(HttpServletRequest request, @RequestParam(required = false) String accountId) {
@@ -106,5 +142,14 @@ public class MarketPortalController {
             @RequestBody Map<String, String> payload) {
         requestContext.assertNoPortalImpersonation(request, accountId);
         return ApiResponse.ok(marketService.submitDraftForPrincipal(requestContext.portalAccount(request), payload));
+    }
+
+    private void assertOwnOrder(String accountId, String orderId) {
+        var ownsOrder = marketService.ordersForAccount(accountId, "").records().stream()
+                .anyMatch(item -> item.orderId().equals(orderId));
+        if (!ownsOrder) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "只能查看当前登录账号相关订单");
+        }
     }
 }

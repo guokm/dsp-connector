@@ -50,14 +50,17 @@ import { PortalRequestError } from "@/lib/request";
 import {
   BillingRecord,
   CredentialSnapshot,
+  ExchangeStatusEvent,
   MarketListing,
   MarketOrder,
   Overview,
   PlatformAccount,
   PortalDraft,
+  SettlementSnapshot,
   StsGrantSnapshot,
   SubjectContext,
-  WalletProjection
+  WalletProjection,
+  WalletSnapshot
 } from "@/lib/types";
 
 type PortalMode =
@@ -86,11 +89,15 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
   const [listing, setListing] = useState<MarketListing | null>(null);
   const [account, setAccount] = useState<PlatformAccount | null>(null);
   const [contexts, setContexts] = useState<SubjectContext[]>([]);
+  const [currentContext, setCurrentContext] = useState<SubjectContext | null>(null);
   const [orders, setOrders] = useState<MarketOrder[]>([]);
   const [deliveries, setDeliveries] = useState<MarketOrder[]>([]);
+  const [exchangeEventsByOrder, setExchangeEventsByOrder] = useState<Record<string, ExchangeStatusEvent[]>>({});
+  const [settlementsByOrder, setSettlementsByOrder] = useState<Record<string, SettlementSnapshot[]>>({});
   const [credentials, setCredentials] = useState<CredentialSnapshot[]>([]);
   const [stsGrants, setStsGrants] = useState<StsGrantSnapshot[]>([]);
   const [walletProjections, setWalletProjections] = useState<WalletProjection[]>([]);
+  const [walletSnapshots, setWalletSnapshots] = useState<WalletSnapshot[]>([]);
   const [billing, setBilling] = useState<BillingRecord[]>([]);
   const [drafts, setDrafts] = useState<PortalDraft[]>([]);
   const [themeFilter, setThemeFilter] = useState<string>();
@@ -122,33 +129,51 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
         setListing(await portalApi.listing(listingId));
       }
       if (PROTECTED_MODES.includes(mode)) {
-        const [accountRecord, contextRecords] = await Promise.all([portalApi.account(), portalApi.contexts()]);
+        const [accountRecord, contextRecords, activeContext] = await Promise.all([
+          portalApi.account(),
+          portalApi.contexts(),
+          portalApi.currentContext()
+        ]);
         setAccount(accountRecord);
         setContexts(contextRecords);
+        setCurrentContext(activeContext);
       }
       if (mode === "workspace") {
-        const [orderPage, deliveryRecords, billingPage, draftRecords] = await Promise.all([
+        const [orderPage, deliveryRecords, billingPage, draftRecords, walletSnapshotRecords] = await Promise.all([
           portalApi.orders(),
           portalApi.deliveries(),
           portalApi.billing(),
-          portalApi.drafts()
+          portalApi.drafts(),
+          portalApi.walletSnapshots()
         ]);
         setOrders(orderPage.records);
         setDeliveries(deliveryRecords);
         setBilling(billingPage.records);
         setDrafts(draftRecords);
+        setWalletSnapshots(walletSnapshotRecords);
+        await loadOrderRuntimeSnapshots([...orderPage.records, ...deliveryRecords]);
       }
       if (mode === "orders") {
-        setOrders((await portalApi.orders(search)).records);
+        const records = (await portalApi.orders(search)).records;
+        setOrders(records);
+        await loadOrderRuntimeSnapshots(records);
       }
       if (mode === "deliveries") {
-        setDeliveries(await portalApi.deliveries());
+        const records = await portalApi.deliveries();
+        setDeliveries(records);
+        await loadOrderRuntimeSnapshots(records);
       }
       if (mode === "identity") {
-        const [credentialRecords, stsRecords, walletRecords] = await Promise.all([portalApi.credentials(), portalApi.stsGrants(), portalApi.wallet()]);
+        const [credentialRecords, stsRecords, walletRecords, walletSnapshotRecords] = await Promise.all([
+          portalApi.credentials(),
+          portalApi.stsGrants(),
+          portalApi.wallet(),
+          portalApi.walletSnapshots()
+        ]);
         setCredentials(credentialRecords);
         setStsGrants(stsRecords);
         setWalletProjections(walletRecords);
+        setWalletSnapshots(walletSnapshotRecords);
       }
       if (mode === "billing") {
         setBilling((await portalApi.billing()).records);
@@ -168,6 +193,19 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
     }
   }
 
+  async function loadOrderRuntimeSnapshots(records: MarketOrder[]) {
+    const uniqueOrders = Array.from(new Map(records.map((item) => [item.orderId, item])).values());
+    const pairs = await Promise.all(uniqueOrders.map(async (item) => {
+      const [events, settlements] = await Promise.all([
+        portalApi.exchangeEvents(item.orderId),
+        portalApi.settlementSnapshots(item.orderId)
+      ]);
+      return [item.orderId, events, settlements] as const;
+    }));
+    setExchangeEventsByOrder(Object.fromEntries(pairs.map(([orderId, events]) => [orderId, events])));
+    setSettlementsByOrder(Object.fromEntries(pairs.map(([orderId, , settlements]) => [orderId, settlements])));
+  }
+
   async function applyForListing(target: MarketListing) {
     if (!hasPortalToken()) {
       message.warning("请先登录或注册后再申请使用资产");
@@ -177,25 +215,35 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
     try {
       let current = account;
       let contextRecords = contexts;
+      let activeContext = currentContext;
       if (!current || !contextRecords.length) {
-        const [accountRecord, records] = await Promise.all([portalApi.account(), portalApi.contexts()]);
+        const [accountRecord, records, active] = await Promise.all([
+          portalApi.account(),
+          portalApi.contexts(),
+          portalApi.currentContext()
+        ]);
         current = accountRecord;
         contextRecords = records;
+        activeContext = active;
       }
       setAccount(current);
       setContexts(contextRecords);
-      const selectedContext = selectApplicationContext(target, contextRecords);
+      const selectedContext = selectApplicationContext(target, contextRecords, activeContext || undefined);
       if (!selectedContext) {
         throw new Error("当前账号没有可用于申请资产的代表身份");
       }
+      if (!activeContext || activeContext.contextId !== selectedContext.contextId) {
+        activeContext = await portalApi.switchContext(selectedContext.contextId);
+        setCurrentContext(activeContext);
+      }
       const order = await portalApi.createOrder({
         listingId: target.listingId,
-        consumerSubjectType: selectedContext.subjectType,
-        consumerOrgId: selectedContext.subjectOrgId,
-        consumerConnectorId: selectedContext.connectorId,
+        consumerSubjectType: activeContext.subjectType,
+        consumerOrgId: activeContext.subjectOrgId,
+        consumerConnectorId: activeContext.connectorId,
         applicantAccountId: current.accountId,
-        usagePurpose: `${selectedContext.displayName}申请使用：${target.title}`,
-        deliveryMode: selectedContext.subjectType === "PERSONAL" ? "MARKET_WORKSPACE" : "OBJECT_STORAGE"
+        usagePurpose: `${activeContext.displayName}申请使用：${target.title}`,
+        deliveryMode: activeContext.subjectType === "PERSONAL" ? "MARKET_WORKSPACE" : "OBJECT_STORAGE"
       });
       message.success(`申请已提交：${order.orderId}`);
       if (mode === "detail") {
@@ -206,7 +254,12 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
     }
   }
 
-  function selectApplicationContext(target: MarketListing, contextRecords: SubjectContext[]) {
+  function selectApplicationContext(target: MarketListing, contextRecords: SubjectContext[], activeContext?: SubjectContext) {
+    if (activeContext && contextRecords.some((item) => item.contextId === activeContext.contextId)) {
+      if (target.visibility === "PUBLIC" || activeContext.subjectType !== "PERSONAL") {
+        return activeContext;
+      }
+    }
     if (target.visibility === "PUBLIC") {
       return contextRecords.find((item) => item.subjectType === "PERSONAL") || contextRecords[0];
     }
@@ -265,17 +318,49 @@ export function PortalPage({ mode, listingId }: { mode: PortalMode; listingId?: 
         <WorkspaceView
           account={account}
           contexts={contexts}
+          currentContext={currentContext}
           orders={orders}
           deliveries={deliveries}
           billing={billing}
           drafts={drafts}
+          walletSnapshots={walletSnapshots}
           loading={loading}
         />
       )}
-      {mode === "orders" && <OrdersView loading={loading} orders={orders} keyword={keyword} setKeyword={setKeyword} reload={loadData} />}
-      {mode === "deliveries" && <DeliveriesView loading={loading} deliveries={deliveries} />}
+      {mode === "orders" && (
+        <OrdersView
+          loading={loading}
+          orders={orders}
+          keyword={keyword}
+          setKeyword={setKeyword}
+          reload={loadData}
+          exchangeEventsByOrder={exchangeEventsByOrder}
+          settlementsByOrder={settlementsByOrder}
+        />
+      )}
+      {mode === "deliveries" && (
+        <DeliveriesView
+          loading={loading}
+          deliveries={deliveries}
+          exchangeEventsByOrder={exchangeEventsByOrder}
+          settlementsByOrder={settlementsByOrder}
+        />
+      )}
       {mode === "identity" && (
-        <IdentityView loading={loading} credentials={credentials} stsGrants={stsGrants} walletProjections={walletProjections} contexts={contexts} />
+        <IdentityView
+          loading={loading}
+          credentials={credentials}
+          stsGrants={stsGrants}
+          walletProjections={walletProjections}
+          walletSnapshots={walletSnapshots}
+          contexts={contexts}
+          currentContext={currentContext}
+          onSwitchContext={async (contextId) => {
+            const active = await portalApi.switchContext(contextId);
+            setCurrentContext(active);
+            setWalletSnapshots(await portalApi.walletSnapshots());
+          }}
+        />
       )}
       {mode === "billing" && <BillingView loading={loading} billing={billing} />}
       {mode === "drafts" && <DraftsView loading={loading} drafts={drafts} />}
@@ -497,9 +582,10 @@ function DatasetDetailView({ loading, listing, onApply }: { loading: boolean; li
               <Timeline
                 items={[
                   { dot: <SearchOutlined />, children: "公开资产名片可浏览" },
-                  { dot: <FileTextOutlined />, children: "提交申请并说明用途" },
-                  { dot: <CheckCircleOutlined />, children: "审批后获得短期访问授权" },
-                  { dot: <CloudDownloadOutlined />, children: "在用户工作台查看交付记录" }
+                  { dot: <IdcardOutlined />, children: "使用前按当前代表身份校验 DID/VC 有效性" },
+                  { dot: <FileTextOutlined />, children: listing.applyMode === "APPROVAL_REQUIRED" ? "提交申请并等待企业或平台审批" : "免人工审批，平台自动创建交换意图" },
+                  { dot: <WalletOutlined />, children: "钱包余额、冻结、分账和清结算状态以可信空间主账本为准" },
+                  { dot: <CloudDownloadOutlined />, children: "交换完成后在用户工作台查看交付和结算快照" }
                 ]}
               />
             </Card>
@@ -554,18 +640,22 @@ function renderDetailValue(value: unknown) {
 function WorkspaceView({
   account,
   contexts,
+  currentContext,
   orders,
   deliveries,
   billing,
   drafts,
+  walletSnapshots,
   loading
 }: {
   account: PlatformAccount | null;
   contexts: SubjectContext[];
+  currentContext: SubjectContext | null;
   orders: MarketOrder[];
   deliveries: MarketOrder[];
   billing: BillingRecord[];
   drafts: PortalDraft[];
+  walletSnapshots: WalletSnapshot[];
   loading: boolean;
 }) {
   if (loading) return <Skeleton active />;
@@ -580,7 +670,9 @@ function WorkspaceView({
         </div>
         <Space wrap>
           {contexts.map((item) => (
-            <Tag color="geekblue" key={item.contextId}>{`${item.displayName} · ${item.subjectType}`}</Tag>
+            <Tag color={currentContext?.contextId === item.contextId ? "green" : "geekblue"} key={item.contextId}>
+              {`${item.displayName} · ${item.subjectType}${currentContext?.contextId === item.contextId ? " · 当前" : ""}`}
+            </Tag>
           ))}
         </Space>
       </Card>
@@ -590,6 +682,22 @@ function WorkspaceView({
         <QuickStat title="账单" value={billing.length} href="/workspace/billing" icon={<WalletOutlined />} />
         <QuickStat title="资产草稿" value={drafts.length} href="/workspace/drafts" icon={<PlusOutlined />} />
       </Row>
+      <Card className="portal-card" title="当前钱包权威快照">
+        <Table
+          rowKey="snapshotId"
+          size="small"
+          pagination={false}
+          dataSource={walletSnapshots}
+          columns={[
+            { title: "主体", dataIndex: "subjectId" },
+            { title: "钱包", dataIndex: "walletId", ellipsis: true },
+            { title: "余额", render: (_, row) => `${row.balance} ${row.currency}` },
+            { title: "状态", dataIndex: "status", render: statusTag },
+            { title: "验签", dataIndex: "signatureVerified", render: statusTag },
+            { title: "采集时间", dataIndex: "capturedAt", render: formatDate }
+          ]}
+        />
+      </Card>
       <Card className="portal-card" title="下一步建议">
         <Timeline
           items={[
@@ -623,21 +731,47 @@ function LoginRequiredView({ next }: { next: string }) {
   );
 }
 
-function OrdersView({ loading, orders, keyword, setKeyword, reload }: { loading: boolean; orders: MarketOrder[]; keyword: string; setKeyword: (value: string) => void; reload: () => void }) {
+function OrdersView({
+  loading,
+  orders,
+  keyword,
+  setKeyword,
+  reload,
+  exchangeEventsByOrder,
+  settlementsByOrder
+}: {
+  loading: boolean;
+  orders: MarketOrder[];
+  keyword: string;
+  setKeyword: (value: string) => void;
+  reload: () => void;
+  exchangeEventsByOrder: Record<string, ExchangeStatusEvent[]>;
+  settlementsByOrder: Record<string, SettlementSnapshot[]>;
+}) {
   return (
     <Space direction="vertical" size={18} className="portal-stack">
       <PageTitle title="我的订单" subtitle="查看资产申请、审批、交换和短期授权状态。" />
       <Input.Search value={keyword} onChange={(event) => setKeyword(event.target.value)} onSearch={reload} placeholder="搜索订单或资产" allowClear />
-      <Table rowKey="orderId" loading={loading} dataSource={orders} columns={orderColumns()} />
+      <Table rowKey="orderId" loading={loading} dataSource={orders} columns={orderColumns(false, exchangeEventsByOrder, settlementsByOrder)} />
     </Space>
   );
 }
 
-function DeliveriesView({ loading, deliveries }: { loading: boolean; deliveries: MarketOrder[] }) {
+function DeliveriesView({
+  loading,
+  deliveries,
+  exchangeEventsByOrder,
+  settlementsByOrder
+}: {
+  loading: boolean;
+  deliveries: MarketOrder[];
+  exchangeEventsByOrder: Record<string, ExchangeStatusEvent[]>;
+  settlementsByOrder: Record<string, SettlementSnapshot[]>;
+}) {
   return (
     <Space direction="vertical" size={18} className="portal-stack">
       <PageTitle title="交付记录" subtitle="查看已完成或进行中的数据资产使用记录。" />
-      <Table rowKey="orderId" loading={loading} dataSource={deliveries} columns={orderColumns(true)} />
+      <Table rowKey="orderId" loading={loading} dataSource={deliveries} columns={orderColumns(true, exchangeEventsByOrder, settlementsByOrder)} />
     </Space>
   );
 }
@@ -647,13 +781,19 @@ function IdentityView({
   credentials,
   stsGrants,
   walletProjections,
-  contexts
+  walletSnapshots,
+  contexts,
+  currentContext,
+  onSwitchContext
 }: {
   loading: boolean;
   credentials: CredentialSnapshot[];
   stsGrants: StsGrantSnapshot[];
   walletProjections: WalletProjection[];
+  walletSnapshots: WalletSnapshot[];
   contexts: SubjectContext[];
+  currentContext: SubjectContext | null;
+  onSwitchContext: (contextId: string) => Promise<void>;
 }) {
   return (
     <Space direction="vertical" size={18} className="portal-stack">
@@ -671,7 +811,12 @@ function IdentityView({
               <div className="identity-chip" key={item.contextId}>
                 <BankOutlined />
                 <span>{item.displayName}</span>
-                <Tag>{item.subjectType}</Tag>
+                <Tag color={currentContext?.contextId === item.contextId ? "green" : "default"}>
+                  {currentContext?.contextId === item.contextId ? "当前" : item.subjectType}
+                </Tag>
+                {currentContext?.contextId !== item.contextId && (
+                  <Button size="small" onClick={() => onSwitchContext(item.contextId)}>切换</Button>
+                )}
               </div>
             ))}
           </Card>
@@ -727,6 +872,21 @@ function IdentityView({
             { title: "状态", dataIndex: "walletStatus", render: statusTag },
             { title: "余额投影", dataIndex: "balance", render: (value, row) => `${value} ${row.currency}` },
             { title: "清结算说明", dataIndex: "settlementStatus", render: statusTag }
+          ]}
+        />
+      </Card>
+      <Card className="portal-card" title="可信空间钱包快照">
+        <Table
+          rowKey="snapshotId"
+          loading={loading}
+          dataSource={walletSnapshots}
+          columns={[
+            { title: "主体", dataIndex: "subjectId" },
+            { title: "钱包", dataIndex: "walletId", ellipsis: true },
+            { title: "余额", render: (_, row) => `${row.balance} ${row.currency}` },
+            { title: "状态", dataIndex: "status", render: statusTag },
+            { title: "验签", dataIndex: "signatureVerified", render: statusTag },
+            { title: "采集", dataIndex: "capturedAt", render: formatDate }
           ]}
         />
       </Card>
@@ -947,13 +1107,36 @@ function QuickStat({ title, value, href, icon }: { title: string; value: number;
   );
 }
 
-function orderColumns(delivery = false): ColumnsType<MarketOrder> {
+function orderColumns(
+  delivery = false,
+  exchangeEventsByOrder: Record<string, ExchangeStatusEvent[]> = {},
+  settlementsByOrder: Record<string, SettlementSnapshot[]> = {}
+): ColumnsType<MarketOrder> {
   return [
     { title: delivery ? "交付资产" : "申请资产", dataIndex: "assetTitle", render: (text, row) => <Entity title={text} subtitle={row.orderId} /> },
     { title: "Provider", dataIndex: "providerOrgId", render: tag },
     { title: "用途", dataIndex: "usagePurpose" },
     { title: "审批", dataIndex: "approvalStatus", render: statusTag },
-    { title: "交换", dataIndex: "exchangeStatus", render: statusTag },
+    {
+      title: "交换",
+      dataIndex: "exchangeStatus",
+      render: (value, row) => {
+        const latest = exchangeEventsByOrder[row.orderId]?.[0];
+        return (
+          <Space direction="vertical" size={2}>
+            {statusTag(latest?.exchangeStatus || value)}
+            {latest && <Typography.Text type="secondary">{latest.signatureVerificationStatus || latest.signatureVerified || "未验签"}</Typography.Text>}
+          </Space>
+        );
+      }
+    },
+    {
+      title: "清结算",
+      render: (_, row) => {
+        const latest = settlementsByOrder[row.orderId]?.[0];
+        return latest ? statusTag(latest.status) : statusTag(row.billingStatus);
+      }
+    },
     { title: "STS", dataIndex: "stsGrantId", render: (value) => (value ? <Tag color="blue">已授权</Tag> : <Tag>待授权</Tag>) },
     { title: "更新时间", dataIndex: "updatedAt", render: formatDate }
   ];

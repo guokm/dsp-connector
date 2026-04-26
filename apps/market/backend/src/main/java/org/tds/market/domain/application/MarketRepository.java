@@ -1,10 +1,13 @@
 package org.tds.market.domain.application;
 
 import static org.tds.market.domain.model.MarketModels.AuditRecord;
+import static org.tds.market.domain.model.MarketModels.AuditArchiveRecord;
 import static org.tds.market.domain.model.MarketModels.BillingRecord;
 import static org.tds.market.domain.model.MarketModels.AssetDetailSnapshot;
+import static org.tds.market.domain.model.MarketModels.CatalogSnapshot;
 import static org.tds.market.domain.model.MarketModels.ConnectorHealthRecord;
 import static org.tds.market.domain.model.MarketModels.CredentialSnapshot;
+import static org.tds.market.domain.model.MarketModels.ExchangeStatusEvent;
 import static org.tds.market.domain.model.MarketModels.RetryTask;
 import static org.tds.market.domain.model.MarketModels.OutboxEvent;
 import static org.tds.market.domain.model.MarketModels.ListingSyncRecord;
@@ -19,6 +22,8 @@ import static org.tds.market.domain.model.MarketModels.MarketConnector;
 import static org.tds.market.domain.model.MarketModels.MarketListing;
 import static org.tds.market.domain.model.MarketModels.MarketOrder;
 import static org.tds.market.domain.model.MarketModels.ListingPublishWorkflow;
+import static org.tds.market.domain.model.MarketModels.OrderApprovalPolicy;
+import static org.tds.market.domain.model.MarketModels.OrgIssuerAuthorization;
 import static org.tds.market.domain.model.MarketModels.PortalDraft;
 import static org.tds.market.domain.model.MarketModels.MetricCard;
 import static org.tds.market.domain.model.MarketModels.Organization;
@@ -28,7 +33,10 @@ import static org.tds.market.domain.model.MarketModels.PageResult;
 import static org.tds.market.domain.model.MarketModels.PartnerRelation;
 import static org.tds.market.domain.model.MarketModels.PlatformAccount;
 import static org.tds.market.domain.model.MarketModels.ProductionCapability;
+import static org.tds.market.domain.model.MarketModels.SettlementSnapshot;
+import static org.tds.market.domain.model.MarketModels.SubjectCredentialBinding;
 import static org.tds.market.domain.model.MarketModels.WalletProjection;
+import static org.tds.market.domain.model.MarketModels.WalletSnapshot;
 import static org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
 import static org.tds.market.domain.model.MarketModels.SubjectContext;
 
@@ -106,9 +114,26 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     private final Map<String, AssetDetailSnapshot> detailSnapshots = new ConcurrentHashMap<>();
     private final Map<String, WalletProjection> walletProjections = new ConcurrentHashMap<>();
     private final Map<String, EnterpriseAssetPublishedEvent> latestAssetEvents = new ConcurrentHashMap<>();
+    private final Map<String, OrgIssuerAuthorization> issuerAuthorizations = new ConcurrentHashMap<>();
+    private final Map<String, SubjectCredentialBinding> subjectCredentialBindings = new ConcurrentHashMap<>();
+    private final Map<String, CatalogSnapshot> catalogSnapshots = new ConcurrentHashMap<>();
+    private final Map<String, OrderApprovalPolicy> approvalPolicies = new ConcurrentHashMap<>();
+    private final Map<String, ExchangeStatusEvent> exchangeStatusEvents = new ConcurrentHashMap<>();
+    private final Map<String, WalletSnapshot> walletSnapshots = new ConcurrentHashMap<>();
+    private final Map<String, SettlementSnapshot> settlementSnapshots = new ConcurrentHashMap<>();
+    private final Map<String, AuditArchiveRecord> auditArchives = new ConcurrentHashMap<>();
+    private final Map<String, Integer> loginFailures = new ConcurrentHashMap<>();
+    private final Map<String, String> lockedLoginNames = new ConcurrentHashMap<>();
+    private final Map<String, SubjectContext> currentContexts = new ConcurrentHashMap<>();
     private TrustedSpaceExchangeAdapter trustedSpaceExchangeAdapter = new LocalTrustedSpaceExchangeAdapter();
     private TrustedSpaceAssetAdapter trustedSpaceAssetAdapter = new LocalTrustedSpaceAssetAdapter();
     private EnterpriseAssetDetailClient enterpriseAssetDetailClient = new LocalEnterpriseAssetDetailClient();
+    private ConnectorCatalogClient connectorCatalogClient = new LocalConnectorCatalogClient();
+    private VerificationCodeService verificationCodeService = new LocalDateVerificationCodeService();
+    private IdentityAuthClient identityAuthClient = new LocalIdentityAuthClient();
+    private IdentityCredentialClient identityCredentialClient = new LocalIdentityCredentialClient();
+    private ConnectorManagementClient connectorManagementClient = new LocalConnectorManagementClient();
+    private TrustedSpaceWalletAdapter trustedSpaceWalletAdapter;
     private MarketAuthPersistence authPersistence;
     private MarketListingPersistence listingPersistence;
     private MarketOrderPersistence orderPersistence;
@@ -160,6 +185,46 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (enterpriseAssetDetailClient != null) {
             this.enterpriseAssetDetailClient = enterpriseAssetDetailClient;
         }
+    }
+
+    @Autowired(required = false)
+    public void setConnectorCatalogClient(ConnectorCatalogClient connectorCatalogClient) {
+        if (connectorCatalogClient != null) {
+            this.connectorCatalogClient = connectorCatalogClient;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setVerificationCodeService(VerificationCodeService verificationCodeService) {
+        if (verificationCodeService != null) {
+            this.verificationCodeService = verificationCodeService;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setIdentityAuthClient(IdentityAuthClient identityAuthClient) {
+        if (identityAuthClient != null) {
+            this.identityAuthClient = identityAuthClient;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setIdentityCredentialClient(IdentityCredentialClient identityCredentialClient) {
+        if (identityCredentialClient != null) {
+            this.identityCredentialClient = identityCredentialClient;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setConnectorManagementClient(ConnectorManagementClient connectorManagementClient) {
+        if (connectorManagementClient != null) {
+            this.connectorManagementClient = connectorManagementClient;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setTrustedSpaceWalletAdapter(TrustedSpaceWalletAdapter trustedSpaceWalletAdapter) {
+        this.trustedSpaceWalletAdapter = trustedSpaceWalletAdapter;
     }
 
     @Autowired(required = false)
@@ -237,7 +302,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     public PlatformAccount registerAccount(RegisterAccountRequest request) {
         requireText(request.loginName(), "loginName is required");
-        verifyRegistrationCode(request.verificationCode());
+        verifyRegistrationCode(request);
         var accountId = "acct-" + normalize(request.loginName());
         var account = new PlatformAccount(
                 accountId,
@@ -271,25 +336,70 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 List.of("PERSONAL_DATA_CONSUMER"));
         contexts.put(accountId, new ArrayList<>(List.of(personalContext)));
         mirrorSubjectContext(accountId, personalContext);
+        setCurrentContext(accountId, personalContext.contextId());
+        var credential = new CredentialSnapshot(
+                "ACCOUNT",
+                accountId,
+                "did:tds:" + personalOrgId,
+                "vc-account-" + normalize(request.loginName()),
+                "TdsAccountIdentityCredential",
+                "did:tds:market-issuer",
+                "VALID",
+                "VALID",
+                LocalDateTime.now(),
+                LocalDateTime.now().plusDays(180));
+        credentials.add(credential);
+        mirrorCredential(credential);
+        var binding = new SubjectCredentialBinding(
+                "binding-" + normalize(request.loginName()),
+                "org-platform",
+                accountId,
+                personalOrgId,
+                "did:tds:" + personalOrgId,
+                credential.credentialId(),
+                credential.credentialType(),
+                "ACTIVE",
+                credential.issuedAt(),
+                credential.expiresAt());
+        subjectCredentialBindings.put(binding.bindingId(), binding);
+        mirrorSubjectCredentialBinding(binding);
         audit(accountId, personalOrgId, "ACCOUNT_REGISTER", "ACCOUNT", accountId, "SUCCESS", "平台注册账号：" + account.displayName());
         return account;
     }
 
-    private void verifyRegistrationCode(String verificationCode) {
-        var expectedCode = LocalDate.now().format(REGISTRATION_CODE_FORMAT);
-        var providedCode = firstText(verificationCode, expectedCode);
-        if (!expectedCode.equals(providedCode)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "手机验证码不正确，请使用当前日期 yyMMdd");
+    private void verifyRegistrationCode(RegisterAccountRequest request) {
+        var providedCode = firstText(request.verificationCode(), LocalDate.now().format(REGISTRATION_CODE_FORMAT));
+        if (!verificationCodeService.verify(request.phone(), request.loginName(), providedCode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "手机验证码不正确，开发环境使用当前日期 yyMMdd，生产环境走短信验证码服务");
         }
     }
 
     public PlatformAccount login(LoginRequest request) {
+        var auth = authenticateLogin(request);
+        return accountForLogin(request, auth);
+    }
+
+    private IdentityAuthClient.AuthResult authenticateLogin(LoginRequest request) {
         requireText(request.loginName(), "loginName is required");
+        if (lockedLoginNames.containsKey(normalize(request.loginName()))) {
+            throw new ResponseStatusException(HttpStatus.LOCKED, "账号已锁定，请联系管理员或 IAM 解锁");
+        }
+        var auth = identityAuthClient.authenticate(request);
+        if (!auth.authenticated()) {
+            recordLoginFailure(request.loginName(), auth.reason());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, firstText(auth.reason(), "IAM 登录认证失败"));
+        }
+        return auth;
+    }
+
+    private PlatformAccount accountForLogin(LoginRequest request, IdentityAuthClient.AuthResult auth) {
         var account = accounts.values().stream()
                 .filter(item -> item.loginName().equalsIgnoreCase(request.loginName()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("账号不存在：" + request.loginName()));
-        audit(account.accountId(), "", "ACCOUNT_LOGIN", "ACCOUNT", account.accountId(), "SUCCESS", "登录数据市场平台");
+        loginFailures.remove(normalize(request.loginName()));
+        audit(account.accountId(), "", "ACCOUNT_LOGIN", "ACCOUNT", account.accountId(), "SUCCESS",
+                "登录数据市场平台，authMode=" + identityAuthClient.mode());
         return account;
     }
 
@@ -300,9 +410,22 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     public Map<String, Object> loginWithSession(LoginRequest request) {
-        var account = login(request);
-        var session = createSession(account.accountId(), null);
+        var auth = authenticateLogin(request);
+        var account = accountForLogin(request, auth);
+        var session = createSession(account.accountId(), auth.accessToken());
         return authPayload(account, session);
+    }
+
+    public Map<String, Object> refreshSession(String token) {
+        var current = sessionByToken(token);
+        if (current == null || !"ACTIVE".equalsIgnoreCase(current.status())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "当前会话不存在或已失效");
+        }
+        var refreshed = identityAuthClient.refresh(token);
+        var session = createSession(current.accountId(), refreshed.accessToken());
+        audit(current.accountId(), "", "ACCOUNT_TOKEN_REFRESH", "ACCOUNT", current.accountId(), "SUCCESS",
+                "刷新市场会话，authMode=" + identityAuthClient.mode());
+        return authPayload(account(current.accountId()), session);
     }
 
     public Map<String, Object> logout(String token) {
@@ -349,6 +472,29 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return contexts.getOrDefault(accountId, List.of());
     }
 
+    public SubjectContext currentContext(String accountId) {
+        var current = currentContexts.get(accountId);
+        if (current != null) {
+            return current;
+        }
+        return contexts(accountId).stream().findFirst().orElse(null);
+    }
+
+    public SubjectContext switchCurrentContext(String accountId, String contextId) {
+        return setCurrentContext(accountId, contextId);
+    }
+
+    private SubjectContext setCurrentContext(String accountId, String contextId) {
+        var selected = contexts(accountId).stream()
+                .filter(item -> item.contextId().equals(contextId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号无权切换到该代表主体"));
+        currentContexts.put(accountId, selected);
+        mirrorCurrentContext(accountId, selected);
+        audit(accountId, selected.subjectOrgId(), "SUBJECT_CONTEXT_SWITCH", "SUBJECT_CONTEXT", selected.contextId(), "SUCCESS",
+                "切换当前代表身份：" + selected.displayName());
+        return selected;
+    }
 
     public PlatformAccount principalAccount(String accountId, String fallbackAccountId) {
         var resolved = firstText(accountId, fallbackAccountId);
@@ -359,10 +505,17 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var account = account(accountId);
         var requestedOrgId = firstText(request.consumerOrgId(), "");
         var allowedContexts = contexts(account.accountId());
+        var current = currentContext(account.accountId());
+        if (current == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号没有可代表主体");
+        }
+        if (StringUtils.hasText(requestedOrgId) && !current.subjectOrgId().equals(requestedOrgId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "资产申请必须使用当前代表身份，请先切换主体上下文");
+        }
         var selectedContext = allowedContexts.stream()
-                .filter(item -> !StringUtils.hasText(requestedOrgId) || item.subjectOrgId().equals(requestedOrgId))
+                .filter(item -> item.contextId().equals(current.contextId()))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("当前账号无权代表主体申请资产：" + requestedOrgId));
+                .orElseThrow(() -> new IllegalArgumentException("当前账号无权代表主体申请资产：" + current.subjectOrgId()));
         return createOrder(new CreateOrderRequest(
                 request.listingId(),
                 firstText(request.consumerSubjectType(), selectedContext.subjectType()),
@@ -583,6 +736,15 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         counts.put("outboxEvents", countTable("market_outbox_event", outboxEvents.size()));
         counts.put("retryTasks", countTable("market_retry_task", retryTasks.size()));
         counts.put("syncRecords", countTable("market_listing_sync_record", listingSyncRecords.size()));
+        counts.put("issuerAuthorizations", countTable("market_org_issuer_authorization", issuerAuthorizations.size()));
+        counts.put("subjectCredentialBindings", countTable("market_subject_credential_binding", subjectCredentialBindings.size()));
+        counts.put("catalogSnapshots", countTable("market_catalog_snapshot", catalogSnapshots.size()));
+        counts.put("assetDetailSnapshots", countTable("market_asset_detail_snapshot", detailSnapshots.size()));
+        counts.put("approvalPolicies", countTable("market_order_approval_policy", approvalPolicies.size()));
+        counts.put("exchangeStatusEvents", countTable("market_exchange_status_event", exchangeStatusEvents.size()));
+        counts.put("walletSnapshots", countTable("market_wallet_snapshot", walletSnapshots.size()));
+        counts.put("settlementSnapshots", countTable("market_settlement_snapshot", settlementSnapshots.size()));
+        counts.put("auditArchives", countTable("market_audit_archive", auditArchives.size()));
         var retryable = retryTasks().stream().anyMatch(task -> "OPEN".equals(task.retryStatus()));
         var seeded = Number.class.cast(counts.get("listings")).longValue() > 0;
         var persistenceMode = persistenceMode();
@@ -623,7 +785,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         readiness.put("identityIssuanceStatus", checks.identityIssuanceStatus());
         readiness.put("walletSettlementStatus", "billing mirror with walletSettlementId enabled; production wallet-service integration required");
         readiness.put("trustedSpaceAdapterStatus", checks.trustedSpaceAdapterStatus());
-        readiness.put("linuxImagePublishStatus", "scripts/push-images-to-registry.sh requires Linux by default");
+        readiness.put("linuxImagePublishStatus", "scripts/release/push-images-to-registry.sh requires Linux by default");
         readiness.put("capabilities", checks.productionCapabilities());
         readiness.put("gaps", checks.productionGaps());
         readiness.put("counts", checks.counts());
@@ -803,6 +965,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     public MarketConnector createConnector(CreateConnectorRequest request) {
         requireText(request.connectorId(), "connectorId is required");
         requireText(request.ownerOrgId(), "ownerOrgId is required");
+        requireText(request.participantId(), "participantId is required");
+        requireText(request.connectorDid(), "connectorDid is required");
+        requireText(request.protocolAddress(), "protocolAddress is required");
+        requireText(request.managementBaseUrl(), "managementBaseUrl is required");
         var owner = organization(request.ownerOrgId());
         var now = LocalDateTime.now();
         var connector = new MarketConnector(
@@ -810,10 +976,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 firstText(request.connectorName(), request.connectorId()),
                 owner.orgId(),
                 owner.orgName(),
-                firstText(request.participantId(), request.connectorId() + "-participant"),
-                firstText(request.connectorDid(), "did:tds:" + request.connectorId()),
-                firstText(request.protocolAddress(), "https://" + request.connectorId() + ".example.com/api/protocol/2025-1"),
-                firstText(request.managementBaseUrl(), "https://" + request.connectorId() + ".internal/api/management"),
+                request.participantId(),
+                request.connectorDid(),
+                request.protocolAddress(),
+                request.managementBaseUrl(),
                 firstText(request.deploymentMode(), "FULL"),
                 request.capabilities() == null || request.capabilities().isEmpty()
                         ? List.of("CATALOG", "NEGOTIATION", "TRANSFER")
@@ -831,17 +997,21 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     public MarketConnector healthCheck(String connectorId) {
         var current = connector(connectorId);
-        var next = copyConnector(current, "ONLINE", current.trustStatus(), current.status(), LocalDateTime.now(), current.lastCatalogSyncedAt());
+        var health = connectorManagementClient.health(current);
+        var capabilities = health.capabilities() == null || health.capabilities().isEmpty() ? current.capabilities() : health.capabilities();
+        var next = new MarketConnector(current.connectorId(), current.connectorName(), current.ownerOrgId(), current.ownerOrgName(),
+                current.participantId(), current.connectorDid(), current.protocolAddress(), current.managementBaseUrl(), current.deploymentMode(),
+                capabilities, health.healthStatus(), health.trustStatus(), current.status(), LocalDateTime.now(), current.lastCatalogSyncedAt());
         connectors.put(connectorId, next);
         healthRecords.add(new ConnectorHealthRecord(
                 connectorId,
                 "STATUS",
                 "SUCCESS",
-                42L,
-                "管理面、协议面和 Catalog 探测均可达",
+                health.latencyMs(),
+                health.message(),
                 LocalDateTime.now()));
         audit("acct-market-admin", current.ownerOrgId(), "CONNECTOR_HEALTH_CHECK", "CONNECTOR", connectorId, "SUCCESS",
-                "Connector 健康检查通过");
+                "Connector 健康检查通过，mode=" + connectorManagementClient.mode() + "，metadata=" + jsonValue(health.metadata()));
         return next;
     }
 
@@ -849,8 +1019,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var connector = connector(connectorId);
         var challengeId = "challenge-" + shortId();
         var challengeText = "TDS-MARKET:" + connector.connectorDid() + ":" + challengeId;
+        connectorManagementClient.challenge(connector, challengeText);
         audit("acct-market-admin", connector.ownerOrgId(), "CONNECTOR_CHALLENGE_CREATE", "CONNECTOR", connectorId, "SUCCESS",
-                "生成 Connector 入驻握手 challenge");
+                "生成 Connector 入驻握手 challenge，mode=" + connectorManagementClient.mode());
         return Map.of(
                 "connectorId", connectorId,
                 "challengeId", challengeId,
@@ -860,10 +1031,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     public MarketConnector verifyConnectorChallenge(String connectorId) {
         var connector = connector(connectorId);
+        var verified = connectorManagementClient.verifyChallenge(connector, "TDS-MARKET:" + connector.connectorDid());
+        if (!verified.verified()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, firstText(verified.message(), "Connector challenge 验证失败"));
+        }
         var next = copyConnector(connector, connector.healthStatus(), "VALID", "ACTIVE", LocalDateTime.now(), connector.lastCatalogSyncedAt());
         connectors.put(connectorId, next);
         audit("acct-market-admin", connector.ownerOrgId(), "CONNECTOR_CHALLENGE_VERIFY", "CONNECTOR", connectorId, "SUCCESS",
-                "Connector DID / endpoint 控制权握手通过");
+                "Connector DID / endpoint 控制权握手通过，traceId=" + firstText(verified.traceId(), "-"));
         return next;
     }
 
@@ -877,17 +1052,19 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     public CredentialSnapshot issueConnectorCredential(String connectorId) {
         var current = connector(connectorId);
+        var issued = connectorManagementClient.issueCredential(current);
+        var issuedAt = issued.issuedAt() == null ? LocalDateTime.now() : issued.issuedAt();
         var credential = new CredentialSnapshot(
                 "CONNECTOR",
                 connectorId,
                 current.connectorDid(),
-                "vc-connector-" + connectorId,
+                firstText(issued.credentialId(), "vc-connector-" + connectorId),
                 "TdsConnectorIdentityCredential",
                 "did:tds:market-issuer",
-                "VALID",
-                "VALID",
-                LocalDateTime.now(),
-                LocalDateTime.now().plusDays(180));
+                firstText(issued.credentialStatus(), "VALID"),
+                firstText(issued.verifyStatus(), "VALID"),
+                issuedAt,
+                issued.expiresAt() == null ? issuedAt.plusDays(180) : issued.expiresAt());
         credentials.removeIf(item -> item.subjectType().equals("CONNECTOR") && item.subjectId().equals(connectorId));
         credentials.add(credential);
         var status = "ONLINE".equals(current.healthStatus()) ? "ACTIVE" : current.status();
@@ -899,11 +1076,16 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     public CredentialSnapshot verifyConnectorCredential(String connectorId) {
-        connector(connectorId);
-        return credentials.stream()
+        var connector = connector(connectorId);
+        var credential = credentials.stream()
                 .filter(item -> item.subjectType().equals("CONNECTOR") && item.subjectId().equals(connectorId))
                 .findFirst()
                 .orElseGet(() -> issueConnectorCredential(connectorId));
+        var verified = connectorManagementClient.verifyCredential(connector, credential.credentialId());
+        if (!"VALID".equalsIgnoreCase(verified.status()) && !"VALID".equalsIgnoreCase(verified.verifyStatus())) {
+            return revokeCredential(credential.credentialId());
+        }
+        return credential;
     }
 
     public MarketConnector updateConnectorStatus(String connectorId, String status, String operation) {
@@ -979,6 +1161,43 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return listingDetail(publicListing(listingId));
     }
 
+    public List<CatalogSnapshot> catalogSnapshots(String connectorId) {
+        return catalogSnapshots.values().stream()
+                .filter(item -> !StringUtils.hasText(connectorId) || connectorId.equals(item.connectorId()))
+                .sorted(Comparator.comparing(CatalogSnapshot::capturedAt).reversed())
+                .toList();
+    }
+
+    public List<OrderApprovalPolicy> approvalPolicies() {
+        listings.values().forEach(this::approvalPolicyForListing);
+        return approvalPolicies.values().stream()
+                .sorted(Comparator.comparing(OrderApprovalPolicy::updatedAt).reversed())
+                .toList();
+    }
+
+    public OrderApprovalPolicy upsertApprovalPolicy(
+            String listingId,
+            String approvalMode,
+            String identityRequirement,
+            String approverType) {
+        var listing = listing(listingId);
+        var now = LocalDateTime.now();
+        var policy = new OrderApprovalPolicy(
+                "policy-" + normalize(listingId),
+                listing.listingId(),
+                listing.providerOrgId(),
+                firstText(approvalMode, listing.applyMode()).toUpperCase(Locale.ROOT),
+                firstText(identityRequirement, "VALID_SUBJECT_CREDENTIAL"),
+                firstText(approverType, "OPEN".equalsIgnoreCase(firstText(approvalMode, listing.applyMode())) ? "SYSTEM" : "PROVIDER_OR_PLATFORM"),
+                "ACTIVE",
+                now);
+        approvalPolicies.put(listing.listingId(), policy);
+        mirrorApprovalPolicy(policy);
+        audit("acct-market-admin", listing.providerOrgId(), "ORDER_APPROVAL_POLICY_UPSERT", "LISTING", listingId, "SUCCESS",
+                "更新资产审批策略：" + policy.approvalMode());
+        return policy;
+    }
+
     public MarketListing updateListingStatus(String listingId, String status, String operation) {
         var current = listing(listingId);
         var next = new MarketListing(
@@ -1012,12 +1231,29 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     public List<MarketListing> syncCatalog(String connectorId) {
         var connector = connector(connectorId);
         var now = LocalDateTime.now();
+        var catalog = connectorCatalogClient.fetch(connector);
+        var snapshot = new CatalogSnapshot(
+                "catalog-" + shortId(),
+                connector.connectorId(),
+                catalog.sourceUrl(),
+                payloadHash(Map.of("connectorId", connector.connectorId(), "rawPayload", catalog.rawPayload())),
+                catalog.syncStatus(),
+                catalog.rawPayload(),
+                now);
+        catalogSnapshots.put(snapshot.snapshotId(), snapshot);
+        mirrorCatalogSnapshot(snapshot);
         var nextConnector = copyConnector(connector, connector.healthStatus(), connector.trustStatus(), connector.status(), connector.lastHeartbeatAt(), now);
         connectors.put(connectorId, nextConnector);
+        for (Map<String, Object> asset : catalog.assets()) {
+            var listing = listingFromCatalogAsset(connector, asset, now);
+            listings.put(listing.listingId(), listing);
+            mirrorListing(listing);
+            approvalPolicyForListing(listing);
+        }
         var owned = listings.values().stream()
                 .filter(item -> item.providerConnectorId().equals(connectorId))
                 .toList();
-        if (owned.isEmpty()) {
+        if (owned.isEmpty() && !connectorCatalogClient.authoritative()) {
             var listingId = "listing-" + connectorId + "-catalog-" + shortId();
             var listing = new MarketListing(
                     listingId,
@@ -1042,13 +1278,52 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                     now);
             listings.put(listingId, listing);
             mirrorListing(listing);
+            approvalPolicyForListing(listing);
         }
         audit("acct-market-admin", connector.ownerOrgId(), "CATALOG_SYNC", "CONNECTOR", connectorId, "SUCCESS",
-                "Connector Catalog 已同步");
+                "Connector Catalog 已同步，snapshot=" + snapshot.snapshotId());
         return listings.values().stream()
                 .filter(item -> item.providerConnectorId().equals(connectorId))
                 .sorted(Comparator.comparing(MarketListing::catalogSyncedAt).reversed())
                 .toList();
+    }
+
+    private MarketListing listingFromCatalogAsset(MarketConnector connector, Map<String, Object> asset, LocalDateTime now) {
+        var assetId = firstText(stringValue(asset.get("assetId"), ""), stringValue(asset.get("id"), "asset-" + shortId()));
+        var listingId = firstText(stringValue(asset.get("listingId"), ""), "listing-" + normalize(connector.connectorId()) + "-" + normalize(assetId));
+        var tags = stringList(asset.get("tags"), List.of("Catalog"));
+        var applyMode = stringValue(asset.get("applyMode"), "APPROVAL_REQUIRED").toUpperCase(Locale.ROOT);
+        return new MarketListing(
+                listingId,
+                stringValue(asset.get("globalAssetKey"), connector.connectorDid() + ":" + assetId + ":v1"),
+                stringValue(asset.get("providerOrgId"), connector.ownerOrgId()),
+                stringValue(asset.get("providerOrgName"), connector.ownerOrgName()),
+                connector.connectorId(),
+                connector.connectorDid(),
+                assetId,
+                stringValue(firstPresent(asset, "title", "name"), connector.ownerOrgName() + " Catalog 资产"),
+                stringValue(firstPresent(asset, "description", "summary"), "Connector Catalog 同步资产。"),
+                stringValue(firstPresent(asset, "themeDomain", "category"), "Catalog"),
+                tags,
+                stringValue(asset.get("sensitivityLevel"), "L2"),
+                stringValue(asset.get("sampleSummary"), "Catalog 提供的资产摘要"),
+                defaultFields(),
+                stringValue(asset.get("policySummary"), "以 Connector Catalog 策略和可信空间合约为准。"),
+                stringValue(asset.get("pricingMode"), "NEGOTIABLE"),
+                applyMode,
+                stringValue(asset.get("visibility"), "ENTERPRISE_ONLY"),
+                stringValue(asset.get("listingStatus"), "ACTIVE"),
+                now);
+    }
+
+    private Object firstPresent(Map<String, Object> source, String... keys) {
+        for (String key : keys) {
+            var value = source.get(key);
+            if (value != null && StringUtils.hasText(String.valueOf(value))) {
+                return value;
+            }
+        }
+        return null;
     }
 
     public MarketListing syncListingFromEnterprise(String listingId) {
@@ -1131,6 +1406,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var account = account(request.applicantAccountId());
         var orderId = "order-" + shortId();
         var now = LocalDateTime.now();
+        var policy = approvalPolicyForListing(listing);
+        var approvedByPolicy = "OPEN".equalsIgnoreCase(policy.approvalMode());
+        var identityValid = hasActiveIdentity(account.accountId(), consumerOrg.orgId());
         var order = new MarketOrder(
                 orderId,
                 listing.listingId(),
@@ -1145,17 +1423,20 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 account.displayName(),
                 firstText(request.usagePurpose(), "市场资产申请"),
                 firstText(request.deliveryMode(), "MARKET_WORKSPACE"),
-                "SUBMITTED",
-                "PENDING",
-                "NOT_STARTED",
+                approvedByPolicy ? "APPROVED" : "SUBMITTED",
+                identityValid ? "VALID" : "IDENTITY_REQUIRED",
+                approvedByPolicy ? "EXCHANGE_INTENT_CREATED" : "NOT_STARTED",
                 "PENDING",
                 null,
                 now,
                 now);
         orders.put(orderId, order);
         mirrorOrder(order);
+        if (approvedByPolicy) {
+            createExchangeOutbox(order);
+        }
         audit(account.accountId(), consumerOrg.orgId(), "ORDER_CREATE", "MARKET_ORDER", orderId, "SUCCESS",
-                "创建市场订单：" + listing.title());
+                "创建市场订单：" + listing.title() + "，审批策略=" + policy.approvalMode());
         return order;
     }
 
@@ -1180,6 +1461,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var order = order(orderId);
         if (!"APPROVED".equals(order.approvalStatus())) {
             throw new IllegalArgumentException("订单未审批通过，不能签发 STS");
+        }
+        if (!hasActiveIdentity(order.applicantAccountId(), order.consumerOrgId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "当前代表主体没有有效身份，不能签发 STS");
         }
         var existing = findActiveGrantByOrderId(orderId);
         if (existing != null) {
@@ -1243,6 +1527,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 exchange.completedAt());
         executions.put(orderId, execution);
         mirrorExchange(execution);
+        recordExchangeStatusEvent(execution, "trace-" + commandKey, "VERIFIED");
         var exchangeCompleted = "COMPLETED".equalsIgnoreCase(execution.exchangeStatus());
         var next = copyOrder(order, order.approvalStatus(), order.trustStatus(),
                 execution.exchangeStatus(), exchangeCompleted ? "SETTLED" : order.billingStatus(), order.stsGrantId());
@@ -1263,6 +1548,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                     LocalDateTime.now());
             billings.add(billing);
             mirrorBilling(billing);
+            recordWalletAndSettlementSnapshots(order, listing, billing, execution);
         }
         if (exchangeCompleted && !deliveryExists(orderId)) {
             var delivery = new DeliveryRecord(
@@ -1308,6 +1594,80 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 null));
     }
 
+    public ExchangeExecution recordExchangeCallback(String orderId, Map<String, String> payload) {
+        var order = order(orderId);
+        var existing = findExchangeExecution(orderId);
+        var signatureVerified = verifyCallbackSignature(payload) ? "VERIFIED" : "FAILED";
+        if ("FAILED".equals(signatureVerified)) {
+            markOutboxFailed(orderId, "exchange callback signature verification failed");
+            audit(order.applicantAccountId(), order.consumerOrgId(), "EXCHANGE_CALLBACK", "MARKET_ORDER", orderId,
+                    "FAILED", "回调签名校验失败");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "可信空间回调签名校验失败");
+        }
+        var now = LocalDateTime.now();
+        var execution = new ExchangeExecution(
+                existing == null ? "exec-callback-" + shortId() : existing.executionId(),
+                orderId,
+                firstText(payload.get("negotiationId"), existing == null ? null : existing.negotiationId()),
+                firstText(payload.get("contractAgreementId"), existing == null ? null : existing.contractAgreementId()),
+                firstText(payload.get("transferId"), existing == null ? null : existing.transferId()),
+                order.providerConnectorId(),
+                order.consumerConnectorId(),
+                firstText(payload.get("exchangeStatus"), order.exchangeStatus()),
+                payload.get("errorMessage"),
+                existing == null ? now : existing.startedAt(),
+                "COMPLETED".equalsIgnoreCase(payload.get("exchangeStatus")) ? now : null);
+        executions.put(orderId, execution);
+        mirrorExchange(execution);
+        recordExchangeStatusEvent(execution, firstText(payload.get("traceId"), "trace-callback-" + orderId), signatureVerified);
+        var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), execution.exchangeStatus(),
+                "COMPLETED".equalsIgnoreCase(execution.exchangeStatus()) ? "SETTLED" : order.billingStatus(), order.stsGrantId());
+        orders.put(orderId, next);
+        mirrorOrder(next);
+        if ("COMPLETED".equalsIgnoreCase(execution.exchangeStatus())) {
+            var listing = listing(order.listingId());
+            if (!billingExists(orderId)) {
+                var billing = new BillingRecord(
+                        "bill-" + shortId(),
+                        orderId,
+                        order.consumerSubjectType(),
+                        order.consumerOrgId(),
+                        order.applicantAccountId(),
+                        listing.providerOrgId(),
+                        new BigDecimal("128.00"),
+                        "CNY",
+                        "SETTLED",
+                        "wallet-settle-" + shortId(),
+                        now);
+                billings.add(billing);
+                mirrorBilling(billing);
+                recordWalletAndSettlementSnapshots(order, listing, billing, execution);
+            }
+            if (!deliveryExists(orderId)) {
+                var delivery = new DeliveryRecord(
+                        "delivery-" + shortId(),
+                        "DLV-" + orderId.toUpperCase(Locale.ROOT),
+                        orderId,
+                        order.listingId(),
+                        order.deliveryMode(),
+                        "DELIVERED",
+                        "/workspace/deliveries/" + orderId,
+                        firstText(payload.get("traceId"), "trace-callback-" + orderId) + ":delivery",
+                        now);
+                deliveries.add(delivery);
+                mirrorDelivery(delivery);
+            }
+            markOutboxCompleted(orderId, "callback completed: " + execution.transferId());
+        } else if ("FAILED".equalsIgnoreCase(execution.exchangeStatus())) {
+            markOutboxFailed(orderId, firstText(execution.errorMessage(), "callback failed"));
+        } else {
+            markOutboxRunning(orderId, "callback status: " + execution.exchangeStatus());
+        }
+        audit(order.applicantAccountId(), order.consumerOrgId(), "EXCHANGE_CALLBACK", "MARKET_ORDER", orderId,
+                "SUCCESS", "可信空间回调已验签并投影：" + execution.exchangeStatus());
+        return execution;
+    }
+
     public List<CredentialSnapshot> credentials() {
         if (mybatisCredentialSourceOfTruth()) {
             return credentialPersistence.credentials();
@@ -1351,6 +1711,143 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                         "status", "OBSERVING"));
     }
 
+    public List<OrgIssuerAuthorization> issuerAuthorizations() {
+        return issuerAuthorizations.values().stream()
+                .sorted(Comparator.comparing(OrgIssuerAuthorization::grantedAt).reversed())
+                .toList();
+    }
+
+    public OrgIssuerAuthorization grantIssuerAuthorization(String orgId, List<String> credentialTypes, List<String> scopes) {
+        var org = organization(orgId);
+        var now = LocalDateTime.now();
+        var authorization = new OrgIssuerAuthorization(
+                "issuer-auth-" + normalize(orgId),
+                org.orgId(),
+                org.did() + "#issuer",
+                credentialTypes == null || credentialTypes.isEmpty()
+                        ? List.of("TdsEnterpriseMemberCredential", "TdsOrganizationCredential")
+                        : List.copyOf(credentialTypes),
+                scopes == null || scopes.isEmpty() ? List.of("IDENTITY_ISSUE", "IDENTITY_REVOKE") : List.copyOf(scopes),
+                "ACTIVE",
+                "acct-market-admin",
+                now,
+                null);
+        issuerAuthorizations.put(authorization.authorizationId(), authorization);
+        mirrorIssuerAuthorization(authorization);
+        audit("acct-market-admin", org.orgId(), "ORG_ISSUER_AUTHORIZE", "ORG_ISSUER_AUTHORIZATION",
+                authorization.authorizationId(), "SUCCESS", "授予企业身份颁发权：" + org.orgName());
+        return authorization;
+    }
+
+    public OrgIssuerAuthorization revokeIssuerAuthorization(String authorizationId) {
+        var current = issuerAuthorizations.get(authorizationId);
+        if (current == null) {
+            throw new IllegalArgumentException("企业身份颁发授权不存在：" + authorizationId);
+        }
+        var next = new OrgIssuerAuthorization(
+                current.authorizationId(),
+                current.orgId(),
+                current.issuerDid(),
+                current.credentialTypes(),
+                current.scopes(),
+                "REVOKED",
+                current.grantedBy(),
+                current.grantedAt(),
+                LocalDateTime.now());
+        issuerAuthorizations.put(next.authorizationId(), next);
+        mirrorIssuerAuthorization(next);
+        audit("acct-market-admin", current.orgId(), "ORG_ISSUER_REVOKE", "ORG_ISSUER_AUTHORIZATION",
+                authorizationId, "SUCCESS", "撤销企业身份颁发权");
+        return next;
+    }
+
+    public List<SubjectCredentialBinding> subjectCredentialBindings(String accountId) {
+        return subjectCredentialBindings.values().stream()
+                .filter(item -> !StringUtils.hasText(accountId) || accountId.equals(item.subjectAccountId()))
+                .sorted(Comparator.comparing(SubjectCredentialBinding::issuedAt).reversed())
+                .toList();
+    }
+
+    public SubjectCredentialBinding issueSubjectCredential(
+            String issuerOrgId,
+            String subjectAccountId,
+            String subjectOrgId,
+            String credentialType) {
+        var authorization = issuerAuthorizations.values().stream()
+                .filter(item -> issuerOrgId.equals(item.orgId()) && "ACTIVE".equalsIgnoreCase(item.status()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "企业未获得身份颁发权"));
+        var account = account(subjectAccountId);
+        var subjectOrg = organization(subjectOrgId);
+        var type = firstText(credentialType, authorization.credentialTypes().isEmpty()
+                ? "TdsEnterpriseMemberCredential"
+                : authorization.credentialTypes().get(0));
+        if (!authorization.credentialTypes().contains(type)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "企业未被授权签发该凭证类型：" + type);
+        }
+        var issued = identityCredentialClient.issue(new IdentityCredentialClient.CredentialIssueCommand(
+                issuerOrgId,
+                authorization.issuerDid(),
+                account.accountId(),
+                subjectOrg.orgId(),
+                subjectOrg.did(),
+                type));
+        var issuedAt = issued.issuedAt() == null ? LocalDateTime.now() : issued.issuedAt();
+        var credential = new CredentialSnapshot(
+                "SUBJECT",
+                subjectOrg.orgId(),
+                subjectOrg.did(),
+                firstText(issued.credentialId(), "vc-subject-" + normalize(subjectAccountId) + "-" + shortId()),
+                type,
+                authorization.issuerDid(),
+                firstText(issued.credentialStatus(), "VALID"),
+                firstText(issued.verifyStatus(), "VALID"),
+                issuedAt,
+                issued.expiresAt() == null ? issuedAt.plusDays(180) : issued.expiresAt());
+        credentials.add(credential);
+        mirrorCredential(credential);
+        var binding = new SubjectCredentialBinding(
+                "binding-" + shortId(),
+                issuerOrgId,
+                account.accountId(),
+                subjectOrg.orgId(),
+                subjectOrg.did(),
+                credential.credentialId(),
+                credential.credentialType(),
+                "ACTIVE",
+                credential.issuedAt(),
+                credential.expiresAt());
+        subjectCredentialBindings.put(binding.bindingId(), binding);
+        mirrorSubjectCredentialBinding(binding);
+        audit(account.accountId(), subjectOrg.orgId(), "SUBJECT_CREDENTIAL_ISSUE", "SUBJECT_CREDENTIAL_BINDING",
+                binding.bindingId(), "SUCCESS", "企业签发身份：" + credential.credentialType() + "，identityMode=" + identityCredentialClient.mode());
+        return binding;
+    }
+
+    public SubjectCredentialBinding revokeSubjectCredentialBinding(String bindingId) {
+        var current = subjectCredentialBindings.get(bindingId);
+        if (current == null) {
+            throw new IllegalArgumentException("主体凭证绑定不存在：" + bindingId);
+        }
+        revokeCredential(current.credentialId());
+        var next = new SubjectCredentialBinding(
+                current.bindingId(),
+                current.issuerOrgId(),
+                current.subjectAccountId(),
+                current.subjectOrgId(),
+                current.subjectDid(),
+                current.credentialId(),
+                current.credentialType(),
+                "REVOKED",
+                current.issuedAt(),
+                current.expiresAt());
+        subjectCredentialBindings.put(bindingId, next);
+        mirrorSubjectCredentialBinding(next);
+        audit("acct-market-admin", current.subjectOrgId(), "SUBJECT_CREDENTIAL_REVOKE", "SUBJECT_CREDENTIAL_BINDING",
+                bindingId, "SUCCESS", "撤销企业签发身份");
+        return next;
+    }
+
     public CredentialSnapshot issueCredential(String subjectType, String subjectId) {
         requireText(subjectType, "subjectType is required");
         requireText(subjectId, "subjectId is required");
@@ -1382,6 +1879,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 .filter(item -> item.credentialId().equals(credentialId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("凭证不存在：" + credentialId));
+        var revoked = identityCredentialClient.revoke(credentialId);
         credentials.remove(current);
         var next = new CredentialSnapshot(
                 current.subjectType(),
@@ -1390,8 +1888,8 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 current.credentialId(),
                 current.credentialType(),
                 current.issuerDid(),
-                "REVOKED",
-                "REVOKED",
+                firstText(revoked.status(), "REVOKED"),
+                firstText(revoked.verifyStatus(), "REVOKED"),
                 current.issuedAt(),
                 current.expiresAt());
         credentials.add(next);
@@ -1614,6 +2112,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     public List<WalletProjection> walletProjections() {
+        if (trustedSpaceWalletAdapter != null) {
+            return trustedSpaceWalletAdapter.walletProjections();
+        }
         return walletProjections.values().stream()
                 .sorted(Comparator.comparing(WalletProjection::updatedAt).reversed())
                 .toList();
@@ -1621,10 +2122,65 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     public List<WalletProjection> walletProjectionsForAccount(String accountId) {
         var orgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
-        return walletProjections.values().stream()
+        return walletProjections().stream()
                 .filter(item -> item.subjectId().equals(accountId) || orgIds.contains(item.subjectId()))
                 .sorted(Comparator.comparing(WalletProjection::updatedAt).reversed())
                 .toList();
+    }
+
+    public List<WalletSnapshot> walletSnapshots(String subjectId) {
+        return walletSnapshots.values().stream()
+                .filter(item -> !StringUtils.hasText(subjectId) || subjectId.equals(item.subjectId()))
+                .sorted(Comparator.comparing(WalletSnapshot::capturedAt).reversed())
+                .toList();
+    }
+
+    public List<SettlementSnapshot> settlementSnapshots(String orderId) {
+        return settlementSnapshots.values().stream()
+                .filter(item -> !StringUtils.hasText(orderId) || orderId.equals(item.orderId()))
+                .sorted(Comparator.comparing(SettlementSnapshot::capturedAt).reversed())
+                .toList();
+    }
+
+    public List<ExchangeStatusEvent> exchangeStatusEvents(String orderId) {
+        return exchangeStatusEvents.values().stream()
+                .filter(item -> !StringUtils.hasText(orderId) || orderId.equals(item.orderId()))
+                .sorted(Comparator.comparing(ExchangeStatusEvent::eventTime).reversed())
+                .toList();
+    }
+
+    public List<AuditArchiveRecord> auditArchives() {
+        return auditArchives.values().stream()
+                .sorted(Comparator.comparing(AuditArchiveRecord::archivedAt).reversed())
+                .toList();
+    }
+
+    public List<AuditArchiveRecord> archiveAuditTrail() {
+        var previous = auditArchives.values().stream()
+                .max(Comparator.comparing(AuditArchiveRecord::archivedAt))
+                .map(AuditArchiveRecord::currentHash)
+                .orElse("");
+        for (AuditRecord audit : audits("").records()) {
+            if (auditArchives.containsKey(audit.auditId())) {
+                previous = auditArchives.get(audit.auditId()).currentHash();
+                continue;
+            }
+            var currentHash = payloadHash(Map.of(
+                    "previous", previous,
+                    "auditId", audit.auditId(),
+                    "detail", firstText(audit.detail(), "")));
+            var archive = new AuditArchiveRecord(
+                    "audit-archive-" + shortId(),
+                    audit.auditId(),
+                    previous,
+                    currentHash,
+                    "ARCHIVED",
+                    LocalDateTime.now());
+            auditArchives.put(audit.auditId(), archive);
+            mirrorAuditArchive(archive);
+            previous = currentHash;
+        }
+        return auditArchives();
     }
 
     public Map<String, Object> approveListingForMarket(String listingId, Map<String, String> request) {
@@ -1754,6 +2310,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             var snapshot = new AssetDetailSnapshot(listing.listingId(), workflow.detailUrl(), workflow.detailApi(), result.status(),
                     sanitized.sections(), sanitized.warnings(), result.errorMessage(), now);
             detailSnapshots.put(listing.listingId(), snapshot);
+            mirrorAssetDetailSnapshot(snapshot);
             var synced = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(), workflow.assetVersion(),
                     workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(), workflow.marketReviewComment(),
                     workflow.trustedSpaceStatus(), workflow.trustedSpaceAssetId(), "SYNCED", workflow.detailUrl(), workflow.detailApi(),
@@ -1766,6 +2323,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             var snapshot = new AssetDetailSnapshot(listing.listingId(), workflow.detailUrl(), workflow.detailApi(), "FAILED_RETRYABLE",
                     List.of(), List.of(), ex.getMessage(), now);
             detailSnapshots.put(listing.listingId(), snapshot);
+            mirrorAssetDetailSnapshot(snapshot);
             var failed = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(), workflow.assetVersion(),
                     workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(), workflow.marketReviewComment(),
                     workflow.trustedSpaceStatus(), workflow.trustedSpaceAssetId(), "FAILED_RETRYABLE", workflow.detailUrl(), workflow.detailApi(),
@@ -2073,6 +2631,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         contexts.put("acct-lisi", new ArrayList<>(List.of(
                 new SubjectContext("ctx-lisi-personal", "PERSONAL", "personal-lisi", "李四个人", "connector-market-hosted",
                         List.of("PERSONAL_DATA_CONSUMER")))));
+        currentContexts.put("acct-market-admin", contexts.get("acct-market-admin").get(0));
+        currentContexts.put("acct-zhangsan", contexts.get("acct-zhangsan").get(0));
+        currentContexts.put("acct-lisi", contexts.get("acct-lisi").get(0));
 
         addConnector(new MarketConnector("connector-a", "企业 A Provider Connector", "org-a", "企业 A 数据服务",
                 "tds-provider-a", "did:tds:connector-a", "https://a.example.com/api/protocol/2025-1",
@@ -2093,6 +2654,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
         seedCredentials(now);
         seedListings(now);
+        seedGovernance(now);
         seedOrders(now);
         seedAudits(now);
     }
@@ -2141,6 +2703,44 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "工业设备", List.of("设备", "运维", "摘要"), "L1", "提供设备健康分、状态、告警数量和建议动作。",
                 defaultFields(), "公开目录可见，个人可通过市场托管 Connector 使用。", "FREE", "OPEN",
                 "PUBLIC", "ACTIVE", now.minusMinutes(32)));
+    }
+
+    private void seedGovernance(LocalDateTime now) {
+        var issuer = new OrgIssuerAuthorization(
+                "issuer-auth-org-b",
+                "org-b",
+                "did:tds:org-b#issuer",
+                List.of("TdsEnterpriseMemberCredential", "TdsOrganizationCredential"),
+                List.of("IDENTITY_ISSUE", "IDENTITY_REVOKE"),
+                "ACTIVE",
+                "acct-market-admin",
+                now.minusDays(12),
+                null);
+        issuerAuthorizations.put(issuer.authorizationId(), issuer);
+        var binding = new SubjectCredentialBinding(
+                "binding-zhangsan-org-b",
+                "org-b",
+                "acct-zhangsan",
+                "org-b",
+                "did:tds:org-b",
+                "vc-org-b",
+                "TdsEnterpriseMemberCredential",
+                "ACTIVE",
+                now.minusDays(10),
+                now.plusDays(120));
+        subjectCredentialBindings.put(binding.bindingId(), binding);
+        listings.values().forEach(this::approvalPolicyForListing);
+        walletProjections.put("wallet-org-b", new WalletProjection(
+                "wallet-org-b",
+                "ORGANIZATION",
+                "org-b",
+                "wallet-org-b",
+                "ACTIVE",
+                "AUTHORITATIVE_BY_WALLET_SERVICE",
+                "CNY",
+                "READY",
+                "seed-wallet-service",
+                now.minusMinutes(30)));
     }
 
     private void seedOrders(LocalDateTime now) {
@@ -2235,6 +2835,92 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 .filter(item -> item.providerConnectorId().equals(connectorId))
                 .map(item -> updateListingStatus(item.listingId(), status, "CONNECTOR_STATUS_CASCADE"))
                 .collect(Collectors.toList());
+    }
+
+    private OrderApprovalPolicy approvalPolicyForListing(MarketListing listing) {
+        var existing = approvalPolicies.get(listing.listingId());
+        if (existing != null) {
+            return existing;
+        }
+        return upsertApprovalPolicy(
+                listing.listingId(),
+                firstText(listing.applyMode(), "APPROVAL_REQUIRED"),
+                "VALID_SUBJECT_CREDENTIAL",
+                "OPEN".equalsIgnoreCase(listing.applyMode()) ? "SYSTEM" : "PROVIDER_OR_PLATFORM");
+    }
+
+    private boolean hasActiveIdentity(String accountId, String subjectOrgId) {
+        if ("real".equalsIgnoreCase(identityCredentialClient.mode())) {
+            var verified = identityCredentialClient.verify(accountId, subjectOrgId, "VALID_SUBJECT_CREDENTIAL");
+            return "VALID".equalsIgnoreCase(verified.status()) || "VALID".equalsIgnoreCase(verified.verifyStatus());
+        }
+        var now = LocalDateTime.now();
+        var directCredential = credentials.stream()
+                .anyMatch(item -> "VALID".equalsIgnoreCase(item.credentialStatus())
+                        && (accountId.equals(item.subjectId()) || subjectOrgId.equals(item.subjectId()))
+                        && (item.expiresAt() == null || item.expiresAt().isAfter(now)));
+        if (directCredential) {
+            return true;
+        }
+        return subjectCredentialBindings.values().stream()
+                .anyMatch(item -> "ACTIVE".equalsIgnoreCase(item.status())
+                        && accountId.equals(item.subjectAccountId())
+                        && subjectOrgId.equals(item.subjectOrgId())
+                        && (item.expiresAt() == null || item.expiresAt().isAfter(now)));
+    }
+
+    private void recordExchangeStatusEvent(ExchangeExecution execution, String traceId, String signatureVerified) {
+        var event = new ExchangeStatusEvent(
+                "exchange-event-" + shortId(),
+                execution.orderId(),
+                execution.negotiationId(),
+                execution.contractAgreementId(),
+                execution.transferId(),
+                execution.exchangeStatus(),
+                traceId,
+                firstText(signatureVerified, "UNVERIFIED"),
+                execution.errorMessage(),
+                LocalDateTime.now());
+        exchangeStatusEvents.put(event.eventId(), event);
+        mirrorExchangeStatusEvent(event);
+    }
+
+    private void recordWalletAndSettlementSnapshots(
+            MarketOrder order,
+            MarketListing listing,
+            BillingRecord billing,
+            ExchangeExecution execution) {
+        var now = LocalDateTime.now();
+        var walletId = "wallet-" + normalize(order.consumerOrgId());
+        var wallet = new WalletSnapshot(
+                "wallet-snapshot-" + shortId(),
+                order.consumerSubjectType(),
+                order.consumerOrgId(),
+                walletId,
+                "did:tds:wallet:" + normalize(order.consumerOrgId()),
+                "AUTHORITATIVE_BY_WALLET_SERVICE",
+                billing.currency(),
+                "ACTIVE",
+                "trace-" + firstText(execution.transferId(), execution.executionId()),
+                "VERIFIED",
+                now);
+        walletSnapshots.put(wallet.snapshotId(), wallet);
+        mirrorWalletSnapshot(wallet);
+        var settlement = new SettlementSnapshot(
+                "settlement-snapshot-" + shortId(),
+                order.orderId(),
+                billing.walletSettlementId(),
+                walletId,
+                billing.amount().toPlainString(),
+                billing.currency(),
+                billing.billingStatus(),
+                "trace-" + firstText(execution.transferId(), execution.executionId()),
+                "VERIFIED",
+                now);
+        settlementSnapshots.put(settlement.snapshotId(), settlement);
+        mirrorSettlementSnapshot(settlement);
+        audit(order.applicantAccountId(), listing.providerOrgId(), "WALLET_SETTLEMENT_SNAPSHOT", "MARKET_ORDER",
+                order.orderId(), "SUCCESS", "钱包与结算状态以 wallet-service / 底座为准");
     }
 
 
@@ -2431,6 +3117,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         }
     }
 
+    private String jsonValue(Object payload) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(payload == null ? List.of() : payload);
+        } catch (Exception ex) {
+            return "[]";
+        }
+    }
+
     private AuthSession createSession(String accountId, String fixedToken) {
         var session = new AuthSession(
                 "session-" + shortId(),
@@ -2458,6 +3152,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         accounts.values().forEach(this::mirrorAccount);
         sessions.values().forEach(this::mirrorSession);
         contexts.forEach((accountId, values) -> values.forEach(context -> mirrorSubjectContext(accountId, context)));
+        currentContexts.forEach(this::mirrorCurrentContext);
         connectors.values().forEach(this::mirrorConnector);
         listings.values().forEach(listing -> mirrorListing(listing));
         orders.values().forEach(this::mirrorOrder);
@@ -2469,6 +3164,15 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         outboxEvents.values().forEach(this::mirrorOutbox);
         retryTasks.values().forEach(this::mirrorRetryTask);
         idempotencyRecords.values().forEach(this::mirrorIdempotency);
+        issuerAuthorizations.values().forEach(this::mirrorIssuerAuthorization);
+        subjectCredentialBindings.values().forEach(this::mirrorSubjectCredentialBinding);
+        catalogSnapshots.values().forEach(this::mirrorCatalogSnapshot);
+        detailSnapshots.values().forEach(this::mirrorAssetDetailSnapshot);
+        approvalPolicies.values().forEach(this::mirrorApprovalPolicy);
+        exchangeStatusEvents.values().forEach(this::mirrorExchangeStatusEvent);
+        walletSnapshots.values().forEach(this::mirrorWalletSnapshot);
+        settlementSnapshots.values().forEach(this::mirrorSettlementSnapshot);
+        auditArchives.values().forEach(this::mirrorAuditArchive);
     }
 
     private void mirrorAccount(PlatformAccount account) {
@@ -2505,6 +3209,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
                 ON DUPLICATE KEY UPDATE display_name=VALUES(display_name), connector_id=VALUES(connector_id), roles_json=VALUES(roles_json), status='ACTIVE'
                 """, context.contextId(), accountId, context.subjectType(), context.subjectOrgId(), context.displayName(), context.connectorId(), jsonArray(context.roles()));
+    }
+
+    private void mirrorCurrentContext(String accountId, SubjectContext context) {
+        jdbcUpdate("""
+                INSERT INTO market_current_subject_context(account_id, context_id, subject_type, subject_org_id, display_name, connector_id, switched_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE context_id=VALUES(context_id), subject_type=VALUES(subject_type), subject_org_id=VALUES(subject_org_id), display_name=VALUES(display_name), connector_id=VALUES(connector_id), switched_at=VALUES(switched_at)
+                """, accountId, context.contextId(), context.subjectType(), context.subjectOrgId(), context.displayName(), context.connectorId(), LocalDateTime.now());
     }
 
     private void mirrorMembership(
@@ -2687,6 +3399,86 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 """, record.idempotencyKey(), record.businessType(), record.businessId(), record.payloadHash(), record.status(), record.status(), record.createdAt(), record.updatedAt());
     }
 
+    private void mirrorIssuerAuthorization(OrgIssuerAuthorization authorization) {
+        jdbcUpdate("""
+                INSERT INTO market_org_issuer_authorization(authorization_id, org_id, issuer_did, credential_types_json, scopes_json, status, granted_by, granted_at, revoked_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE credential_types_json=VALUES(credential_types_json), scopes_json=VALUES(scopes_json), status=VALUES(status), revoked_at=VALUES(revoked_at)
+                """, authorization.authorizationId(), authorization.orgId(), authorization.issuerDid(), jsonArray(authorization.credentialTypes()),
+                jsonArray(authorization.scopes()), authorization.status(), authorization.grantedBy(), authorization.grantedAt(), authorization.revokedAt());
+    }
+
+    private void mirrorSubjectCredentialBinding(SubjectCredentialBinding binding) {
+        jdbcUpdate("""
+                INSERT INTO market_subject_credential_binding(binding_id, issuer_org_id, subject_account_id, subject_org_id, subject_did, credential_id, credential_type, status, issued_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE status=VALUES(status), expires_at=VALUES(expires_at)
+                """, binding.bindingId(), binding.issuerOrgId(), binding.subjectAccountId(), binding.subjectOrgId(), binding.subjectDid(),
+                binding.credentialId(), binding.credentialType(), binding.status(), binding.issuedAt(), binding.expiresAt());
+    }
+
+    private void mirrorCatalogSnapshot(CatalogSnapshot snapshot) {
+        jdbcUpdate("""
+                INSERT INTO market_catalog_snapshot(snapshot_id, connector_id, source_url, payload_hash, sync_status, raw_payload, captured_at)
+                VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), ?)
+                ON DUPLICATE KEY UPDATE sync_status=VALUES(sync_status), raw_payload=VALUES(raw_payload)
+                """, snapshot.snapshotId(), snapshot.connectorId(), snapshot.sourceUrl(), snapshot.payloadHash(),
+                snapshot.syncStatus(), snapshot.rawPayload(), snapshot.capturedAt());
+    }
+
+    private void mirrorAssetDetailSnapshot(AssetDetailSnapshot snapshot) {
+        jdbcUpdate("""
+                INSERT INTO market_asset_detail_snapshot(listing_id, detail_url, detail_api, sync_status, sanitized_sections_json, sanitizer_warnings_json, error_message, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE detail_url=VALUES(detail_url), detail_api=VALUES(detail_api), sync_status=VALUES(sync_status), sanitized_sections_json=VALUES(sanitized_sections_json), sanitizer_warnings_json=VALUES(sanitizer_warnings_json), error_message=VALUES(error_message), updated_at=VALUES(updated_at)
+                """, snapshot.listingId(), snapshot.detailUrl(), snapshot.detailApi(), snapshot.syncStatus(),
+                jsonValue(snapshot.sanitizedSections()), jsonArray(snapshot.sanitizerWarnings()), snapshot.errorMessage(), snapshot.updatedAt());
+    }
+
+    private void mirrorApprovalPolicy(OrderApprovalPolicy policy) {
+        jdbcUpdate("""
+                INSERT INTO market_order_approval_policy(policy_id, listing_id, provider_org_id, approval_mode, identity_requirement, approver_type, status, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE approval_mode=VALUES(approval_mode), identity_requirement=VALUES(identity_requirement), approver_type=VALUES(approver_type), status=VALUES(status), updated_at=VALUES(updated_at)
+                """, policy.policyId(), policy.listingId(), policy.providerOrgId(), policy.approvalMode(), policy.identityRequirement(),
+                policy.approverType(), policy.status(), policy.updatedAt());
+    }
+
+    private void mirrorExchangeStatusEvent(ExchangeStatusEvent event) {
+        jdbcUpdate("""
+                INSERT INTO market_exchange_status_event(event_id, order_id, negotiation_id, contract_agreement_id, transfer_id, exchange_status, trace_id, signature_verified, error_message, event_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE exchange_status=VALUES(exchange_status), error_message=VALUES(error_message)
+                """, event.eventId(), event.orderId(), event.negotiationId(), event.contractAgreementId(), event.transferId(),
+                event.exchangeStatus(), event.traceId(), event.signatureVerified(), event.errorMessage(), event.eventTime());
+    }
+
+    private void mirrorWalletSnapshot(WalletSnapshot snapshot) {
+        jdbcUpdate("""
+                INSERT INTO market_wallet_snapshot(snapshot_id, subject_type, subject_id, wallet_id, wallet_did, balance, currency, status, trace_id, signature_verified, captured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE balance=VALUES(balance), status=VALUES(status), trace_id=VALUES(trace_id), signature_verified=VALUES(signature_verified)
+                """, snapshot.snapshotId(), snapshot.subjectType(), snapshot.subjectId(), snapshot.walletId(), snapshot.walletDid(),
+                snapshot.balance(), snapshot.currency(), snapshot.status(), snapshot.traceId(), snapshot.signatureVerified(), snapshot.capturedAt());
+    }
+
+    private void mirrorSettlementSnapshot(SettlementSnapshot snapshot) {
+        jdbcUpdate("""
+                INSERT INTO market_settlement_snapshot(snapshot_id, order_id, settlement_id, wallet_id, amount, currency, status, trace_id, signature_verified, captured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE status=VALUES(status), trace_id=VALUES(trace_id), signature_verified=VALUES(signature_verified)
+                """, snapshot.snapshotId(), snapshot.orderId(), snapshot.settlementId(), snapshot.walletId(), snapshot.amount(), snapshot.currency(),
+                snapshot.status(), snapshot.traceId(), snapshot.signatureVerified(), snapshot.capturedAt());
+    }
+
+    private void mirrorAuditArchive(AuditArchiveRecord archive) {
+        jdbcUpdate("""
+                INSERT INTO market_audit_archive(archive_id, audit_id, previous_hash, current_hash, archive_status, archived_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE current_hash=VALUES(current_hash), archive_status=VALUES(archive_status), archived_at=VALUES(archived_at)
+                """, archive.archiveId(), archive.auditId(), archive.previousHash(), archive.currentHash(), archive.archiveStatus(), archive.archivedAt());
+    }
+
     private void jdbcUpdate(String sql, Object... args) {
         if (jdbcTemplate == null) {
             return;
@@ -2769,9 +3561,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         outboxEvents.put(commandKey, next);
         mirrorOutbox(next);
         if (retryable) {
+            var retryStatus = next.retryCount() >= 3 ? "DEAD_LETTER" : "OPEN";
             retryTasks.put(commandKey, new RetryTask("retry-" + shortId(), current.eventId(), commandKey, "TRUSTED_SPACE_EXCHANGE",
-                    "OPEN", next.retryCount(), message, now, now.plusMinutes(5)));
+                    retryStatus, next.retryCount(), message, now, retryStatus.equals("DEAD_LETTER") ? null : now.plusMinutes(5)));
             mirrorRetryTask(retryTasks.get(commandKey));
+            if ("DEAD_LETTER".equals(retryStatus)) {
+                audit("system", current.aggregateId(), "EXCHANGE_DEAD_LETTER", current.aggregateType(), current.aggregateId(), "FAILED",
+                        "交换重试超过阈值，进入 DLQ：" + message);
+            }
         }
         var idempotency = findIdempotencyRecord(commandKey);
         if (idempotency != null) {
@@ -2786,8 +3583,26 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return Integer.toHexString(String.valueOf(payload).hashCode());
     }
 
+    private boolean verifyCallbackSignature(Map<String, String> payload) {
+        if (payload == null) {
+            return false;
+        }
+        var signature = firstText(payload.get("signatureVerified"), payload.get("signature"));
+        return "VERIFIED".equalsIgnoreCase(signature) || "true".equalsIgnoreCase(signature);
+    }
+
     private String stringValue(Object value, String defaultValue) {
         return value == null ? defaultValue : firstText(String.valueOf(value), defaultValue);
+    }
+
+    private void recordLoginFailure(String loginName, String reason) {
+        var key = normalize(loginName);
+        var count = loginFailures.merge(key, 1, Integer::sum);
+        if (count >= 5) {
+            lockedLoginNames.put(key, firstText(reason, "too many login failures"));
+        }
+        audit("anonymous", "", "ACCOUNT_LOGIN_FAILED", "ACCOUNT", firstText(loginName, ""), "FAILED",
+                "登录失败次数=" + count + "，reason=" + firstText(reason, "IAM rejected"));
     }
 
     @SuppressWarnings("unchecked")

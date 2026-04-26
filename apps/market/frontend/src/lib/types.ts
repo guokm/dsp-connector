@@ -101,6 +101,27 @@ export type MarketListing = {
   catalogSyncedAt: string;
 };
 
+export type CatalogSnapshot = {
+  snapshotId: string;
+  connectorId: string;
+  sourceUrl: string;
+  payloadHash: string;
+  syncStatus: string;
+  rawPayload: string;
+  capturedAt: string;
+};
+
+export type OrderApprovalPolicy = {
+  policyId: string;
+  listingId: string;
+  providerOrgId: string;
+  approvalMode: string;
+  identityRequirement: string;
+  approverType: string;
+  status: string;
+  updatedAt: string;
+};
+
 
 export type AssetDetailSnapshot = {
   listingId: string;
@@ -168,6 +189,19 @@ export type MarketOrder = {
   updatedAt: string;
 };
 
+export type ExchangeStatusEvent = {
+  eventId: string;
+  orderId: string;
+  negotiationId?: string | null;
+  contractAgreementId?: string | null;
+  transferId?: string | null;
+  exchangeStatus: string;
+  traceId?: string | null;
+  signatureVerified: string;
+  errorMessage?: string | null;
+  eventTime: string;
+};
+
 export type CredentialSnapshot = {
   subjectType: string;
   subjectId: string;
@@ -179,6 +213,31 @@ export type CredentialSnapshot = {
   verifyStatus: string;
   issuedAt: string;
   expiresAt: string;
+};
+
+export type OrgIssuerAuthorization = {
+  authorizationId: string;
+  orgId: string;
+  issuerDid: string;
+  credentialTypes: string[];
+  scopes: string[];
+  status: string;
+  grantedBy: string;
+  grantedAt: string;
+  revokedAt?: string | null;
+};
+
+export type SubjectCredentialBinding = {
+  bindingId: string;
+  issuerOrgId: string;
+  subjectAccountId: string;
+  subjectOrgId: string;
+  subjectDid: string;
+  credentialId: string;
+  credentialType: string;
+  status: string;
+  issuedAt: string;
+  expiresAt?: string | null;
 };
 
 export type StsGrantSnapshot = {
@@ -195,6 +254,33 @@ export type StsGrantSnapshot = {
   status: string;
   issuedAt: string;
   expiresAt: string;
+};
+
+export type WalletSnapshot = {
+  snapshotId: string;
+  subjectType: string;
+  subjectId: string;
+  walletId: string;
+  walletDid?: string | null;
+  balance: string;
+  currency: string;
+  status: string;
+  traceId?: string | null;
+  signatureVerified: string;
+  capturedAt: string;
+};
+
+export type SettlementSnapshot = {
+  snapshotId: string;
+  orderId: string;
+  settlementId: string;
+  walletId?: string | null;
+  amount: string;
+  currency: string;
+  status: string;
+  traceId?: string | null;
+  signatureVerified: string;
+  capturedAt: string;
 };
 
 export type BillingRecord = {
@@ -221,6 +307,15 @@ export type AuditRecord = {
   result: string;
   detail: string;
   createdAt: string;
+};
+
+export type AuditArchiveRecord = {
+  archiveId: string;
+  auditId: string;
+  previousHash: string;
+  currentHash: string;
+  archiveStatus: string;
+  archivedAt: string;
 };
 
 export type ProductionCapability = {

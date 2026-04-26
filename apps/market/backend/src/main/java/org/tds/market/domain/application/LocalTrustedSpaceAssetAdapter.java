@@ -1,9 +1,11 @@
 package org.tds.market.domain.application;
 
 import java.util.LinkedHashMap;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "tds.market.trusted-space.mode", havingValue = "mock", matchIfMissing = true)
 public class LocalTrustedSpaceAssetAdapter implements TrustedSpaceAssetAdapter {
     @Override
     public AssetCreationResult createAsset(CreateAssetCommand command) {

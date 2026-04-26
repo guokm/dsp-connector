@@ -43,9 +43,53 @@ tds:
       default-admin-account-id: acct-market-admin
       service-token: ${MARKET_SERVICE_TOKEN:market-dev-service-token}
     trusted-space:
-      mode: mock
+      mode: ${TDS_MARKET_TRUSTED_SPACE_MODE:mock}
       consumer-connector-id: connector-market-hosted
       base-url: ${TDS_TRUSTED_SPACE_BASE_URL:http://localhost:8182}
+      identity-service-base-url: ${TDS_IDENTITY_SERVICE_BASE_URL:}
+      wallet-service-base-url: ${TDS_WALLET_SERVICE_BASE_URL:}
+      identity-sts-issue-path: ${TDS_IDENTITY_STS_ISSUE_PATH:/tds/identity/sts/issue}
+      wallet-query-path: ${TDS_WALLET_QUERY_PATH:/tds/wallets}
+      asset-create-path: ${TDS_ASSET_CREATE_PATH:}
+      exchange-start-path: ${TDS_EXCHANGE_START_PATH:}
+      auth-header: ${TDS_TRUSTED_SPACE_AUTH_HEADER:X-Market-Service-Token}
+      auth-token: ${TDS_TRUSTED_SPACE_AUTH_TOKEN:${MARKET_SERVICE_TOKEN:market-dev-service-token}}
+      sts-ttl-minutes: ${TDS_STS_TTL_MINUTES:30}
+    enterprise-detail:
+      mode: ${TDS_ENTERPRISE_DETAIL_MODE:local}
+      auth-header: ${TDS_ENTERPRISE_DETAIL_AUTH_HEADER:}
+      auth-token: ${TDS_ENTERPRISE_DETAIL_AUTH_TOKEN:}
+    connector-catalog:
+      mode: ${TDS_CONNECTOR_CATALOG_MODE:local}
+      catalog-path: ${TDS_CONNECTOR_CATALOG_PATH:/catalog}
+      auth-header: ${TDS_CONNECTOR_CATALOG_AUTH_HEADER:X-Market-Service-Token}
+      auth-token: ${TDS_CONNECTOR_CATALOG_AUTH_TOKEN:${MARKET_SERVICE_TOKEN:market-dev-service-token}}
+    connector-management:
+      mode: ${TDS_CONNECTOR_MANAGEMENT_MODE:local}
+      health-path: ${TDS_CONNECTOR_HEALTH_PATH:/health}
+      challenge-path: ${TDS_CONNECTOR_CHALLENGE_PATH:/identity/challenges}
+      verify-challenge-path: ${TDS_CONNECTOR_VERIFY_CHALLENGE_PATH:/identity/challenges/verify}
+      credential-issue-path: ${TDS_CONNECTOR_CREDENTIAL_ISSUE_PATH:/identity/credentials/issue}
+      credential-verify-path: ${TDS_CONNECTOR_CREDENTIAL_VERIFY_PATH:/identity/credentials/verify}
+      auth-header: ${TDS_CONNECTOR_MANAGEMENT_AUTH_HEADER:X-Market-Service-Token}
+      auth-token: ${TDS_CONNECTOR_MANAGEMENT_AUTH_TOKEN:${MARKET_SERVICE_TOKEN:market-dev-service-token}}
+    account-access:
+      verification-mode: ${TDS_ACCOUNT_VERIFICATION_MODE:local-date}
+      auth-mode: ${TDS_ACCOUNT_AUTH_MODE:local-session}
+      base-url: ${TDS_IAM_BASE_URL:}
+      sms-verify-path: ${TDS_SMS_VERIFY_PATH:/sms/verify}
+      iam-login-path: ${TDS_IAM_LOGIN_PATH:/iam/login}
+      iam-refresh-path: ${TDS_IAM_REFRESH_PATH:/iam/token/refresh}
+      auth-header: ${TDS_IAM_AUTH_HEADER:X-Market-Service-Token}
+      auth-token: ${TDS_IAM_AUTH_TOKEN:${MARKET_SERVICE_TOKEN:market-dev-service-token}}
+    identity-credential:
+      mode: ${TDS_IDENTITY_CREDENTIAL_MODE:local}
+      base-url: ${TDS_IDENTITY_CREDENTIAL_BASE_URL:${TDS_IDENTITY_SERVICE_BASE_URL:}}
+      issue-path: ${TDS_IDENTITY_CREDENTIAL_ISSUE_PATH:/identity/credentials/issue}
+      revoke-path: ${TDS_IDENTITY_CREDENTIAL_REVOKE_PATH:/identity/credentials/revoke}
+      verify-path: ${TDS_IDENTITY_CREDENTIAL_VERIFY_PATH:/identity/credentials/verify}
+      auth-header: ${TDS_IDENTITY_CREDENTIAL_AUTH_HEADER:X-Market-Service-Token}
+      auth-token: ${TDS_IDENTITY_CREDENTIAL_AUTH_TOKEN:${MARKET_SERVICE_TOKEN:market-dev-service-token}}
 
 info:
   app:
@@ -75,3 +119,28 @@ tds:
   market:
     persistence:
       mode: mysql
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+tds:
+  market:
+    persistence:
+      mode: mysql
+    security:
+      demo-mode: false
+    trusted-space:
+      mode: real
+    enterprise-detail:
+      mode: real
+    connector-catalog:
+      mode: real
+    connector-management:
+      mode: real
+    account-access:
+      verification-mode: sms
+      auth-mode: iam
+    identity-credential:
+      mode: real

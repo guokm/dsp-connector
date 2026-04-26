@@ -84,7 +84,7 @@ java -Dedc.fs.config=config.properties -jar app.jar
 - Feature: 管理接口已新增 `POST /tds/nodes/sync`，用于从链上分页同步已注册 DID 到本地节点目录缓存；如果链上仍是旧 DIDRegistry，会返回明确的“当前合约不支持枚举”提示。
 - Feature: 管理接口已补齐业务补录与分账触发能力：`/tds/business/transfers` 用于回填业务申请上下文，`/tds/wallet-settlements/trigger` 用于平台到用户钱包的手工/补偿分账。
 - Feature: 管理接口已新增数仓模板维护能力：`/tds/warehouse-templates` 支持模板列表、详情、增改删，`/tds/warehouse-templates/bootstrap` 支持把 `warehouse-queries.properties` 默认模板导入 MySQL 管理表。
-- Feature: `scripts/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
+- Feature: `scripts/demo/demo-flow.sh` 已基于当前 Launcher 运行时完成双 Connector 本地验收，验证了目录、谈判、传输、接收端落数、钱包分账与台账查询闭环。
 - Feature: 当前 `config.properties` 已改为通过 `tds.wallet.service.*` 指向外部钱包服务；Launcher 不再把钱包主档/分账流水落到 Connector 自己的 `tds_audit` 库里。
 - Feature: `/tds/persistence` 已补充 `warehouse_query_template` 落点说明，用于标识数仓查询模板在线维护表。
 - Feature: Launcher 已补充官方认证扩展依赖 `auth-configuration`、`auth-tokenbased`、`auth-delegated`，为后续接企业 IAM / JWKS / delegated auth 预留正式装配位。
@@ -140,7 +140,7 @@ java -Dedc.fs.config=config.properties -jar app.jar
 - 传输流程有两套回调：
   - `TransferAuditListener` 实现 `TransferProcessListener`，在 `completed/terminated/suspended` 时补审计台账。
   - `TransferRewardListener` 实现 `TransferProcessListener`，在 `completed/terminated` 时做 Token 奖励和钱包分账。
-- DSP 协议本身也支持 HTTP callback。`scripts/demo-flow.sh` 发起谈判请求时会传 `callbackAddresses`，默认回调到 Consumer 容器内可达的 `http://tds-edc-consumer:8183/api/protocol/2025-1`。
+- DSP 协议本身也支持 HTTP callback。`scripts/demo/demo-flow.sh` 发起谈判请求时会传 `callbackAddresses`，默认回调到 Consumer 容器内可达的 `http://tds-edc-consumer:8183/api/protocol/2025-1`。
 
 ### 4. launchers 在 Eclipse 里怎么启动
 - Launcher fat jar 的主类是 `org.eclipse.edc.boot.system.runtime.BaseRuntime`，不是项目里单独写的 `main` 类。

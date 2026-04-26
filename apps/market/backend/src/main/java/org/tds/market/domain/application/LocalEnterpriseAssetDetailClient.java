@@ -2,9 +2,11 @@ package org.tds.market.domain.application;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "tds.market.enterprise-detail.mode", havingValue = "local", matchIfMissing = true)
 public class LocalEnterpriseAssetDetailClient implements EnterpriseAssetDetailClient {
     @Override
     public DetailFetchResult fetch(DetailFetchCommand command) {

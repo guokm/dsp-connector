@@ -13,9 +13,9 @@
 本地推荐通过项目级总开关启动链能力：
 
 ```bash
-bash scripts/blockchain-mode.sh on
-bash scripts/blockchain-mode.sh status
-bash scripts/blockchain-mode.sh off
+bash scripts/blockchain/blockchain-mode.sh on
+bash scripts/blockchain/blockchain-mode.sh status
+bash scripts/blockchain/blockchain-mode.sh off
 ```
 
 仅启动本地 FISCO BCOS 网络：
@@ -112,7 +112,7 @@ npm run compile --prefix infra/blockchain
 ### 当前仓库的限制
 - 仓库内已经提供两套自动化链部署入口：
   - 本地研发入口：`infra/blockchain/start_network.sh`
-  - 服务器链部署包：`docs/current/chain-deploy-package/deploy-local-chain.sh` 与 `deploy-centos7-chain.sh`
+  - 服务器链部署脚本：`scripts/blockchain/deploy-local-chain.sh` 与 `scripts/blockchain/deploy-centos7-chain.sh`
 - Java 侧链路已经接通到可运行状态：Connector 负责 DID / 合同 / 审计 / Token，独立 `wallet-service` 负责钱包充值与钱包分账链上写入。
 - 如果合约还未部署，链上只能看到基础块与交易，看不到本项目的业务状态数据；这时系统会回退到 MySQL 可信底账模式。
 
@@ -135,11 +135,11 @@ npm run compile --prefix infra/blockchain
 - Fix: `start_network.sh` 改为在仓库内维护 FISCO 运行时 HOME，并通过双重 fork + `setsid` 方式拉起节点，避免“一键开链”后节点随着当前 shell/沙箱会话退出而被回收。
 - Fix: `start_network.sh` 已补齐重复执行时的根目录级备份兜底。若历史 `nodes/127.0.0.1` 已被迁走但 `nodes` 根目录仍残留 `ca` 或旧备份目录，脚本会先整体备份 `nodes` 根目录，再重新生成链结构，避免 `build_chain.sh` 因 “DIR already exist” 中断。
 - Fix: `compile-contracts.mjs` 已固定 `evmVersion=paris`，兼容 FISCO BCOS 3.5.0，避免部署 `DIDRegistry / DataContractNotary / IncentiveToken / UserWalletSettlement` 时触发 `invalid/undefined opcode`。
-- Feature: `scripts/blockchain-mode.sh` 现已成为标准的一键总开关：`on` 会自动建链、编译合约、部署本地地址并重启运行时；`off` 会统一写回关闭态环境变量、停掉本机 FISCO 节点并重启运行时。
+- Feature: `scripts/blockchain/blockchain-mode.sh` 现已成为标准的一键总开关：`on` 会自动建链、编译合约、部署本地地址并重启运行时；`off` 会统一写回关闭态环境变量、停掉本机 FISCO 节点并重启运行时。
 - Fix: 本地链交易签名账户已与 SDK 通讯证书拆分；`start_network.sh` 会把 `nodes/127.0.0.1/node0/conf/node.pem` 同步为 `services/edc-connector/launchers/connector/conf/certs/chain-account.pem`，避免把 RSA 的 `sdk.key` 误当成 FISCO 交易账户。
-- Feature: `scripts/blockchain-mode.sh on` 部署本地合约时已显式传入 `--account-file conf/certs/chain-account.pem`，本地链上账户地址、DID 公钥和四个合约地址会统一写回 `.env.blockchain.local`。
+- Feature: `scripts/blockchain/blockchain-mode.sh on` 部署本地合约时已显式传入 `--account-file conf/certs/chain-account.pem`，本地链上账户地址、DID 公钥和四个合约地址会统一写回 `.env.blockchain.local`。
 - Feature: `DIDRegistry.sol` 已新增 DID 枚举能力，新加入节点可以通过链上遍历把已注册 DID 同步为本地节点目录；注意这属于 ABI / 存储结构升级，旧链若要使用该能力，需要重新部署最新版 DIDRegistry。
 - Fix: `start_network.sh` 已把本地链运行目录从 `infra/blockchain/build_chain_ops/` 迁到 `infra/blockchain/.local-chain-runtime/`，避免历史失败目录、运行残留和源码模板混在一起。
-- Feature: `docs/current/chain-deploy-package/deploy-centos7-chain.sh` 已补齐 CentOS7 测试服务器包装脚本，可先 `prepare-host` 再 `deploy`，让链部署包更贴近测试环境交付。
+- Feature: `scripts/blockchain/deploy-centos7-chain.sh` 已补齐 CentOS7 测试服务器包装脚本，可先 `prepare-host` 再 `deploy`，让链部署包更贴近测试环境交付。
 
 *注：后续合约 ABI 结构改变、增加字段、构建建链网络脚本环境或开链/关链语义变动，均要求对本文件进行更新。*

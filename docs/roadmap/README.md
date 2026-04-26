@@ -22,8 +22,8 @@
 
 建议阅读：
 
-1. [V3.0 文档索引](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/README.md)
-2. [数据市场平台详细设计与现有功能改造](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/V3.0/数据市场平台详细设计与现有功能改造.md)
+1. [V3.0 文档索引](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/v3-data-market/README.md)
+2. [数据市场平台详细设计与现有功能改造](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/v3-data-market/数据市场平台详细设计与现有功能改造.md)
 
 这份 V3.0 文档回答：
 
@@ -42,7 +42,7 @@
 
 建议先读：
 
-1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级建设蓝图-PPT逐页提纲版.md)
+1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级建设蓝图-PPT逐页提纲版.md)
 
 这份文档回答：
 
@@ -60,7 +60,7 @@
 
 建议阅读：
 
-1. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
+1. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级架构蓝图与模块拆分.md)
 
 这份文档回答：
 
@@ -79,7 +79,7 @@
 
 建议阅读：
 
-1. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
+1. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级实施计划与人天估算.md)
 
 这份文档回答：
 
@@ -98,7 +98,7 @@
 
 建议阅读：
 
-1. [生产级缺失功能清单](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
+1. [生产级缺失功能清单](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级缺失功能清单.md)
 
 这份文档回答：
 
@@ -117,7 +117,7 @@
 
 建议阅读：
 
-1. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
+1. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/enterprise-space/企业协同空间可信身份与钱包功能设计.md)
 
 这份文档回答：
 
@@ -137,7 +137,7 @@
 
 建议阅读：
 
-1. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
+1. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/participants/空间参与方全量与精简部署方案.md)
 
 这份文档回答：
 
@@ -156,7 +156,7 @@
 
 建议阅读：
 
-1. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
+1. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创部署差距分析与改进计划.md)
 
 这份文档回答：
 
@@ -175,7 +175,7 @@
 
 建议阅读：
 
-1. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)
+1. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创改造详细实施计划.md)
 
 这份文档回答：
 
@@ -187,28 +187,28 @@
 
 如果你是管理层或项目发起人：
 
-1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级建设蓝图-PPT逐页提纲版.md)
-2. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
+1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级建设蓝图-PPT逐页提纲版.md)
+2. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级实施计划与人天估算.md)
 
 如果你是架构师或技术负责人：
 
-1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级建设蓝图-PPT逐页提纲版.md)
-2. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
-3. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
-4. [生产级缺失功能清单](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级缺失功能清单.md)
-5. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/企业协同空间可信身份与钱包功能设计.md)
-6. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
-7. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
-8. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)
+1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级建设蓝图-PPT逐页提纲版.md)
+2. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级架构蓝图与模块拆分.md)
+3. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级实施计划与人天估算.md)
+4. [生产级缺失功能清单](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级缺失功能清单.md)
+5. [企业协同空间可信身份与钱包功能设计](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/enterprise-space/企业协同空间可信身份与钱包功能设计.md)
+6. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/participants/空间参与方全量与精简部署方案.md)
+7. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创部署差距分析与改进计划.md)
+8. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创改造详细实施计划.md)
 
 如果你是交付、运维、项目经理：
 
-1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级建设蓝图-PPT逐页提纲版.md)
-2. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级实施计划与人天估算.md)
-3. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/生产级架构蓝图与模块拆分.md)
-4. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/空间参与方全量与精简部署方案.md)
-5. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创部署差距分析与改进计划.md)
-6. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/政府信创改造详细实施计划.md)
+1. [生产级建设蓝图-PPT逐页提纲版](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级建设蓝图-PPT逐页提纲版.md)
+2. [生产级实施计划与人天估算](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级实施计划与人天估算.md)
+3. [生产级架构蓝图与模块拆分](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级架构蓝图与模块拆分.md)
+4. [空间参与方全量与精简部署方案](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/participants/空间参与方全量与精简部署方案.md)
+5. [政府信创部署差距分析与改进计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创部署差距分析与改进计划.md)
+6. [政府信创改造详细实施计划](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/government-xc/政府信创改造详细实施计划.md)
 
 ## 3. 与 V1.0 文档的关系
 
@@ -227,5 +227,5 @@ V2.0 更偏：
 如果需要回看现状能力基线，建议同时参考：
 
 1. [V1.0 文档总索引](/Users/guokemeng/own/code/dsp-connector/docs/current/README.md)
-2. [生产级差距分析](/Users/guokemeng/own/code/dsp-connector/docs/current/生产级差距分析.md)
-3. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/可信数据空间底座框架总览.md)
+2. [生产级差距分析](/Users/guokemeng/own/code/dsp-connector/docs/roadmap/production/生产级缺失功能清单.md)
+3. [可信数据空间底座框架总览](/Users/guokemeng/own/code/dsp-connector/docs/current/overview/可信数据空间底座框架总览.md)

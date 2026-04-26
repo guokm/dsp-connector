@@ -67,6 +67,6 @@ Docker Compose 中服务名为 `mock-warehouse`，默认宿主机端口为 `8090
 
 1. 新增、删除或调整 mock 数据集时，必须更新本文件的“当前功能”和 Connector 数仓模板说明。
 2. 修改返回字段、文件名、Content-Type、请求参数或错误语义时，必须同步更新本文件、`warehouse-queries.properties`、SDK 数仓模板示例和控制台模板页说明。
-3. 修改 `/receive`、`/received` 或接收队列行为时，必须同步更新 `scripts/demo-flow.sh` 相关说明和本文件。
+3. 修改 `/receive`、`/received` 或接收队列行为时，必须同步更新 `scripts/demo/demo-flow.sh` 相关说明和本文件。
 4. 修改端口、Dockerfile、Gunicorn worker/thread 参数或健康检查时，必须同步更新本文件和根级 `AGENT.md`。
 5. 不允许只在 `server.py` 里新增联调能力，而让本文件继续描述旧接口。
