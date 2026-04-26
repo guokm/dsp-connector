@@ -12,6 +12,8 @@ public interface MarketOrderPersistence {
 
     List<MarketOrder> ordersForAccount(String accountId, Collection<String> contextOrgIds, String keyword);
 
+    List<MarketOrder> deliveredOrdersForAccount(String accountId, Collection<String> contextOrgIds);
+
     void saveOrder(MarketOrder order);
 
     List<OutboxEvent> outboxEvents();

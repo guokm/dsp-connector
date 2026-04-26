@@ -97,5 +97,10 @@ class MarketRepositoryMybatisAuthPersistenceTest {
         public void saveSubjectContext(String accountId, SubjectContext context) {
             contexts.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(context);
         }
+
+        @Override
+        public void saveMembership(String accountId, String orgId, String memberType, String source,
+                String status, String sourceEventId, LocalDateTime joinedAt) {
+        }
     }
 }

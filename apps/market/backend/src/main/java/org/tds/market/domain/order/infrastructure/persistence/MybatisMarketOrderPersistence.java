@@ -1,6 +1,7 @@
 package org.tds.market.domain.order.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collection;
@@ -10,6 +11,12 @@ import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
+import org.tds.market.domain.order.infrastructure.persistence.entity.MarketDeliveryRecordEntity;
+import org.tds.market.domain.order.infrastructure.persistence.entity.MarketOrderEntity;
+import org.tds.market.domain.order.infrastructure.persistence.entity.MarketOutboxEventEntity;
+import org.tds.market.domain.order.infrastructure.persistence.mapper.MarketDeliveryRecordMapper;
+import org.tds.market.domain.order.infrastructure.persistence.mapper.MarketOrderMapper;
+import org.tds.market.domain.order.infrastructure.persistence.mapper.MarketOutboxEventMapper;
 import org.tds.market.domain.model.MarketModels.MarketOrder;
 import org.tds.market.domain.model.MarketModels.OutboxEvent;
 
@@ -19,10 +26,15 @@ public class MybatisMarketOrderPersistence implements MarketOrderPersistence {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private final MarketOrderMapper orderMapper;
     private final MarketOutboxEventMapper outboxMapper;
+    private final MarketDeliveryRecordMapper deliveryMapper;
 
-    public MybatisMarketOrderPersistence(MarketOrderMapper orderMapper, MarketOutboxEventMapper outboxMapper) {
+    public MybatisMarketOrderPersistence(
+            MarketOrderMapper orderMapper,
+            MarketOutboxEventMapper outboxMapper,
+            MarketDeliveryRecordMapper deliveryMapper) {
         this.orderMapper = orderMapper;
         this.outboxMapper = outboxMapper;
+        this.deliveryMapper = deliveryMapper;
     }
 
     @Override
@@ -46,6 +58,33 @@ public class MybatisMarketOrderPersistence implements MarketOrderPersistence {
         return orders(keyword).stream()
                 .filter(item -> item.applicantAccountId().equals(accountId) || contextOrgIds.contains(item.consumerOrgId()))
                 .toList();
+    }
+
+    @Override
+    public List<MarketOrder> deliveredOrdersForAccount(String accountId, Collection<String> contextOrgIds) {
+        var deliveries = deliveryMapper.selectList(new QueryWrapper<MarketDeliveryRecordEntity>()
+                .orderByDesc("created_at"));
+        var orderIds = deliveries.stream()
+                .map(item -> item.orderId)
+                .distinct()
+                .toList();
+        if (orderIds.isEmpty()) {
+            return List.of();
+        }
+        var ordersById = orderMapper.selectBatchIds(orderIds).stream()
+                .map(this::toOrder)
+                .collect(LinkedHashMap<String, MarketOrder>::new,
+                        (items, item) -> items.put(item.orderId(), item),
+                        LinkedHashMap::putAll);
+        var delivered = new LinkedHashMap<String, MarketOrder>();
+        for (var delivery : deliveries) {
+            var order = ordersById.get(delivery.orderId);
+            if (order != null
+                    && (order.applicantAccountId().equals(accountId) || contextOrgIds.contains(order.consumerOrgId()))) {
+                delivered.putIfAbsent(order.orderId(), order);
+            }
+        }
+        return List.copyOf(delivered.values());
     }
 
     @Override

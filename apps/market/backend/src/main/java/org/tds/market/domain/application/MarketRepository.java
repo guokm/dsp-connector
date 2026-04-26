@@ -32,11 +32,8 @@ import static org.tds.market.domain.model.MarketModels.WalletProjection;
 import static org.tds.market.domain.model.MarketModels.StsGrantSnapshot;
 import static org.tds.market.domain.model.MarketModels.SubjectContext;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -50,13 +47,20 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 import org.tds.market.domain.account.infrastructure.persistence.MarketAuthPersistence;
+import org.tds.market.domain.application.query.MarketJdbcAccountQueryService;
+import org.tds.market.domain.application.query.MarketJdbcCredentialQueryService;
+import org.tds.market.domain.application.query.MarketJdbcFlowQueryService;
+import org.tds.market.domain.application.query.MarketJdbcListingQueryService;
+import org.tds.market.domain.application.query.MarketJdbcOrderQueryService;
+import org.tds.market.domain.application.query.MarketJdbcTableCounter;
+import org.tds.market.domain.connector.infrastructure.persistence.MarketConnectorPersistence;
+import org.tds.market.domain.identity.infrastructure.persistence.MarketCredentialPersistence;
 import org.tds.market.domain.listing.infrastructure.persistence.MarketListingPersistence;
 import org.tds.market.domain.listing.infrastructure.persistence.MarketListingPersistence.ListingSource;
 import org.tds.market.domain.model.MarketModels.CreateConnectorRequest;
@@ -109,7 +113,15 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     private MarketListingPersistence listingPersistence;
     private MarketOrderPersistence orderPersistence;
     private MarketFlowPersistence flowPersistence;
+    private MarketConnectorPersistence connectorPersistence;
+    private MarketCredentialPersistence credentialPersistence;
     private JdbcTemplate jdbcTemplate;
+    private MarketJdbcAccountQueryService jdbcAccountQuery;
+    private MarketJdbcListingQueryService jdbcListingQuery;
+    private MarketJdbcOrderQueryService jdbcOrderQuery;
+    private MarketJdbcCredentialQueryService jdbcCredentialQuery;
+    private MarketJdbcFlowQueryService jdbcFlowQuery;
+    private MarketJdbcTableCounter jdbcTableCounter;
 
     public MarketRepository() {
         seed();
@@ -118,6 +130,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     @Autowired(required = false)
     public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+        this.jdbcAccountQuery = new MarketJdbcAccountQueryService(jdbcTemplate);
+        this.jdbcListingQuery = new MarketJdbcListingQueryService(jdbcTemplate);
+        this.jdbcOrderQuery = new MarketJdbcOrderQueryService(jdbcTemplate);
+        this.jdbcCredentialQuery = new MarketJdbcCredentialQueryService(jdbcTemplate);
+        this.jdbcFlowQuery = new MarketJdbcFlowQueryService(jdbcTemplate);
+        this.jdbcTableCounter = new MarketJdbcTableCounter(jdbcTemplate);
         if (countTable("market_listing", 0) == 0) {
             mirrorSeedToDatabase();
         }
@@ -162,6 +180,16 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     @Autowired(required = false)
     public void setFlowPersistence(MarketFlowPersistence flowPersistence) {
         this.flowPersistence = flowPersistence;
+    }
+
+    @Autowired(required = false)
+    public void setConnectorPersistence(MarketConnectorPersistence connectorPersistence) {
+        this.connectorPersistence = connectorPersistence;
+    }
+
+    @Autowired(required = false)
+    public void setCredentialPersistence(MarketCredentialPersistence credentialPersistence) {
+        this.credentialPersistence = credentialPersistence;
     }
 
     public Overview overview() {
@@ -303,13 +331,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return authPersistence.sessionByToken(token);
         }
         if (jdbcSourceOfTruth()) {
-            var sessions = jdbcTemplate.query("""
-                    SELECT session_id, account_id, token_fingerprint, status, issued_at, expires_at
-                    FROM market_session
-                    WHERE token_fingerprint = ?
-                    ORDER BY issued_at DESC
-                    """, this::mapSession, token);
-            return sessions.isEmpty() ? null : sessions.getFirst();
+            return jdbcAccountQuery.sessionByToken(token);
         }
         return sessions.values().stream()
                 .filter(item -> token.equals(item.tokenFingerprint()))
@@ -322,18 +344,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return authPersistence.contexts(accountId);
         }
         if (jdbcSourceOfTruth()) {
-            return jdbcTemplate.query("""
-                    SELECT context_id, subject_type, subject_org_id, display_name, connector_id, roles_json
-                    FROM market_subject_context
-                    WHERE account_id = ? AND status = 'ACTIVE'
-                    ORDER BY context_id
-                    """, (rs, rowNum) -> new SubjectContext(
-                    rs.getString("context_id"),
-                    rs.getString("subject_type"),
-                    rs.getString("subject_org_id"),
-                    rs.getString("display_name"),
-                    rs.getString("connector_id"),
-                    jsonStringArray(rs.getString("roles_json"))), accountId);
+            return jdbcAccountQuery.contexts(accountId);
         }
         return contexts.getOrDefault(accountId, List.of());
     }
@@ -530,7 +541,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return listingPersistence.syncRecords();
         }
         if (jdbcSourceOfTruth()) {
-            return jdbcTemplate.query("SELECT * FROM market_listing_sync_record ORDER BY received_at DESC", this::mapListingSyncRecord);
+            return jdbcListingQuery.syncRecords();
         }
         return listingSyncRecords.values().stream()
                 .sorted(Comparator.comparing(ListingSyncRecord::receivedAt).reversed())
@@ -542,7 +553,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return orderPersistence.outboxEvents();
         }
         if (jdbcSourceOfTruth()) {
-            return jdbcTemplate.query("SELECT * FROM market_outbox_event ORDER BY created_at DESC", this::mapOutboxEvent);
+            return jdbcOrderQuery.outboxEvents();
         }
         return outboxEvents.values().stream()
                 .sorted(Comparator.comparing(OutboxEvent::createdAt).reversed())
@@ -554,7 +565,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.retryTasks();
         }
         if (jdbcSourceOfTruth()) {
-            return jdbcTemplate.query("SELECT * FROM market_retry_task ORDER BY created_at DESC", this::mapRetryTask);
+            return jdbcFlowQuery.retryTasks();
         }
         return retryTasks.values().stream()
                 .sorted(Comparator.comparing(RetryTask::createdAt).reversed())
@@ -919,18 +930,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new PageResult<>(items, items.size());
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("""
-                    SELECT * FROM market_listing
-                    WHERE (? IS NULL OR LOWER(title) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(description) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(provider_org_name) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(asset_id) LIKE LOWER(CONCAT('%', ?, '%')))
-                      AND (? IS NULL OR UPPER(listing_status) = UPPER(?))
-                      AND (? IS NULL OR UPPER(visibility) = UPPER(?))
-                    ORDER BY catalog_synced_at DESC
-                    """, this::mapListing, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword),
-                    nullIfBlank(status), nullIfBlank(status), nullIfBlank(visibility), nullIfBlank(visibility));
-            return new PageResult<>(items, items.size());
+            return jdbcListingQuery.listings(keyword, status, visibility);
         }
         var items = listings.values().stream()
                 .filter(item -> matches(keyword, item.title(), item.description(), item.providerOrgName(), item.assetId()))
@@ -954,9 +954,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             throw new IllegalArgumentException("市场资产不存在：" + listingId);
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("SELECT * FROM market_listing WHERE listing_id = ?", this::mapListing, listingId);
-            if (!items.isEmpty()) {
-                return items.getFirst();
+            var listing = jdbcListingQuery.listingById(listingId);
+            if (listing != null) {
+                return listing;
             }
             throw new IllegalArgumentException("市场资产不存在：" + listingId);
         }
@@ -1061,15 +1061,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new PageResult<>(items, items.size());
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("""
-                    SELECT * FROM market_order
-                    WHERE (? IS NULL OR LOWER(order_id) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(asset_title) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(consumer_org_name) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(applicant_name) LIKE LOWER(CONCAT('%', ?, '%')))
-                    ORDER BY updated_at DESC
-                    """, this::mapOrder, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword));
-            return new PageResult<>(items, items.size());
+            return jdbcOrderQuery.orders(keyword);
         }
         var items = orders.values().stream()
                 .filter(item -> matches(keyword, item.orderId(), item.assetTitle(), item.consumerOrgName(), item.applicantName()))
@@ -1085,24 +1077,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new PageResult<>(items, items.size());
         }
         if (jdbcSourceOfTruth()) {
-            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
-            var placeholders = orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
-            var args = new ArrayList<Object>();
-            args.add(accountId);
-            args.addAll(orgIds);
-            for (int i = 0; i < 5; i++) {
-                args.add(nullIfBlank(keyword));
-            }
-            var items = jdbcTemplate.query("""
-                    SELECT * FROM market_order
-                    WHERE (applicant_account_id = ? OR consumer_org_id IN (%s))
-                      AND (? IS NULL OR LOWER(order_id) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(asset_title) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(consumer_org_name) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(applicant_name) LIKE LOWER(CONCAT('%', ?, '%')))
-                    ORDER BY updated_at DESC
-                    """.formatted(placeholders), this::mapOrder, args.toArray());
-            return new PageResult<>(items, items.size());
+            return jdbcOrderQuery.ordersForAccount(accountId, contextOrgIds, keyword);
         }
         var items = orders.values().stream()
                 .filter(item -> item.applicantAccountId().equals(accountId) || contextOrgIds.contains(item.consumerOrgId()))
@@ -1113,19 +1088,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     public List<MarketOrder> deliveriesForAccount(String accountId) {
+        var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
+        if (mybatisOrderSourceOfTruth()) {
+            return orderPersistence.deliveredOrdersForAccount(accountId, contextOrgIds);
+        }
         if (jdbcSourceOfTruth()) {
-            var contextOrgIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toSet());
-            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
-            var args = new ArrayList<Object>();
-            args.add(accountId);
-            args.addAll(orgIds);
-            return jdbcTemplate.query("""
-                    SELECT o.*
-                    FROM market_delivery_record d
-                    JOIN market_order o ON o.order_id = d.order_id
-                    WHERE o.applicant_account_id = ? OR o.consumer_org_id IN (%s)
-                    ORDER BY d.created_at DESC
-                    """.formatted(orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","))), this::mapOrder, args.toArray());
+            return jdbcOrderQuery.deliveredOrdersForAccount(accountId, contextOrgIds);
         }
         return ordersForAccount(accountId, "").records().stream()
                 .filter(item -> !"NOT_STARTED".equals(item.exchangeStatus()) || StringUtils.hasText(item.stsGrantId()))
@@ -1141,9 +1109,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             throw new IllegalArgumentException("市场订单不存在：" + orderId);
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("SELECT * FROM market_order WHERE order_id = ?", this::mapOrder, orderId);
-            if (!items.isEmpty()) {
-                return items.getFirst();
+            var order = jdbcOrderQuery.orderById(orderId);
+            if (order != null) {
+                return order;
             }
             throw new IllegalArgumentException("市场订单不存在：" + orderId);
         }
@@ -1341,18 +1309,11 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     public List<CredentialSnapshot> credentials() {
+        if (mybatisCredentialSourceOfTruth()) {
+            return credentialPersistence.credentials();
+        }
         if (jdbcSourceOfTruth()) {
-            return jdbcTemplate.query("SELECT * FROM market_credential_snapshot ORDER BY issued_at DESC", (rs, rowNum) -> new CredentialSnapshot(
-                    rs.getString("subject_type"),
-                    rs.getString("subject_id"),
-                    rs.getString("did"),
-                    rs.getString("credential_id"),
-                    rs.getString("credential_type"),
-                    rs.getString("issuer_did"),
-                    rs.getString("credential_status"),
-                    rs.getString("verify_status"),
-                    localDateTime(rs, "issued_at"),
-                    localDateTime(rs, "expires_at")));
+            return jdbcCredentialQuery.credentials();
         }
         return credentials.stream()
                 .sorted(Comparator.comparing(CredentialSnapshot::issuedAt).reversed())
@@ -1362,23 +1323,11 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     public List<CredentialSnapshot> credentialsForAccount(String accountId) {
         var subjectIds = contexts(accountId).stream().map(SubjectContext::subjectOrgId).collect(Collectors.toCollection(ArrayList::new));
         subjectIds.add(accountId);
+        if (mybatisCredentialSourceOfTruth()) {
+            return credentialPersistence.credentialsForSubjects(subjectIds);
+        }
         if (jdbcSourceOfTruth()) {
-            var placeholders = subjectIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
-            return jdbcTemplate.query("""
-                    SELECT * FROM market_credential_snapshot
-                    WHERE subject_id IN (%s)
-                    ORDER BY issued_at DESC
-                    """.formatted(placeholders), (rs, rowNum) -> new CredentialSnapshot(
-                    rs.getString("subject_type"),
-                    rs.getString("subject_id"),
-                    rs.getString("did"),
-                    rs.getString("credential_id"),
-                    rs.getString("credential_type"),
-                    rs.getString("issuer_did"),
-                    rs.getString("credential_status"),
-                    rs.getString("verify_status"),
-                    localDateTime(rs, "issued_at"),
-                    localDateTime(rs, "expires_at")), subjectIds.toArray());
+            return jdbcCredentialQuery.credentialsForSubjects(subjectIds);
         }
         return credentials.stream()
                 .filter(item -> subjectIds.contains(item.subjectId()))
@@ -1486,10 +1435,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (mybatisFlowSourceOfTruth()) {
             grant = flowPersistence.stsGrantById(grantId);
         } else if (jdbcSourceOfTruth()) {
-            var grants = jdbcTemplate.query("SELECT * FROM market_sts_grant WHERE grant_id = ?", this::mapStsGrant, grantId);
-            if (!grants.isEmpty()) {
-                grant = grants.getFirst();
-            }
+            grant = jdbcFlowQuery.stsGrantById(grantId);
         } else {
             grant = stsGrants.get(grantId);
         }
@@ -1527,7 +1473,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.stsGrants();
         }
         if (jdbcSourceOfTruth()) {
-            return jdbcTemplate.query("SELECT * FROM market_sts_grant ORDER BY issued_at DESC", this::mapStsGrant);
+            return jdbcFlowQuery.stsGrants();
         }
         return stsGrants.values().stream()
                 .sorted(Comparator.comparing(StsGrantSnapshot::issuedAt).reversed())
@@ -1540,12 +1486,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.stsGrantsForAccount(accountId, contextOrgIds);
         }
         if (jdbcSourceOfTruth()) {
-            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
-            var args = new ArrayList<Object>();
-            args.add(accountId);
-            args.addAll(orgIds);
-            return jdbcTemplate.query("SELECT * FROM market_sts_grant WHERE subject_account_id = ? OR subject_org_id IN (%s) ORDER BY issued_at DESC"
-                    .formatted(orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","))), this::mapStsGrant, args.toArray());
+            return jdbcFlowQuery.stsGrantsForAccount(accountId, contextOrgIds);
         }
         return stsGrants.values().stream()
                 .filter(item -> item.subjectAccountId().equals(accountId) || contextOrgIds.contains(item.subjectOrgId()))
@@ -1559,15 +1500,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new PageResult<>(items, items.size());
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("""
-                    SELECT * FROM market_billing_record
-                    WHERE (? IS NULL OR LOWER(billing_id) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(order_id) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(payer_org_id) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(payee_org_id) LIKE LOWER(CONCAT('%', ?, '%')))
-                    ORDER BY created_at DESC
-                    """, this::mapBilling, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword));
-            return new PageResult<>(items, items.size());
+            return jdbcFlowQuery.billings(keyword);
         }
         var items = billings.stream()
                 .filter(item -> matches(keyword, item.billingId(), item.orderId(), item.payerOrgId(), item.payeeOrgId()))
@@ -1583,13 +1516,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new PageResult<>(items, items.size());
         }
         if (jdbcSourceOfTruth()) {
-            var orgIds = contextOrgIds.isEmpty() ? List.of("__none__") : new ArrayList<>(contextOrgIds);
-            var args = new ArrayList<Object>();
-            args.add(accountId);
-            args.addAll(orgIds);
-            var items = jdbcTemplate.query("SELECT * FROM market_billing_record WHERE payer_account_id = ? OR payer_org_id IN (%s) ORDER BY created_at DESC"
-                    .formatted(orgIds.stream().map(ignored -> "?").collect(Collectors.joining(","))), this::mapBilling, args.toArray());
-            return new PageResult<>(items, items.size());
+            return jdbcFlowQuery.billingsForAccount(accountId, contextOrgIds);
         }
         var items = billings.stream()
                 .filter(item -> item.payerAccountId().equals(accountId) || contextOrgIds.contains(item.payerOrgId()))
@@ -2095,15 +2022,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new PageResult<>(items, items.size());
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("""
-                    SELECT * FROM market_audit_record
-                    WHERE (? IS NULL OR LOWER(operation_type) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(business_type) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(business_id) LIKE LOWER(CONCAT('%', ?, '%'))
-                        OR LOWER(detail) LIKE LOWER(CONCAT('%', ?, '%')))
-                    ORDER BY created_at DESC
-                    """, this::mapAudit, nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword), nullIfBlank(keyword));
-            return new PageResult<>(items, items.size());
+            return jdbcFlowQuery.audits(keyword);
         }
         var items = audits.stream()
                 .filter(item -> matches(keyword, item.operationType(), item.businessType(), item.businessId(), item.detail()))
@@ -2282,13 +2201,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             throw new IllegalArgumentException("账号不存在：" + accountId);
         }
         if (jdbcSourceOfTruth()) {
-            var items = jdbcTemplate.query("""
-                    SELECT account_id, login_name, phone, email, display_name, account_type, real_name_status, status
-                    FROM market_account
-                    WHERE account_id = ?
-                    """, this::mapAccount, accountId);
-            if (!items.isEmpty()) {
-                return items.getFirst();
+            var account = jdbcAccountQuery.accountById(accountId);
+            if (account != null) {
+                return account;
             }
             throw new IllegalArgumentException("账号不存在：" + accountId);
         }
@@ -2341,6 +2256,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return flowPersistence != null;
     }
 
+    private boolean mybatisConnectorSourceOfTruth() {
+        return connectorPersistence != null;
+    }
+
+    private boolean mybatisCredentialSourceOfTruth() {
+        return credentialPersistence != null;
+    }
+
     private String persistenceMode() {
         if (mybatisAuthSourceOfTruth() && mybatisListingSourceOfTruth()
                 && mybatisOrderSourceOfTruth() && mybatisFlowSourceOfTruth()) {
@@ -2381,12 +2304,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (!jdbcSourceOfTruth()) {
             return fallback;
         }
-        try {
-            var count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class);
-            return count == null ? 0L : count;
-        } catch (DataAccessException ex) {
-            return fallback;
-        }
+        return jdbcTableCounter.count(tableName, fallback);
     }
 
     private ListingSyncRecord findListingSyncRecord(String sourceEventId) {
@@ -2396,8 +2314,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (!jdbcSourceOfTruth()) {
             return listingSyncRecords.get(sourceEventId);
         }
-        var records = jdbcTemplate.query("SELECT * FROM market_listing_sync_record WHERE source_event_id = ?", this::mapListingSyncRecord, sourceEventId);
-        return records.isEmpty() ? null : records.getFirst();
+        return jdbcListingQuery.syncRecordByEventId(sourceEventId);
     }
 
     private int maxAssetVersion(String sourceAssetDraftId) {
@@ -2412,11 +2329,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                     .max(Integer::compareTo)
                     .orElse(0);
         }
-        var version = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(MAX(asset_version), 0) FROM market_listing_sync_record WHERE source_asset_draft_id = ?",
-                Integer.class,
-                sourceAssetDraftId);
-        return version == null ? 0 : version;
+        return jdbcListingQuery.maxAssetVersion(sourceAssetDraftId);
     }
 
     private String lookupPayloadHash(String hashKey, String sourceAssetDraftId, int version) {
@@ -2430,12 +2343,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (!jdbcSourceOfTruth()) {
             return listingPayloadHashes.get(hashKey);
         }
-        var hashes = jdbcTemplate.query(
-                "SELECT payload_hash FROM market_listing_sync_record WHERE source_asset_draft_id = ? AND asset_version = ? ORDER BY received_at DESC LIMIT 1",
-                (rs, rowNum) -> rs.getString("payload_hash"),
-                sourceAssetDraftId,
-                version);
-        var hash = hashes.isEmpty() ? null : hashes.getFirst();
+        var hash = jdbcListingQuery.payloadHash(sourceAssetDraftId, version);
         if (StringUtils.hasText(hash)) {
             listingPayloadHashes.put(hashKey, hash);
         }
@@ -2449,19 +2357,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (!jdbcSourceOfTruth()) {
             return idempotencyRecords.get(key);
         }
-        var records = jdbcTemplate.query("""
-                SELECT idempotency_key, business_type, business_id, payload_hash, status, created_at, updated_at
-                FROM market_idempotency_record
-                WHERE idempotency_key = ?
-                """, (rs, rowNum) -> new IdempotencyRecord(
-                rs.getString("idempotency_key"),
-                rs.getString("business_type"),
-                rs.getString("business_id"),
-                rs.getString("payload_hash"),
-                rs.getString("status"),
-                localDateTime(rs, "created_at"),
-                localDateTime(rs, "updated_at")), key);
-        return records.isEmpty() ? null : records.getFirst();
+        return jdbcFlowQuery.idempotencyByKey(key);
     }
 
     private boolean outboxExists(String commandKey) {
@@ -2471,11 +2367,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (!jdbcSourceOfTruth()) {
             return outboxEvents.containsKey(commandKey);
         }
-        var count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM market_outbox_event WHERE command_key = ?",
-                Integer.class,
-                commandKey);
-        return count != null && count > 0;
+        return jdbcOrderQuery.outboxExists(commandKey);
     }
 
     private OutboxEvent findOutboxByCommandKey(String commandKey) {
@@ -2483,11 +2375,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return orderPersistence.outboxByCommandKey(commandKey);
         }
         if (jdbcSourceOfTruth()) {
-            var events = jdbcTemplate.query(
-                    "SELECT * FROM market_outbox_event WHERE command_key = ?",
-                    this::mapOutboxEvent,
-                    commandKey);
-            return events.isEmpty() ? null : events.getFirst();
+            return jdbcOrderQuery.outboxByCommandKey(commandKey);
         }
         return outboxEvents.get(commandKey);
     }
@@ -2497,11 +2385,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.activeGrantByOrderId(orderId);
         }
         if (jdbcSourceOfTruth()) {
-            var grants = jdbcTemplate.query(
-                    "SELECT * FROM market_sts_grant WHERE order_id = ? AND status = 'ACTIVE' ORDER BY issued_at DESC",
-                    this::mapStsGrant,
-                    orderId);
-            return grants.isEmpty() ? null : grants.getFirst();
+            return jdbcFlowQuery.activeGrantByOrderId(orderId);
         }
         return stsGrants.values().stream()
                 .filter(item -> orderId.equals(item.orderId()) && "ACTIVE".equalsIgnoreCase(item.status()))
@@ -2514,28 +2398,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.exchangeByOrderId(orderId);
         }
         if (jdbcSourceOfTruth()) {
-            var executions = jdbcTemplate.query(
-                    """
-                            SELECT execution_id, order_id, negotiation_id, contract_agreement_id, transfer_id,
-                                   provider_connector_id, consumer_connector_id, exchange_status, error_message,
-                                   started_at, completed_at
-                            FROM market_exchange_execution
-                            WHERE order_id = ?
-                            """,
-                    (rs, rowNum) -> new ExchangeExecution(
-                            rs.getString("execution_id"),
-                            rs.getString("order_id"),
-                            rs.getString("negotiation_id"),
-                            rs.getString("contract_agreement_id"),
-                            rs.getString("transfer_id"),
-                            rs.getString("provider_connector_id"),
-                            rs.getString("consumer_connector_id"),
-                            rs.getString("exchange_status"),
-                            rs.getString("error_message"),
-                            localDateTime(rs, "started_at"),
-                            localDateTime(rs, "completed_at")),
-                    orderId);
-            return executions.isEmpty() ? null : executions.getFirst();
+            return jdbcFlowQuery.exchangeByOrderId(orderId);
         }
         return executions.get(orderId);
     }
@@ -2545,11 +2408,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.billingExists(orderId);
         }
         if (jdbcSourceOfTruth()) {
-            var count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM market_billing_record WHERE order_id = ?",
-                    Integer.class,
-                    orderId);
-            return count != null && count > 0;
+            return jdbcFlowQuery.billingExists(orderId);
         }
         return billings.stream().anyMatch(item -> orderId.equals(item.orderId()));
     }
@@ -2559,221 +2418,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return flowPersistence.deliveryExists(orderId);
         }
         if (jdbcSourceOfTruth()) {
-            var count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM market_delivery_record WHERE order_id = ?",
-                    Integer.class,
-                    orderId);
-            return count != null && count > 0;
+            return jdbcFlowQuery.deliveryExists(orderId);
         }
         return deliveries.stream().anyMatch(item -> orderId.equals(item.orderId()));
-    }
-
-    private PlatformAccount mapAccount(ResultSet rs, int rowNum) throws SQLException {
-        return new PlatformAccount(
-                rs.getString("account_id"),
-                rs.getString("login_name"),
-                rs.getString("phone"),
-                rs.getString("email"),
-                rs.getString("display_name"),
-                rs.getString("account_type"),
-                rs.getString("real_name_status"),
-                rs.getString("status"));
-    }
-
-    private AuthSession mapSession(ResultSet rs, int rowNum) throws SQLException {
-        return new AuthSession(
-                rs.getString("session_id"),
-                rs.getString("account_id"),
-                rs.getString("token_fingerprint"),
-                rs.getString("status"),
-                localDateTime(rs, "issued_at"),
-                localDateTime(rs, "expires_at"));
-    }
-
-    private MarketListing mapListing(ResultSet rs, int rowNum) throws SQLException {
-        return new MarketListing(
-                rs.getString("listing_id"),
-                rs.getString("global_asset_key"),
-                rs.getString("provider_org_id"),
-                rs.getString("provider_org_name"),
-                rs.getString("provider_connector_id"),
-                rs.getString("provider_did"),
-                rs.getString("asset_id"),
-                rs.getString("title"),
-                rs.getString("description"),
-                rs.getString("theme_domain"),
-                jsonStringArray(rs.getString("tags_json")),
-                rs.getString("sensitivity_level"),
-                rs.getString("sample_summary"),
-                defaultFields(),
-                rs.getString("policy_summary"),
-                rs.getString("pricing_mode"),
-                rs.getString("apply_mode"),
-                rs.getString("visibility"),
-                rs.getString("listing_status"),
-                localDateTime(rs, "catalog_synced_at"));
-    }
-
-    private MarketOrder mapOrder(ResultSet rs, int rowNum) throws SQLException {
-        return new MarketOrder(
-                rs.getString("order_id"),
-                rs.getString("listing_id"),
-                rs.getString("asset_title"),
-                rs.getString("provider_org_id"),
-                rs.getString("provider_connector_id"),
-                rs.getString("consumer_subject_type"),
-                rs.getString("consumer_org_id"),
-                rs.getString("consumer_org_name"),
-                rs.getString("consumer_connector_id"),
-                rs.getString("applicant_account_id"),
-                rs.getString("applicant_name"),
-                rs.getString("usage_purpose"),
-                rs.getString("delivery_mode"),
-                rs.getString("approval_status"),
-                rs.getString("trust_status"),
-                rs.getString("exchange_status"),
-                rs.getString("billing_status"),
-                rs.getString("sts_grant_id"),
-                localDateTime(rs, "created_at"),
-                localDateTime(rs, "updated_at"));
-    }
-
-    private StsGrantSnapshot mapStsGrant(ResultSet rs, int rowNum) throws SQLException {
-        return new StsGrantSnapshot(
-                rs.getString("grant_id"),
-                rs.getString("subject_account_id"),
-                rs.getString("subject_org_id"),
-                rs.getString("connector_id"),
-                rs.getString("asset_id"),
-                rs.getString("listing_id"),
-                rs.getString("order_id"),
-                rs.getString("audience"),
-                rs.getString("scope"),
-                rs.getString("token_fingerprint"),
-                rs.getString("status"),
-                localDateTime(rs, "issued_at"),
-                localDateTime(rs, "expires_at"));
-    }
-
-    private BillingRecord mapBilling(ResultSet rs, int rowNum) throws SQLException {
-        return new BillingRecord(
-                rs.getString("billing_id"),
-                rs.getString("order_id"),
-                rs.getString("payer_subject_type"),
-                rs.getString("payer_org_id"),
-                rs.getString("payer_account_id"),
-                rs.getString("payee_org_id"),
-                rs.getBigDecimal("amount"),
-                rs.getString("currency"),
-                rs.getString("billing_status"),
-                rs.getString("wallet_settlement_id"),
-                localDateTime(rs, "created_at"));
-    }
-
-    private AuditRecord mapAudit(ResultSet rs, int rowNum) throws SQLException {
-        return new AuditRecord(
-                rs.getString("audit_id"),
-                rs.getString("request_id"),
-                rs.getString("account_id"),
-                rs.getString("org_id"),
-                rs.getString("operation_type"),
-                rs.getString("business_type"),
-                rs.getString("business_id"),
-                rs.getString("result"),
-                rs.getString("detail"),
-                localDateTime(rs, "created_at"));
-    }
-
-    private ListingSyncRecord mapListingSyncRecord(ResultSet rs, int rowNum) throws SQLException {
-        return new ListingSyncRecord(
-                rs.getString("sync_record_id"),
-                rs.getString("source_event_id"),
-                rs.getString("schema_version"),
-                rs.getString("source_system"),
-                rs.getString("source_tenant_id"),
-                rs.getString("source_asset_draft_id"),
-                rs.getString("source_publish_order_id"),
-                rs.getObject("asset_version", Integer.class),
-                rs.getString("listing_id"),
-                rs.getString("payload_hash"),
-                rs.getString("sync_status"),
-                rs.getString("error_message"),
-                localDateTime(rs, "received_at"),
-                localDateTime(rs, "processed_at"));
-    }
-
-    private OutboxEvent mapOutboxEvent(ResultSet rs, int rowNum) throws SQLException {
-        return new OutboxEvent(
-                rs.getString("event_id"),
-                rs.getString("event_type"),
-                rs.getString("aggregate_type"),
-                rs.getString("aggregate_id"),
-                rs.getString("command_key"),
-                jsonMap(rs.getString("payload_json")),
-                rs.getString("status"),
-                rs.getInt("retry_count"),
-                localDateTime(rs, "next_retry_at"),
-                rs.getString("error_message"),
-                localDateTime(rs, "created_at"),
-                localDateTime(rs, "updated_at"));
-    }
-
-    private RetryTask mapRetryTask(ResultSet rs, int rowNum) throws SQLException {
-        return new RetryTask(
-                rs.getString("retry_task_id"),
-                rs.getString("event_id"),
-                rs.getString("command_key"),
-                rs.getString("task_type"),
-                rs.getString("retry_status"),
-                rs.getInt("retry_count"),
-                rs.getString("error_message"),
-                localDateTime(rs, "created_at"),
-                localDateTime(rs, "next_retry_at"));
-    }
-
-    private LocalDateTime localDateTime(ResultSet rs, String column) throws SQLException {
-        var value = rs.getObject(column);
-        if (value instanceof LocalDateTime localDateTime) {
-            return localDateTime;
-        }
-        if (value instanceof java.sql.Timestamp timestamp) {
-            return timestamp.toLocalDateTime();
-        }
-        return value == null ? null : LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
-    }
-
-    private String nullIfBlank(String value) {
-        return StringUtils.hasText(value) ? value : null;
-    }
-
-    private List<String> jsonStringArray(String json) {
-        if (!StringUtils.hasText(json) || "[]".equals(json.trim())) {
-            return List.of();
-        }
-        var trimmed = json.trim();
-        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-            trimmed = trimmed.substring(1, trimmed.length() - 1);
-        }
-        if (!StringUtils.hasText(trimmed)) {
-            return List.of();
-        }
-        return java.util.Arrays.stream(trimmed.split(","))
-                .map(String::trim)
-                .map(item -> item.replaceAll("^\\\"|\\\"$", ""))
-                .filter(StringUtils::hasText)
-                .toList();
-    }
-
-    private Map<String, Object> jsonMap(String json) {
-        if (!StringUtils.hasText(json)) {
-            return new LinkedHashMap<>();
-        }
-        try {
-            return OBJECT_MAPPER.readValue(json, new TypeReference<>() {
-            });
-        } catch (Exception ex) {
-            return new LinkedHashMap<>();
-        }
     }
 
     private String jsonObject(Map<String, Object> payload) {
@@ -2868,6 +2515,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             String status,
             String sourceEventId,
             LocalDateTime joinedAt) {
+        if (mybatisAuthSourceOfTruth()) {
+            authPersistence.saveMembership(accountId, orgId, memberType, source, status, sourceEventId, joinedAt);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_membership(account_id, org_id, member_type, source, status, source_event_id, joined_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -2876,6 +2527,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     private void mirrorConnector(MarketConnector connector) {
+        if (mybatisConnectorSourceOfTruth()) {
+            connectorPersistence.saveConnector(connector);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_connector(connector_id, connector_name, owner_org_id, owner_org_name, participant_id, connector_did, protocol_address, management_base_url, deployment_mode, capabilities_json, health_status, trust_status, status, last_heartbeat_at, last_catalog_synced_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2936,6 +2591,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     private void mirrorCredential(CredentialSnapshot credential) {
+        if (mybatisCredentialSourceOfTruth()) {
+            credentialPersistence.saveCredential(credential);
+            return;
+        }
         jdbcUpdate("""
                 INSERT INTO market_credential_snapshot(credential_id, subject_type, subject_id, did, credential_type, issuer_did, credential_status, verify_status, issued_at, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

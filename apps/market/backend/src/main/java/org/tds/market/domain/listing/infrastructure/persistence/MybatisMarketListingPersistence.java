@@ -9,6 +9,10 @@ import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
+import org.tds.market.domain.listing.infrastructure.persistence.entity.MarketListingEntity;
+import org.tds.market.domain.listing.infrastructure.persistence.entity.MarketListingSyncRecordEntity;
+import org.tds.market.domain.listing.infrastructure.persistence.mapper.MarketListingMapper;
+import org.tds.market.domain.listing.infrastructure.persistence.mapper.MarketListingSyncRecordMapper;
 import org.tds.market.domain.model.MarketModels.ListingSyncRecord;
 import org.tds.market.domain.model.MarketModels.MarketListing;
 

@@ -2,12 +2,21 @@ package org.tds.market.domain.account.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
+import org.tds.market.domain.account.infrastructure.persistence.entity.MarketAccountEntity;
+import org.tds.market.domain.account.infrastructure.persistence.entity.MarketMembershipEntity;
+import org.tds.market.domain.account.infrastructure.persistence.entity.MarketSessionEntity;
+import org.tds.market.domain.account.infrastructure.persistence.entity.MarketSubjectContextEntity;
+import org.tds.market.domain.account.infrastructure.persistence.mapper.MarketAccountMapper;
+import org.tds.market.domain.account.infrastructure.persistence.mapper.MarketMembershipMapper;
+import org.tds.market.domain.account.infrastructure.persistence.mapper.MarketSessionMapper;
+import org.tds.market.domain.account.infrastructure.persistence.mapper.MarketSubjectContextMapper;
 import org.tds.market.domain.model.MarketModels.AuthSession;
 import org.tds.market.domain.model.MarketModels.PlatformAccount;
 import org.tds.market.domain.model.MarketModels.SubjectContext;
@@ -19,14 +28,17 @@ public class MybatisMarketAuthPersistence implements MarketAuthPersistence {
     private final MarketAccountMapper accountMapper;
     private final MarketSessionMapper sessionMapper;
     private final MarketSubjectContextMapper contextMapper;
+    private final MarketMembershipMapper membershipMapper;
 
     public MybatisMarketAuthPersistence(
             MarketAccountMapper accountMapper,
             MarketSessionMapper sessionMapper,
-            MarketSubjectContextMapper contextMapper) {
+            MarketSubjectContextMapper contextMapper,
+            MarketMembershipMapper membershipMapper) {
         this.accountMapper = accountMapper;
         this.sessionMapper = sessionMapper;
         this.contextMapper = contextMapper;
+        this.membershipMapper = membershipMapper;
     }
 
     @Override
@@ -101,6 +113,30 @@ public class MybatisMarketAuthPersistence implements MarketAuthPersistence {
                 .set(MarketSubjectContextEntity::getStatus, "ACTIVE");
         if (contextMapper.update(entity, update) == 0) {
             contextMapper.insert(entity);
+        }
+    }
+
+    @Override
+    public void saveMembership(String accountId, String orgId, String memberType, String source,
+            String status, String sourceEventId, java.time.LocalDateTime joinedAt) {
+        var entity = new MarketMembershipEntity();
+        entity.accountId = accountId;
+        entity.orgId = orgId;
+        entity.memberType = memberType;
+        entity.source = source;
+        entity.status = status;
+        entity.sourceEventId = sourceEventId;
+        entity.joinedAt = joinedAt;
+        var update = new UpdateWrapper<MarketMembershipEntity>()
+                .eq("source_event_id", sourceEventId)
+                .set("account_id", accountId)
+                .set("org_id", orgId)
+                .set("member_type", memberType)
+                .set("source", source)
+                .set("status", status)
+                .set("joined_at", joinedAt);
+        if (membershipMapper.update(entity, update) == 0) {
+            membershipMapper.insert(entity);
         }
     }
 
