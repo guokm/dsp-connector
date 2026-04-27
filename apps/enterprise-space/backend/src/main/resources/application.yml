@@ -54,6 +54,8 @@ info:
     spring-boot: 3.4.7
 
 enterprise:
+  cors:
+    allowed-origin-patterns: ${TDS_ENTERPRISE_CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://106.12.166.102:*,http://192.168.16.2:*,http://enterprise.5420486.xyz,https://enterprise.5420486.xyz}
   production-mode: ${TDS_PRODUCTION_MODE:false}
   security:
     require-authentication: true

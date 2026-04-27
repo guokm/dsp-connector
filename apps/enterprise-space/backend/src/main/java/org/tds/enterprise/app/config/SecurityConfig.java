@@ -1,6 +1,7 @@
 package org.tds.enterprise.app.config;
 
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,14 +21,17 @@ public class SecurityConfig {
     private final RequestContextFilter requestContextFilter;
     private final ApiAccessControlFilter apiAccessControlFilter;
     private final IdempotencyFilter idempotencyFilter;
+    private final List<String> corsAllowedOriginPatterns;
 
     public SecurityConfig(
             RequestContextFilter requestContextFilter,
             ApiAccessControlFilter apiAccessControlFilter,
-            IdempotencyFilter idempotencyFilter) {
+            IdempotencyFilter idempotencyFilter,
+            @Value("${enterprise.cors.allowed-origin-patterns}") List<String> corsAllowedOriginPatterns) {
         this.requestContextFilter = requestContextFilter;
         this.apiAccessControlFilter = apiAccessControlFilter;
         this.idempotencyFilter = idempotencyFilter;
+        this.corsAllowedOriginPatterns = corsAllowedOriginPatterns;
     }
 
     @Bean
@@ -52,7 +56,7 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
         var configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        configuration.setAllowedOriginPatterns(corsAllowedOriginPatterns);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Authorization", "X-Request-Id"));

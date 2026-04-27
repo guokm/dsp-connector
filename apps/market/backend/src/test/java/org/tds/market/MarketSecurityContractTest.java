@@ -122,10 +122,10 @@ class MarketSecurityContractTest {
     }
 
     @Test
-    void adminRegistrationCreatesPlatformAdminSession() throws Exception {
+    void adminRegistrationIsClosedForMarketAdminConsole() throws Exception {
         var verificationCode = LocalDate.now().format(DateTimeFormatter.ofPattern("yyMMdd"));
 
-        var result = mockMvc.perform(post("/api/data-market/accounts/admin/register")
+        mockMvc.perform(post("/api/data-market/accounts/admin/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -137,33 +137,7 @@ class MarketSecurityContractTest {
                                   "verificationCode":"%s"
                                 }
                                 """.formatted(verificationCode)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.account.accountType", is("PLATFORM_OPERATOR")))
-                .andExpect(jsonPath("$.data.accessToken").isString())
-                .andReturn();
-
-        var token = accessTokenFrom(result.getResponse().getContentAsString());
-        mockMvc.perform(get("/api/data-market/admin/overview")
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/data-market/accounts/logout")
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
-
-        var loginResult = mockMvc.perform(post("/api/data-market/accounts/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"loginName":"registered-admin","password":"registered-password","verificationCode":"%s","loginChannel":"ADMIN"}
-                                """.formatted(verificationCode)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.accessToken").isString())
-                .andReturn();
-
-        var loginToken = accessTokenFrom(loginResult.getResponse().getContentAsString());
-        mockMvc.perform(get("/api/data-market/admin/overview")
-                        .header("Authorization", "Bearer " + loginToken))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

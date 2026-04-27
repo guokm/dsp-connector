@@ -32,7 +32,7 @@ public class MarketSecurityConfig {
                         .requestMatchers("/actuator/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/data-market/public/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/data-market/accounts/register",
-                                "/api/data-market/accounts/admin/register", "/api/data-market/accounts/login").permitAll()
+                                "/api/data-market/accounts/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/data-market/accounts/logout", "/api/data-market/accounts/refresh").authenticated()
                         .requestMatchers("/api/data-market/integration/**").hasRole("INTEGRATION")
                         .requestMatchers("/api/data-market/admin/**").hasRole("PLATFORM_ADMIN")

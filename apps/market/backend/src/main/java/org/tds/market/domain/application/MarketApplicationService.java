@@ -76,10 +76,6 @@ public class MarketApplicationService {
         return repository.registerAccountWithSession(request);
     }
 
-    public Map<String, Object> registerAdminAccountWithSession(RegisterAccountRequest request) {
-        return repository.registerAdminAccountWithSession(request);
-    }
-
     public PlatformAccount login(LoginRequest request) {
         return repository.login(request);
     }

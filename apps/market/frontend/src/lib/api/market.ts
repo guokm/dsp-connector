@@ -18,7 +18,6 @@ import {
   PageResult,
   PlatformAccount,
   ProductionReadiness,
-  RegisterAccountRequest,
   SettlementSnapshot,
   StsGrantSnapshot,
   SubjectCredentialBinding,
@@ -31,7 +30,6 @@ import type { AuthPayload } from "@/lib/types";
 export const marketApi = {
   login: (payload: string | LoginRequest) =>
     post<AuthPayload>("/api/data-market/accounts/login", typeof payload === "string" ? { loginName: payload } : payload),
-  registerAdmin: (payload: RegisterAccountRequest) => post<AuthPayload>("/api/data-market/accounts/admin/register", payload),
   logout: () => post<{ status: string }>("/api/data-market/accounts/logout"),
   overview: () => request<Overview>("/api/data-market/admin/overview"),
   productionReadiness: () => request<ProductionReadiness>("/api/data-market/admin/production-readiness"),

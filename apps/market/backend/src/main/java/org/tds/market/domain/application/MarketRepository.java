@@ -372,55 +372,6 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return account;
     }
 
-    public PlatformAccount registerAdminAccount(RegisterAccountRequest request) {
-        requireText(request.loginName(), "loginName is required");
-        requireText(request.password(), "password is required");
-        verifyRegistrationCode(request);
-        var accountId = "acct-" + normalize(request.loginName());
-        if (accounts.containsKey(accountId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "账号已存在：" + request.loginName());
-        }
-        var account = new PlatformAccount(
-                accountId,
-                request.loginName(),
-                firstText(request.phone(), ""),
-                firstText(request.email(), request.loginName() + "@tds.market"),
-                firstText(request.displayName(), request.loginName()),
-                "PLATFORM_OPERATOR",
-                "UNVERIFIED",
-                "ACTIVE");
-        accounts.put(accountId, account);
-        rememberLocalPassword(request);
-        mirrorAccount(account);
-        memberships.add(new OrganizationMembership(accountId, "org-platform", "ADMIN", "ADMIN_SELF_REGISTER", "ACTIVE", LocalDateTime.now()));
-        var adminContext = new SubjectContext(
-                "ctx-platform-admin-" + normalize(request.loginName()),
-                "PLATFORM",
-                "org-platform",
-                account.displayName(),
-                "connector-market-hosted",
-                List.of("PLATFORM_ADMIN", "MARKET_OPERATOR", "TRUST_OPERATOR"));
-        contexts.put(accountId, new ArrayList<>(List.of(adminContext)));
-        mirrorSubjectContext(accountId, adminContext);
-        setCurrentContext(accountId, adminContext.contextId());
-        var credential = new CredentialSnapshot(
-                "ACCOUNT",
-                accountId,
-                "did:tds:market-platform",
-                "vc-admin-" + normalize(request.loginName()),
-                "TdsPlatformOperatorCredential",
-                "did:tds:market-issuer",
-                "VALID",
-                "VALID",
-                LocalDateTime.now(),
-                LocalDateTime.now().plusDays(180));
-        credentials.add(credential);
-        mirrorCredential(credential);
-        audit(accountId, "org-platform", "ADMIN_ACCOUNT_REGISTER", "ACCOUNT", accountId, "SUCCESS",
-                "注册后台管理员：" + account.displayName());
-        return account;
-    }
-
     private void rememberLocalPassword(RegisterAccountRequest request) {
         if ("local-session".equalsIgnoreCase(identityAuthClient.mode()) && StringUtils.hasText(request.password())) {
             localAccountPasswords.put(normalize(request.loginName()), request.password());
@@ -441,6 +392,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     private IdentityAuthClient.AuthResult authenticateLogin(LoginRequest request) {
         requireText(request.loginName(), "loginName is required");
+        if (isAdminLogin(request) && !isSuperAdminLoginName(request.loginName())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "管理后台仅允许超级管理员账号登录");
+        }
         if (lockedLoginNames.containsKey(normalize(request.loginName()))) {
             throw new ResponseStatusException(HttpStatus.LOCKED, "账号已锁定，请联系管理员或 IAM 解锁");
         }
@@ -475,20 +429,25 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 .filter(item -> item.loginName().equalsIgnoreCase(request.loginName()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("账号不存在：" + request.loginName()));
+        if ("PLATFORM_OPERATOR".equalsIgnoreCase(account.accountType()) && !isSuperAdminLoginName(account.loginName())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "管理后台仅允许超级管理员账号登录");
+        }
         loginFailures.remove(normalize(request.loginName()));
         audit(account.accountId(), "", "ACCOUNT_LOGIN", "ACCOUNT", account.accountId(), "SUCCESS",
                 "登录数据市场平台，authMode=" + identityAuthClient.mode());
         return account;
     }
 
-    public Map<String, Object> registerAccountWithSession(RegisterAccountRequest request) {
-        var account = registerAccount(request);
-        var session = createSession(account.accountId(), null);
-        return authPayload(account, session);
+    private boolean isAdminLogin(LoginRequest request) {
+        return "ADMIN".equalsIgnoreCase(firstText(request.loginChannel(), ""));
     }
 
-    public Map<String, Object> registerAdminAccountWithSession(RegisterAccountRequest request) {
-        var account = registerAdminAccount(request);
+    private boolean isSuperAdminLoginName(String loginName) {
+        return "market-admin".equals(normalize(loginName));
+    }
+
+    public Map<String, Object> registerAccountWithSession(RegisterAccountRequest request) {
+        var account = registerAccount(request);
         var session = createSession(account.accountId(), null);
         return authPayload(account, session);
     }

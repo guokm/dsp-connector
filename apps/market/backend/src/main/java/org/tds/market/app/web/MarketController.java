@@ -53,12 +53,6 @@ public class MarketController {
         return ApiResponse.ok(marketService.registerAccountWithSession(request));
     }
 
-    @PostMapping("/accounts/admin/register")
-    @Operation(summary = "注册后台管理员", description = "注册平台后台管理员账号并创建管理端会话")
-    public ApiResponse<?> registerAdmin(@RequestBody RegisterAccountRequest request) {
-        return ApiResponse.ok(marketService.registerAdminAccountWithSession(request));
-    }
-
     @PostMapping("/accounts/login")
     @Operation(summary = "登录平台账号", description = "按登录名创建市场会话并返回账号、上下文和 token")
     public ApiResponse<?> login(@RequestBody LoginRequest request) {

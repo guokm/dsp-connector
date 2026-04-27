@@ -18,7 +18,7 @@
 | 本地启动核心服务 | 开发机 / 演示机，仓库根目录 | `bash scripts/local/deploy.sh` |
 | 开启本地联盟链模式 | 开发机 / 演示机，仓库根目录 | `bash scripts/blockchain/blockchain-mode.sh on` |
 | 本地端到端验证 | 开发机 / 演示机，仓库根目录 | `bash scripts/demo/demo-flow.sh` |
-| 打 Linux 镜像并推送到阿里云 ACR | 发布机，仓库根目录 | `IMAGE_TAG=prod-20260426 TARGET_PLATFORM=linux/amd64 ALLOW_NON_LINUX_IMAGE_PUSH=1 PUSH_BASE_IMAGES=false bash scripts/release/push-images-to-acr.sh` |
+| 打 Linux 镜像并推送到阿里云 ACR | 发布机，仓库根目录 | `TARGET_PLATFORM=linux/amd64 ALLOW_NON_LINUX_IMAGE_PUSH=1 PUSH_BASE_IMAGES=false bash scripts/release/push-images-to-acr.sh` |
 | 推送到通用私服 | Linux x86_64 构建机 / CI，仓库根目录 | `TARGET_PLATFORM=linux/amd64 bash scripts/release/push-images-to-registry.sh` |
 | 生成生产部署包 | 发布机，仓库根目录 | `bash scripts/release/package-production-deploy.sh` |
 | 从本地发布到服务器 | 本地或发布机，仓库根目录 | `TDS_SSH_HOST=106.12.166.102 TDS_SSH_USER=root TDS_REMOTE_DIR=/opt/tds bash scripts/server/deploy-linux-oneclick.sh` |
@@ -43,10 +43,9 @@ http://127.0.0.1:8088
 
 ## 本地打包镜像并推送私服
 
-固定生产镜像 tag 时使用：
+生产镜像默认使用固定 tag `prod`。后续发版继续覆盖推送同一个 tag，服务器 `.env` 中的镜像地址不需要随发版日期变化。
 
 ```bash
-IMAGE_TAG=prod-20260426 \
 TARGET_PLATFORM=linux/amd64 \
 ALLOW_NON_LINUX_IMAGE_PUSH=1 \
 PUSH_BASE_IMAGES=false \
@@ -59,7 +58,7 @@ bash scripts/release/push-images-to-acr.sh
 build/private-registry-images.env
 ```
 
-应用镜像使用固定 `IMAGE_TAG`；基础镜像默认沿用版本 tag，例如 `mysql:8.4`、`postgres:16-alpine`、`redis:7-alpine`。
+应用镜像默认使用固定 `IMAGE_TAG=prod`；基础镜像默认沿用版本 tag，例如 `mysql:8.4`、`postgres:16-alpine`、`redis:7-alpine`。
 
 ## 服务器发版
 
@@ -87,6 +86,6 @@ bash scripts/start.sh
 bash scripts/local/deploy.sh
 bash scripts/blockchain/blockchain-mode.sh on
 bash scripts/demo/demo-flow.sh
-IMAGE_TAG=prod-20260426 TARGET_PLATFORM=linux/amd64 ALLOW_NON_LINUX_IMAGE_PUSH=1 PUSH_BASE_IMAGES=false bash scripts/release/push-images-to-acr.sh
+TARGET_PLATFORM=linux/amd64 ALLOW_NON_LINUX_IMAGE_PUSH=1 PUSH_BASE_IMAGES=false bash scripts/release/push-images-to-acr.sh
 TDS_SSH_HOST=106.12.166.102 TDS_SSH_USER=root TDS_REMOTE_DIR=/opt/tds bash scripts/server/deploy-linux-oneclick.sh
 ```

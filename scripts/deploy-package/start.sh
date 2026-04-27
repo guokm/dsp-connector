@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ENV_FILE="${ENV_FILE:-.env}"
+COMPOSE_UP_FLAGS="${COMPOSE_UP_FLAGS:---force-recreate --remove-orphans}"
 
 if docker compose version >/dev/null 2>&1; then
   COMPOSE=(docker compose)
@@ -14,4 +15,6 @@ else
 fi
 
 bash "$(dirname "${BASH_SOURCE[0]}")/verify-env.sh" "${ENV_FILE}"
-"${COMPOSE[@]}" --env-file "${ENV_FILE}" -f docker-compose.yml up -d
+# shellcheck disable=SC2206
+compose_up_flags=(${COMPOSE_UP_FLAGS})
+"${COMPOSE[@]}" --env-file "${ENV_FILE}" -f docker-compose.yml up -d "${compose_up_flags[@]}"
