@@ -7,8 +7,10 @@ RUN npm ci
 FROM node:20-alpine AS build
 WORKDIR /app
 
-ARG NEXT_PUBLIC_API_BASE_URL=
+ARG NEXT_PUBLIC_API_BASE_URL=/enterprise
+ARG NEXT_BASE_PATH=/enterprise
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+ENV NEXT_BASE_PATH=${NEXT_BASE_PATH}
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY apps/enterprise-space/frontend .
@@ -17,9 +19,11 @@ RUN rm -rf .next && npm run build && rm -rf .next/cache
 FROM node:20-alpine
 WORKDIR /app
 
+ARG NEXT_BASE_PATH=/enterprise
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+ENV NEXT_BASE_PATH=${NEXT_BASE_PATH}
 
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules

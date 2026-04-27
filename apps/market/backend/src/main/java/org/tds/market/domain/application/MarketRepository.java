@@ -124,13 +124,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     private final Map<String, AuditArchiveRecord> auditArchives = new ConcurrentHashMap<>();
     private final Map<String, Integer> loginFailures = new ConcurrentHashMap<>();
     private final Map<String, String> lockedLoginNames = new ConcurrentHashMap<>();
+    private final Map<String, String> localAccountPasswords = new ConcurrentHashMap<>();
     private final Map<String, SubjectContext> currentContexts = new ConcurrentHashMap<>();
     private TrustedSpaceExchangeAdapter trustedSpaceExchangeAdapter = new LocalTrustedSpaceExchangeAdapter();
     private TrustedSpaceAssetAdapter trustedSpaceAssetAdapter = new LocalTrustedSpaceAssetAdapter();
     private EnterpriseAssetDetailClient enterpriseAssetDetailClient = new LocalEnterpriseAssetDetailClient();
     private ConnectorCatalogClient connectorCatalogClient = new LocalConnectorCatalogClient();
     private VerificationCodeService verificationCodeService = new LocalDateVerificationCodeService();
-    private IdentityAuthClient identityAuthClient = new LocalIdentityAuthClient();
+    private IdentityAuthClient identityAuthClient = new LocalIdentityAuthClient("market-dev-password");
     private IdentityCredentialClient identityCredentialClient = new LocalIdentityCredentialClient();
     private ConnectorManagementClient connectorManagementClient = new LocalConnectorManagementClient();
     private TrustedSpaceWalletAdapter trustedSpaceWalletAdapter;
@@ -304,6 +305,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         requireText(request.loginName(), "loginName is required");
         verifyRegistrationCode(request);
         var accountId = "acct-" + normalize(request.loginName());
+        if (accounts.containsKey(accountId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "账号已存在：" + request.loginName());
+        }
         var account = new PlatformAccount(
                 accountId,
                 request.loginName(),
@@ -314,6 +318,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "UNVERIFIED",
                 "ACTIVE");
         accounts.put(accountId, account);
+        rememberLocalPassword(request);
         mirrorAccount(account);
         var personalOrgId = "personal-" + normalize(request.loginName());
         organizations.putIfAbsent(personalOrgId, new Organization(
@@ -367,6 +372,61 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return account;
     }
 
+    public PlatformAccount registerAdminAccount(RegisterAccountRequest request) {
+        requireText(request.loginName(), "loginName is required");
+        requireText(request.password(), "password is required");
+        verifyRegistrationCode(request);
+        var accountId = "acct-" + normalize(request.loginName());
+        if (accounts.containsKey(accountId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "账号已存在：" + request.loginName());
+        }
+        var account = new PlatformAccount(
+                accountId,
+                request.loginName(),
+                firstText(request.phone(), ""),
+                firstText(request.email(), request.loginName() + "@tds.market"),
+                firstText(request.displayName(), request.loginName()),
+                "PLATFORM_OPERATOR",
+                "UNVERIFIED",
+                "ACTIVE");
+        accounts.put(accountId, account);
+        rememberLocalPassword(request);
+        mirrorAccount(account);
+        memberships.add(new OrganizationMembership(accountId, "org-platform", "ADMIN", "ADMIN_SELF_REGISTER", "ACTIVE", LocalDateTime.now()));
+        var adminContext = new SubjectContext(
+                "ctx-platform-admin-" + normalize(request.loginName()),
+                "PLATFORM",
+                "org-platform",
+                account.displayName(),
+                "connector-market-hosted",
+                List.of("PLATFORM_ADMIN", "MARKET_OPERATOR", "TRUST_OPERATOR"));
+        contexts.put(accountId, new ArrayList<>(List.of(adminContext)));
+        mirrorSubjectContext(accountId, adminContext);
+        setCurrentContext(accountId, adminContext.contextId());
+        var credential = new CredentialSnapshot(
+                "ACCOUNT",
+                accountId,
+                "did:tds:market-platform",
+                "vc-admin-" + normalize(request.loginName()),
+                "TdsPlatformOperatorCredential",
+                "did:tds:market-issuer",
+                "VALID",
+                "VALID",
+                LocalDateTime.now(),
+                LocalDateTime.now().plusDays(180));
+        credentials.add(credential);
+        mirrorCredential(credential);
+        audit(accountId, "org-platform", "ADMIN_ACCOUNT_REGISTER", "ACCOUNT", accountId, "SUCCESS",
+                "注册后台管理员：" + account.displayName());
+        return account;
+    }
+
+    private void rememberLocalPassword(RegisterAccountRequest request) {
+        if ("local-session".equalsIgnoreCase(identityAuthClient.mode()) && StringUtils.hasText(request.password())) {
+            localAccountPasswords.put(normalize(request.loginName()), request.password());
+        }
+    }
+
     private void verifyRegistrationCode(RegisterAccountRequest request) {
         var providedCode = firstText(request.verificationCode(), LocalDate.now().format(REGISTRATION_CODE_FORMAT));
         if (!verificationCodeService.verify(request.phone(), request.loginName(), providedCode)) {
@@ -384,12 +444,30 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (lockedLoginNames.containsKey(normalize(request.loginName()))) {
             throw new ResponseStatusException(HttpStatus.LOCKED, "账号已锁定，请联系管理员或 IAM 解锁");
         }
-        var auth = identityAuthClient.authenticate(request);
+        var auth = authenticateLocalRegisteredAccount(request);
+        if (auth == null) {
+            auth = identityAuthClient.authenticate(request);
+        }
         if (!auth.authenticated()) {
             recordLoginFailure(request.loginName(), auth.reason());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, firstText(auth.reason(), "IAM 登录认证失败"));
         }
         return auth;
+    }
+
+    private IdentityAuthClient.AuthResult authenticateLocalRegisteredAccount(LoginRequest request) {
+        if (!"local-session".equalsIgnoreCase(identityAuthClient.mode())) {
+            return null;
+        }
+        var expectedPassword = localAccountPasswords.get(normalize(request.loginName()));
+        if (!StringUtils.hasText(expectedPassword)) {
+            return null;
+        }
+        if (!expectedPassword.equals(request.password())) {
+            return new IdentityAuthClient.AuthResult(false, request.loginName(), "", "", LocalDateTime.now(), "账号密码不正确");
+        }
+        return identityAuthClient.authenticate(new LoginRequest(
+                request.loginName(), null, request.verificationCode(), request.loginChannel()));
     }
 
     private PlatformAccount accountForLogin(LoginRequest request, IdentityAuthClient.AuthResult auth) {
@@ -405,6 +483,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     public Map<String, Object> registerAccountWithSession(RegisterAccountRequest request) {
         var account = registerAccount(request);
+        var session = createSession(account.accountId(), null);
+        return authPayload(account, session);
+    }
+
+    public Map<String, Object> registerAdminAccountWithSession(RegisterAccountRequest request) {
+        var account = registerAdminAccount(request);
         var session = createSession(account.accountId(), null);
         return authPayload(account, session);
     }
@@ -2597,6 +2681,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "zhangsan@company-b.example", "张三", "ENTERPRISE_LINKED", "VERIFIED", "ACTIVE"));
         accounts.put("acct-lisi", new PlatformAccount("acct-lisi", "lisi", "13800000002",
                 "lisi@example.com", "李四", "PERSONAL", "VERIFIED", "ACTIVE"));
+        localAccountPasswords.put("market-admin", "market-dev-password");
         sessions.put("session-market-admin", new AuthSession(
                 "session-market-admin", "acct-market-admin", "market-admin-demo-token", "ACTIVE", now.minusHours(8), now.plusDays(7)));
         sessions.put("session-zhangsan", new AuthSession(

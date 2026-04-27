@@ -432,14 +432,27 @@ public final class MarketModels {
             @Schema(description = "邮箱地址", example = "lisi@example.com") String email,
             @Schema(description = "页面展示名称", example = "李四") String displayName,
             @Schema(description = "账号类型，默认 PERSONAL", example = "PERSONAL") String accountType,
-            @Schema(description = "手机验证码；演示默认值为当天 yyMMdd，例如 2026-04-24 为 260424", example = "260424") String verificationCode) {
+            @Schema(description = "手机验证码；演示默认值为当天 yyMMdd，例如 2026-04-24 为 260424", example = "260424") String verificationCode,
+            @Schema(description = "注册密码；本地模式用于后续登录，生产环境由 IAM/账号中心保存") String password) {
+        public RegisterAccountRequest(String loginName, String phone, String email, String displayName, String accountType,
+                String verificationCode) {
+            this(loginName, phone, email, displayName, accountType, verificationCode, null);
+        }
+
         public RegisterAccountRequest(String loginName, String phone, String email, String displayName, String accountType) {
-            this(loginName, phone, email, displayName, accountType, null);
+            this(loginName, phone, email, displayName, accountType, null, null);
         }
     }
 
     @Schema(description = "用户登录请求")
-    public record LoginRequest(@Schema(description = "登录名") String loginName) {
+    public record LoginRequest(
+            @Schema(description = "登录名") String loginName,
+            @Schema(description = "密码；生产环境由 IAM 校验，开发环境使用 spring.security.user.password") String password,
+            @Schema(description = "验证码；开发环境默认当前日期 yyMMdd，生产环境由 IAM/验证码服务校验") String verificationCode,
+            @Schema(description = "登录入口，例如 ADMIN 或 PORTAL") String loginChannel) {
+        public LoginRequest(String loginName) {
+            this(loginName, null, null, null);
+        }
     }
 
     @Schema(description = "邀请组织成员请求")

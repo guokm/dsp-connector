@@ -22,9 +22,14 @@ public class HttpIdentityAuthClient implements IdentityAuthClient {
     @Override
     public AuthResult authenticate(LoginRequest request) {
         var access = properties.getAccountAccess();
+        var payload = new java.util.LinkedHashMap<String, Object>();
+        payload.put("loginName", request.loginName());
+        payload.put("password", request.password());
+        payload.put("verificationCode", request.verificationCode());
+        payload.put("loginChannel", request.loginChannel());
         var response = MarketHttpSupport.postForMap(restClient,
                 MarketHttpSupport.absoluteUrl(access.getBaseUrl(), access.getIamLoginPath()),
-                Map.of("loginName", request.loginName()),
+                payload,
                 access.getAuthHeader(),
                 access.getAuthToken());
         var authenticated = "true".equalsIgnoreCase(String.valueOf(response.getOrDefault("authenticated", response.getOrDefault("success", "false"))))

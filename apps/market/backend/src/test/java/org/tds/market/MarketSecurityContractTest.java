@@ -122,6 +122,51 @@ class MarketSecurityContractTest {
     }
 
     @Test
+    void adminRegistrationCreatesPlatformAdminSession() throws Exception {
+        var verificationCode = LocalDate.now().format(DateTimeFormatter.ofPattern("yyMMdd"));
+
+        var result = mockMvc.perform(post("/api/data-market/accounts/admin/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "loginName":"registered-admin",
+                                  "phone":"13900008888",
+                                  "email":"registered-admin@tds.market",
+                                  "displayName":"注册管理员",
+                                  "password":"registered-password",
+                                  "verificationCode":"%s"
+                                }
+                                """.formatted(verificationCode)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.account.accountType", is("PLATFORM_OPERATOR")))
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andReturn();
+
+        var token = accessTokenFrom(result.getResponse().getContentAsString());
+        mockMvc.perform(get("/api/data-market/admin/overview")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/data-market/accounts/logout")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        var loginResult = mockMvc.perform(post("/api/data-market/accounts/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginName":"registered-admin","password":"registered-password","verificationCode":"%s","loginChannel":"ADMIN"}
+                                """.formatted(verificationCode)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andReturn();
+
+        var loginToken = accessTokenFrom(loginResult.getResponse().getContentAsString());
+        mockMvc.perform(get("/api/data-market/admin/overview")
+                        .header("Authorization", "Bearer " + loginToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void logoutRevokesBearerSessionForPortalUser() throws Exception {
         var result = mockMvc.perform(post("/api/data-market/accounts/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -153,8 +198,8 @@ class MarketSecurityContractTest {
         var result = mockMvc.perform(post("/api/data-market/accounts/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"loginName":"market-admin"}
-                                """))
+                                {"loginName":"market-admin","password":"market-dev-password","verificationCode":"%s","loginChannel":"ADMIN"}
+                                """.formatted(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessToken").isString())
                 .andReturn();
@@ -171,6 +216,23 @@ class MarketSecurityContractTest {
 
         mockMvc.perform(get("/api/data-market/admin/overview")
                         .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminLoginRejectsWrongLocalPasswordOrVerificationCode() throws Exception {
+        mockMvc.perform(post("/api/data-market/accounts/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginName":"market-admin","password":"wrong-password","verificationCode":"%s","loginChannel":"ADMIN"}
+                                """.formatted(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd")))))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/data-market/accounts/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginName":"market-admin","password":"market-dev-password","verificationCode":"000000","loginChannel":"ADMIN"}
+                                """))
                 .andExpect(status().isUnauthorized());
     }
 

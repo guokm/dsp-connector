@@ -42,6 +42,23 @@ export type AuthPayload = {
   accessToken: string;
 };
 
+export type LoginRequest = {
+  loginName: string;
+  password?: string;
+  verificationCode?: string;
+  loginChannel?: "ADMIN" | "PORTAL";
+};
+
+export type RegisterAccountRequest = {
+  loginName: string;
+  phone: string;
+  email?: string;
+  displayName: string;
+  accountType?: "PERSONAL" | "PLATFORM_OPERATOR";
+  verificationCode: string;
+  password?: string;
+};
+
 export type SubjectContext = {
   contextId: string;
   subjectType: string;

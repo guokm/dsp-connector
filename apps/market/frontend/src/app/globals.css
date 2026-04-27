@@ -178,7 +178,7 @@ a {
 }
 
 .admin-login-card {
-  width: min(460px, 100%);
+  width: min(520px, 100%);
   border: 1px solid var(--market-line);
   border-radius: 8px;
   box-shadow: 0 24px 70px rgba(22, 34, 31, 0.16);

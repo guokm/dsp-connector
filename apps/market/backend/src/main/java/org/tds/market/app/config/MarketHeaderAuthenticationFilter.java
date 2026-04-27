@@ -64,10 +64,11 @@ public class MarketHeaderAuthenticationFilter extends OncePerRequestFilter {
 
         var authorities = new ArrayList<SimpleGrantedAuthority>();
         authorities.add(new SimpleGrantedAuthority("ROLE_MARKET_USER"));
-        if ("acct-market-admin".equals(session.accountId())) {
+        var contexts = subjectContextQuery.contexts(session.accountId());
+        if ("acct-market-admin".equals(session.accountId())
+                || contexts.stream().flatMap(item -> item.roles().stream()).anyMatch("PLATFORM_ADMIN"::equals)) {
             authorities.add(new SimpleGrantedAuthority("ROLE_PLATFORM_ADMIN"));
         }
-        var contexts = subjectContextQuery.contexts(session.accountId());
         if (contexts.stream().flatMap(item -> item.roles().stream()).anyMatch("PERSONAL_DATA_CONSUMER"::equals)) {
             authorities.add(new SimpleGrantedAuthority("ROLE_PERSONAL_DATA_CONSUMER"));
         }
