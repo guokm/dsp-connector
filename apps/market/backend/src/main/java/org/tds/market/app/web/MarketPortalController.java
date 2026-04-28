@@ -113,14 +113,14 @@ public class MarketPortalController {
     }
 
     @GetMapping("/wallet")
-    @Operation(summary = "我的钱包投影", description = "查询 wallet-service 钱包镜像投影；市场不执行真实充值或扣款")
+    @Operation(summary = "我的钱包投影", description = "查询可信数据空间底座钱包/交易/结算镜像投影；市场不执行真实充值或扣款")
     public ApiResponse<?> wallet(HttpServletRequest request, @RequestParam(required = false) String accountId) {
         requestContext.assertNoPortalImpersonation(request, accountId);
         return ApiResponse.ok(marketService.walletProjectionsForAccount(requestContext.portalAccount(request)));
     }
 
     @GetMapping("/wallet-snapshots")
-    @Operation(summary = "我的钱包权威快照", description = "按当前代表主体返回可信数据空间 wallet-service 钱包快照")
+    @Operation(summary = "我的钱包权威快照", description = "按当前代表主体返回可信数据空间底座钱包/交易/结算权威快照")
     public ApiResponse<?> walletSnapshots(HttpServletRequest request, @RequestParam(required = false) String accountId) {
         requestContext.assertNoPortalImpersonation(request, accountId);
         var current = marketService.currentContext(requestContext.portalAccount(request));

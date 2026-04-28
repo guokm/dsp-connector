@@ -89,7 +89,7 @@ export type MarketListing = {
 export type AssetDetailSnapshot = {
   listingId: string;
   syncStatus: string;
-  sanitizedSections: Array<Record<string, unknown>>;
+  sanitizedSections: Array<Record<string, unknown> & { publicDetailLink?: { label?: string; url: string; source?: string } }>;
   sanitizerWarnings: string[];
   errorMessage?: string | null;
   updatedAt: string;

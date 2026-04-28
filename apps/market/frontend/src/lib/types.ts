@@ -341,6 +341,8 @@ export type ProductionCapability = {
   status: string;
   evidence: string;
   nextAction: string;
+  envKey?: string;
+  remediationHint?: string;
 };
 
 export type Overview = {
@@ -362,6 +364,9 @@ export type ProductionReadiness = {
   walletSettlementStatus: string;
   trustedSpaceAdapterStatus: string;
   linuxImagePublishStatus: string;
+  walletAuthorityStatus?: string;
+  lastProbeTime?: string;
+  statusLegend?: Record<string, string>;
   capabilities: ProductionCapability[];
   gaps: ProductionCapability[];
   counts: Record<string, number | string>;

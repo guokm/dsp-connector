@@ -132,7 +132,11 @@ class MarketApplicationTest {
 
         var readiness = service.productionReadiness();
         assertEquals("PRODUCTION_DATA_MARKET_ARCHITECTURE.md", readiness.get("architectureDocument"));
-        assertEquals("INTEGRATION_REQUIRED", readiness.get("summary"));
+        assertEquals("BLOCKED", readiness.get("summary"));
+        assertEquals("AUTHORITATIVE_VIA_TRUSTED_SPACE_BASE", readiness.get("walletAuthorityStatus"));
+        assertTrue(checks.productionGaps().stream()
+                .anyMatch(item -> item.envKey().contains("TDS_IDENTITY_SERVICE_BASE_URL")
+                        && item.remediationHint().contains("Market 只保存")));
     }
 
     @Test
@@ -217,10 +221,80 @@ class MarketApplicationTest {
         assertTrue(service.exchangeStatusEvents(order.orderId()).stream()
                 .anyMatch(item -> "COMPLETED".equals(item.exchangeStatus())));
         assertTrue(service.walletSnapshots("personal-lisi").stream()
-                .anyMatch(item -> "VERIFIED".equals(item.signatureVerified())));
+                .anyMatch(item -> "LOCAL_DEMO_UNVERIFIED".equals(item.signatureVerified())));
         assertTrue(service.settlementSnapshots(order.orderId()).stream()
                 .anyMatch(item -> "SETTLED".equals(item.status())));
         assertTrue(service.archiveAuditTrail().size() > 0);
+    }
+
+
+    @Test
+    void orderCreationRejectsSubjectWithoutValidIdentityBeforeStsOrExchange() {
+        var service = service();
+
+        var error = assertThrows(ResponseStatusException.class, () -> service.createOrder(new CreateOrderRequest(
+                "listing-device-health",
+                "ENTERPRISE",
+                "org-a",
+                "connector-a",
+                "acct-lisi",
+                "无有效企业主体凭证时应被阻断",
+                "OBJECT_STORAGE")));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertTrue(error.getReason().contains("有效身份凭证"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void publicListingDetailExposesOnlyExplicitPublicEnterpriseLinks() {
+        var service = service();
+        service.syncEnterpriseAsset(new org.tds.market.domain.model.MarketModels.EnterpriseAssetPublishedEvent(
+                "market.enterprise.asset-published.v1",
+                "event-public-detail-link",
+                LocalDateTime.now().toString(),
+                "tenant-a",
+                "org-a",
+                "asset-public-detail-link",
+                "publish-public-detail-link",
+                1,
+                "UPSERT",
+                java.util.Map.ofEntries(
+                        java.util.Map.entry("title", "公开详情链接测试资产"),
+                        java.util.Map.entry("summary", "公开展示仅允许显式 public 链接"),
+                        java.util.Map.entry("connectorId", "connector-a"),
+                        java.util.Map.entry("assetId", "asset-public-detail-link"),
+                        java.util.Map.entry("visibility", "PUBLIC"),
+                        java.util.Map.entry("detailUrl", "https://internal.example.com/assets/internal-detail"),
+                        java.util.Map.entry("detailApi", "https://internal.example.com/api/internal-detail"),
+                        java.util.Map.entry("publicDetailUrl", "https://public.example.com/assets/public-detail"),
+                        java.util.Map.entry("publicDetailVisibility", "PUBLIC"),
+                        java.util.Map.entry("publicDetailLabel", "企业公开说明页"),
+                        java.util.Map.entry("password", "must-not-leak"))));
+        service.approveListingForMarket("listing-asset-public-detail-link", java.util.Map.of("comment", "approve public detail link test"));
+
+        var detail = service.publicListingDetail("listing-asset-public-detail-link");
+        var snapshot = (java.util.Map<String, Object>) detail.get("detailSnapshot");
+        var rendered = String.valueOf(snapshot);
+
+        assertTrue(rendered.contains("https://public.example.com/assets/public-detail"));
+        assertTrue(!rendered.contains("internal-detail"));
+        assertTrue(!rendered.contains("must-not-leak"));
+        assertTrue(!detail.containsKey("detailUrl"));
+        assertTrue(!detail.containsKey("detailApi"));
+    }
+
+    @Test
+    void demoModeDisabledPurgesKnownBearerSessions() {
+        var repository = new MarketRepository();
+
+        assertNotNull(repository.sessionByToken("market-admin-demo-token"));
+
+        repository.setDemoMode(false);
+
+        assertNull(repository.sessionByToken("market-admin-demo-token"));
+        assertNull(repository.sessionByToken("market-zhangsan-demo-token"));
+        assertNull(repository.sessionByToken("market-lisi-demo-token"));
     }
 
     private MarketApplicationService service() {

@@ -365,7 +365,7 @@ public final class MarketModels {
             LocalDateTime updatedAt) {
     }
 
-    @Schema(description = "wallet-service 钱包快照")
+    @Schema(description = "可信数据空间底座钱包状态快照")
     public record WalletSnapshot(
             String snapshotId,
             String subjectType,
@@ -611,9 +611,11 @@ public final class MarketModels {
     public record ProductionCapability(
             @Schema(description = "能力编码") String capabilityCode,
             @Schema(description = "能力名称") String capabilityName,
-            @Schema(description = "生产状态，READY 表示已具备，INTEGRATION_REQUIRED 表示需要接入生产外部系统") String status,
+            @Schema(description = "生产状态：PASS / WARN / BLOCKED / EXTERNAL_REQUIRED") String status,
             @Schema(description = "当前代码或运行时证据") String evidence,
-            @Schema(description = "生产补齐或运维动作") String nextAction) {
+            @Schema(description = "生产补齐或运维动作") String nextAction,
+            @Schema(description = "相关配置键，多个用逗号分隔") String envKey,
+            @Schema(description = "可执行整改提示") String remediationHint) {
     }
 
     @Schema(description = "市场后端功能检查结果")

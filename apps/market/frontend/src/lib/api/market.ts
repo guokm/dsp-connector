@@ -88,7 +88,7 @@ export const marketApi = {
     post<OrgIssuerAuthorization>(`/api/data-market/identity/issuer-authorizations/${authorizationId}/revoke`),
   subjectBindings: (accountId = "") =>
     request<SubjectCredentialBinding[]>(`/api/data-market/identity/subject-bindings?accountId=${encodeURIComponent(accountId)}`),
-  issueSubjectBinding: (issuerOrgId = "org-b", subjectAccountId = "acct-zhangsan", subjectOrgId = "org-b") =>
+  issueSubjectBinding: (issuerOrgId: string, subjectAccountId: string, subjectOrgId: string) =>
     post<SubjectCredentialBinding>("/api/data-market/identity/subject-bindings/issue", {
       issuerOrgId,
       subjectAccountId,

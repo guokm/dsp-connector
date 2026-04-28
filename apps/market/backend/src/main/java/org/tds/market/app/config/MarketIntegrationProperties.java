@@ -44,6 +44,8 @@ public class MarketIntegrationProperties {
         private String walletServiceBaseUrl = "";
         private String identityStsIssuePath = "/tds/identity/sts/issue";
         private String walletQueryPath = "/tds/wallets";
+        private String transactionQueryPath = "/tds/transactions";
+        private String settlementQueryPath = "/tds/settlements";
         private String assetCreatePath = "";
         private String exchangeStartPath = "";
         private String authHeader = "X-Market-Service-Token";
@@ -96,6 +98,22 @@ public class MarketIntegrationProperties {
 
         public void setWalletQueryPath(String walletQueryPath) {
             this.walletQueryPath = walletQueryPath;
+        }
+
+        public String getTransactionQueryPath() {
+            return transactionQueryPath;
+        }
+
+        public void setTransactionQueryPath(String transactionQueryPath) {
+            this.transactionQueryPath = transactionQueryPath;
+        }
+
+        public String getSettlementQueryPath() {
+            return settlementQueryPath;
+        }
+
+        public void setSettlementQueryPath(String settlementQueryPath) {
+            this.settlementQueryPath = settlementQueryPath;
         }
 
         public String getAssetCreatePath() {

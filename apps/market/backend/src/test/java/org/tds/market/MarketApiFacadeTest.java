@@ -282,6 +282,22 @@ class MarketApiFacadeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.applicantAccountId", is("acct-lisi")));
 
+        mockMvc.perform(post("/api/data-market/portal/orders")
+                        .header("Authorization", USER_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "listingId":"listing-asset-test-published",
+                                  "consumerSubjectType":"PERSONAL",
+                                  "consumerOrgId":"personal-lisi",
+                                  "consumerConnectorId":"connector-b",
+                                  "applicantAccountId":"acct-lisi",
+                                  "usagePurpose":"验证不能冒用 Connector",
+                                  "deliveryMode":"MARKET_WORKSPACE"
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(get("/api/data-market/admin/functional-checks")
                         .header("Authorization", ADMIN_TOKEN))
                 .andExpect(status().isOk())
@@ -292,12 +308,12 @@ class MarketApiFacadeTest {
                         .header("Authorization", ADMIN_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.architectureDocument", is("PRODUCTION_DATA_MARKET_ARCHITECTURE.md")))
-                .andExpect(jsonPath("$.data.summary", is("INTEGRATION_REQUIRED")))
+                .andExpect(jsonPath("$.data.summary", is("BLOCKED")))
                 .andExpect(jsonPath("$.data.capabilities[*].capabilityCode", hasItem("LINUX_IMAGE_PUBLISH")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("SSO_GATEWAY")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("IDENTITY_SERVICE_ADAPTER")))
                 .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("TRUSTED_SPACE_ADAPTER")))
-	                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("WALLET_SERVICE_ADAPTER")));
+	                .andExpect(jsonPath("$.data.gaps[*].capabilityCode", hasItem("TRUSTED_SPACE_BASE_WALLET")));
 	    }
 
 	    @Test

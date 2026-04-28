@@ -299,9 +299,9 @@ V3.0 数据市场平台，定位为：
 
 1. `apps/market` 可以维护平台账号和组织授权关系，但 Connector 不允许承担用户注册逻辑。
 2. 普通个人可以注册平台账号，但不能自助注册成任意企业员工或伙伴机构用户。
-3. 数据市场目录不得暴露 Provider 的 `AssetDataAddress`、数据库地址、账号密码、API Token、内部 SQL 或真实数据源路径。
+3. 数据市场目录不得暴露 Provider 的 `AssetDataAddress`、数据库地址、账号密码、API Token、内部 SQL、真实数据源路径，企业内部 `detailUrl/detailApi` 只能作为服务端抓取入口；只有企业明确标记为公开的详情链接才能下发用户端。
 4. VC / STS 的生产权威边界仍在 `services/identity-service`；市场侧只做业务编排和镜像。
-5. 钱包主账本仍在 `services/wallet-service`；市场侧只做订单账单和结算展示镜像。
+5. 钱包主账本仍在 `services/wallet-service`，但数据市场生产查询必须通过可信数据空间底座统一权威接口获取钱包、交易、结算状态；市场侧只做订单账单、结算展示镜像、`walletSettlementId`、`traceId` 和验签状态留存。
 6. 用户端公开市场可以匿名浏览；订单、交付、身份、账单、草稿和申请动作必须绑定当前登录账号。
 7. 市场后台管理端必须走管理员登录态，浏览器优先调用 `/api/data-market/admin/**` 语义入口。
 

@@ -55,6 +55,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -148,9 +149,18 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     private MarketJdbcCredentialQueryService jdbcCredentialQuery;
     private MarketJdbcFlowQueryService jdbcFlowQuery;
     private MarketJdbcTableCounter jdbcTableCounter;
+    private boolean demoMode = true;
 
     public MarketRepository() {
         seed();
+    }
+
+    @Value("${tds.market.security.demo-mode:true}")
+    public void setDemoMode(boolean demoMode) {
+        this.demoMode = demoMode;
+        if (!demoMode) {
+            purgeDemoSessions();
+        }
     }
 
     @Autowired(required = false)
@@ -162,6 +172,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         this.jdbcCredentialQuery = new MarketJdbcCredentialQueryService(jdbcTemplate);
         this.jdbcFlowQuery = new MarketJdbcFlowQueryService(jdbcTemplate);
         this.jdbcTableCounter = new MarketJdbcTableCounter(jdbcTemplate);
+        if (!demoMode) {
+            purgeDemoSessions();
+        }
         if (countTable("market_listing", 0) == 0) {
             mirrorSeedToDatabase();
         }
@@ -555,15 +568,21 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (StringUtils.hasText(requestedOrgId) && !current.subjectOrgId().equals(requestedOrgId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "资产申请必须使用当前代表身份，请先切换主体上下文");
         }
+        if (StringUtils.hasText(request.consumerSubjectType()) && !current.subjectType().equals(request.consumerSubjectType())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "资产申请主体类型必须来自当前登录上下文");
+        }
+        if (StringUtils.hasText(request.consumerConnectorId()) && !current.connectorId().equals(request.consumerConnectorId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "资产申请 Connector 必须来自当前登录上下文");
+        }
         var selectedContext = allowedContexts.stream()
                 .filter(item -> item.contextId().equals(current.contextId()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("当前账号无权代表主体申请资产：" + current.subjectOrgId()));
         return createOrder(new CreateOrderRequest(
                 request.listingId(),
-                firstText(request.consumerSubjectType(), selectedContext.subjectType()),
+                selectedContext.subjectType(),
                 selectedContext.subjectOrgId(),
-                firstText(request.consumerConnectorId(), selectedContext.connectorId()),
+                selectedContext.connectorId(),
                 account.accountId(),
                 request.usagePurpose(),
                 request.deliveryMode()));
@@ -793,7 +812,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var persistenceMode = persistenceMode();
         var productionCapabilities = productionCapabilities(persistenceMode, retryable);
         var productionGaps = productionCapabilities.stream()
-                .filter(item -> !"READY".equals(item.status()))
+                .filter(item -> !"PASS".equals(item.status()))
                 .toList();
         return new FunctionalChecks(
                 persistenceMode,
@@ -805,7 +824,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "OIDC/JWT gateway seam recorded; production IdP integration required",
                 "personal and enterprise member subject contexts enabled",
                 "multi-enterprise Connector registry, health, DID challenge and VC lifecycle enabled",
-                "DID/VC/STS issue boundary enabled; production identity-service integration required",
+                "DID/VC/STS issue boundary enabled; production identity-service / trusted-space integration required",
                 "asset-published.v1 and membership-authorized.v1 enabled",
                 "TrustedSpaceExchangeAdapter boundary enabled; production EDC adapter integration required",
                 retryable ? "RETRYABLE" : "READY",
@@ -818,15 +837,20 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var checks = functionalChecks();
         var readiness = new LinkedHashMap<String, Object>();
         readiness.put("architectureDocument", "PRODUCTION_DATA_MARKET_ARCHITECTURE.md");
-        readiness.put("summary", checks.productionGaps().isEmpty()
-                ? "READY"
-                : "INTEGRATION_REQUIRED");
+        readiness.put("summary", readinessSummary(checks.productionGaps()));
+        readiness.put("lastProbeTime", LocalDateTime.now());
+        readiness.put("statusLegend", Map.of(
+                "PASS", "代码/配置已满足当前生产护栏",
+                "WARN", "可启动但需要运维处理或观察",
+                "BLOCKED", "生产启动/发布前必须修复",
+                "EXTERNAL_REQUIRED", "需接入外部权威服务或 staging endpoint"));
         readiness.put("persistenceMode", checks.persistenceMode());
         readiness.put("ssoStatus", checks.ssoStatus());
         readiness.put("accountCollaborationStatus", checks.accountCollaborationStatus());
         readiness.put("connectorGovernanceStatus", checks.connectorGovernanceStatus());
         readiness.put("identityIssuanceStatus", checks.identityIssuanceStatus());
-        readiness.put("walletSettlementStatus", "billing mirror with walletSettlementId enabled; production wallet-service integration required");
+        readiness.put("walletSettlementStatus", "trusted data space/base wallet-status API required; Market keeps snapshots, walletSettlementId and trace references only");
+        readiness.put("walletAuthorityStatus", "AUTHORITATIVE_VIA_TRUSTED_SPACE_BASE");
         readiness.put("trustedSpaceAdapterStatus", checks.trustedSpaceAdapterStatus());
         readiness.put("linuxImagePublishStatus", "scripts/release/push-images-to-registry.sh requires Linux by default");
         readiness.put("capabilities", checks.productionCapabilities());
@@ -835,70 +859,114 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         return readiness;
     }
 
+    private String readinessSummary(List<ProductionCapability> gaps) {
+        if (gaps.isEmpty()) {
+            return "READY";
+        }
+        if (gaps.stream().anyMatch(item -> "BLOCKED".equalsIgnoreCase(item.status()))) {
+            return "BLOCKED";
+        }
+        if (gaps.stream().anyMatch(item -> "WARN".equalsIgnoreCase(item.status()))) {
+            return "WARN";
+        }
+        return "EXTERNAL_REQUIRED";
+    }
+
     private List<ProductionCapability> productionCapabilities(String persistenceMode, boolean retryable) {
         return List.of(
-                new ProductionCapability(
+                capability(
                         "MYSQL_PERSISTENCE",
                         "市场 MySQL 持久化",
-                        "READY",
+                        "mysql".equalsIgnoreCase(persistenceMode) ? "PASS" : "BLOCKED",
                         persistenceMode,
-                        "生产环境继续使用 mysql profile 和 schema.sql/init.sql"),
-                new ProductionCapability(
+                        "生产环境继续使用 mysql profile 和 schema.sql/init.sql",
+                        "spring.profiles.active,tds.market.persistence.mode,MARKET_DB_URL",
+                        "prod 必须叠加 mysql profile，并在 readiness 中确认不是 memory"),
+                capability(
                         "MULTI_ENTERPRISE_CONNECTOR_GOVERNANCE",
                         "多企业 Connector 管理",
-                        "READY",
+                        "EXTERNAL_REQUIRED",
                         "Connector registry, health check, DID challenge, VC issue and status lifecycle",
-                        "接入生产 Connector 管理面后补充真实健康探测 SLA"),
-                new ProductionCapability(
+                        "接入生产 Connector 管理面后补充真实健康探测 SLA",
+                        "TDS_CONNECTOR_MANAGEMENT_MODE,TDS_CONNECTOR_HEALTH_PATH,TDS_CONNECTOR_CHALLENGE_PATH,TDS_CONNECTOR_VERIFY_CHALLENGE_PATH,TDS_CONNECTOR_CREDENTIAL_ISSUE_PATH,TDS_CONNECTOR_CREDENTIAL_VERIFY_PATH",
+                        "生产配置必须指向真实 Connector management endpoint，不能使用 local/mock"),
+                capability(
                         "ACCOUNT_COLLABORATION",
                         "账号协同",
-                        "READY",
+                        "EXTERNAL_REQUIRED",
                         "personal subject context plus enterprise membership-authorized.v1 sync",
-                        "接入 HR/SCIM 后补充离职回收和跨空间权限对账"),
-                new ProductionCapability(
+                        "接入 HR/SCIM 后补充离职回收和跨空间权限对账",
+                        "TDS_ACCOUNT_AUTH_MODE,TDS_ACCOUNT_VERIFICATION_MODE,TDS_IAM_BASE_URL,TDS_SMS_VERIFY_PATH",
+                        "账号、主体和当前代表身份必须来自登录会话/企业授权事件，不能来自请求传入 impersonation id"),
+                capability(
                         "ASSET_USE_FLOW",
                         "资产上架和使用闭环",
-                        "READY",
-                        "enterprise asset sync, listing, order, STS, exchange, delivery and billing records",
-                        "生产压测后补充 SLA 和限流策略"),
-                new ProductionCapability(
+                        "EXTERNAL_REQUIRED",
+                        "enterprise asset sync, listing, order, STS, exchange, delivery and billing snapshot records",
+                        "生产压测后补充 SLA 和限流策略",
+                        "TDS_ASSET_CREATE_PATH,TDS_EXCHANGE_START_PATH,TDS_IDENTITY_STS_ISSUE_PATH",
+                        "订单使用前校验当前代表身份和 VC，有效后才进入 STS/exchange"),
+                capability(
                         "OUTBOX_RETRY_AUDIT",
                         "Outbox 重试和审计",
-                        "READY",
+                        retryable ? "WARN" : "PASS",
                         retryable
-                                ? "market_outbox_event, open retry task, audit and billing ledgers"
+                                ? "market_outbox_event has open retry task; DLQ/retry is visible"
                                 : "market_outbox_event, retry task, audit and billing ledgers",
-                        "接入统一 observability 后补充 traceId 贯穿"),
-                new ProductionCapability(
+                        retryable ? "处理 OPEN retry task 并检查可信空间回调/DLQ" : "接入统一 observability 后补充 traceId 贯穿",
+                        "market_outbox_event,market_retry_task",
+                        "生产 cockpit 应显示 retry/DLQ/failure reason，避免交换失败静默"),
+                capability(
                         "LINUX_IMAGE_PUBLISH",
                         "Linux 镜像上传",
-                        "READY",
+                        "PASS",
                         "push-images-to-registry.sh requires Linux unless ALLOW_NON_LINUX_IMAGE_PUSH=1",
-                        "在 Linux CI 或发布机执行 ACR 登录、构建和 push"),
-                new ProductionCapability(
+                        "在 Linux CI 或发布机执行 ACR 登录、构建和 push",
+                        "TARGET_PLATFORM,REQUIRED_IMAGE_PLATFORM,ALLOW_NON_LINUX_IMAGE_PUSH",
+                        "发布前验证 linux/amd64 manifest 并保留 rollback 镜像标签"),
+                capability(
                         "SSO_GATEWAY",
                         "全系统 SSO 登录",
-                        "INTEGRATION_REQUIRED",
+                        "EXTERNAL_REQUIRED",
                         "Market has bearer session and trusted-header seam",
-                        "接入生产 OIDC/JWT 网关、统一登出、token 刷新和租户映射"),
-                new ProductionCapability(
+                        "接入生产 OIDC/JWT 网关、统一登出、token 刷新和租户映射",
+                        "TDS_ACCOUNT_AUTH_MODE,TDS_IAM_BASE_URL,TDS_IAM_LOGIN_PATH,TDS_IAM_REFRESH_PATH,TDS_IAM_AUTH_TOKEN",
+                        "生产 profile 必须配置 iam + https IAM endpoint，禁用 local-session"),
+                capability(
                         "IDENTITY_SERVICE_ADAPTER",
-                        "identity-service 身份签发",
-                        "INTEGRATION_REQUIRED",
-                        "DID/VC/STS issue boundary is present in market service",
-                        "配置生产 identity-service endpoint、证书、密钥托管和签发审计"),
-                new ProductionCapability(
-                        "WALLET_SERVICE_ADAPTER",
-                        "wallet-service 钱包主账本",
-                        "INTEGRATION_REQUIRED",
-                        "Market stores billing mirror records and walletSettlementId references",
-                        "接入生产 wallet-service 账单、钱包、分账、对账和结算状态回写"),
-                new ProductionCapability(
+                        "identity-service 身份签发/校验/撤销",
+                        "EXTERNAL_REQUIRED",
+                        "DID/VC/STS issue/verify/revoke boundary is present in market service",
+                        "配置生产 identity-service endpoint、证书、密钥托管和签发审计",
+                        "TDS_IDENTITY_SERVICE_BASE_URL,TDS_IDENTITY_CREDENTIAL_MODE,TDS_IDENTITY_CREDENTIAL_ISSUE_PATH,TDS_IDENTITY_CREDENTIAL_VERIFY_PATH,TDS_IDENTITY_CREDENTIAL_REVOKE_PATH,TDS_IDENTITY_STS_ISSUE_PATH",
+                        "生产必须走 identity-service / 可信空间 STS，Market 只保存凭证和 STS 快照"),
+                capability(
+                        "TRUSTED_SPACE_BASE_WALLET",
+                        "可信数据空间底座钱包/交易/结算权威查询",
+                        "EXTERNAL_REQUIRED",
+                        "Market stores market_wallet_snapshot, market_settlement_snapshot, billing mirror and walletSettlementId only; real adapter exposes wallet, transaction and settlement status paths",
+                        "通过可信数据空间底座统一接口查询钱包、交易和结算状态；底座内部可委托 wallet-service",
+                        "TDS_TRUSTED_SPACE_BASE_URL,TDS_WALLET_SERVICE_BASE_URL,TDS_WALLET_QUERY_PATH,TDS_TRANSACTION_QUERY_PATH,TDS_SETTLEMENT_QUERY_PATH",
+                        "不要在 Market 本域维护主账本；只持久化快照、traceId 和 signatureVerified"),
+                capability(
                         "TRUSTED_SPACE_ADAPTER",
                         "可信数据空间底座交换",
-                        "INTEGRATION_REQUIRED",
+                        "EXTERNAL_REQUIRED",
                         "TrustedSpaceExchangeAdapter isolates STS and exchange calls behind outbox",
-                        "绑定生产 EDC 管理面、DSP 地址、policy/agreement 和 transfer result callback"));
+                        "绑定生产 EDC 管理面、DSP 地址、policy/agreement 和 transfer result callback",
+                        "TDS_MARKET_TRUSTED_SPACE_MODE,TDS_TRUSTED_SPACE_BASE_URL,TDS_ASSET_CREATE_PATH,TDS_EXCHANGE_START_PATH,TDS_TRUSTED_SPACE_AUTH_TOKEN",
+                        "生产 profile 必须为 real + https，回调需具备幂等、验签、retry/DLQ 可见性"));
+    }
+
+    private ProductionCapability capability(
+            String code,
+            String name,
+            String status,
+            String evidence,
+            String nextAction,
+            String envKey,
+            String remediationHint) {
+        return new ProductionCapability(code, name, status, evidence, nextAction, envKey, remediationHint);
     }
 
     public PageResult<Organization> organizations(String keyword) {
@@ -1484,6 +1552,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var policy = approvalPolicyForListing(listing);
         var approvedByPolicy = "OPEN".equalsIgnoreCase(policy.approvalMode());
         var identityValid = hasActiveIdentity(account.accountId(), consumerOrg.orgId());
+        if (!identityValid) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "当前代表主体没有有效身份凭证，不能创建资产使用订单或进入 STS/交换");
+        }
         var order = new MarketOrder(
                 orderId,
                 listing.listingId(),
@@ -1499,7 +1571,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 firstText(request.usagePurpose(), "市场资产申请"),
                 firstText(request.deliveryMode(), "MARKET_WORKSPACE"),
                 approvedByPolicy ? "APPROVED" : "SUBMITTED",
-                identityValid ? "VALID" : "IDENTITY_REQUIRED",
+                "VALID",
                 approvedByPolicy ? "EXCHANGE_INTENT_CREATED" : "NOT_STARTED",
                 "PENDING",
                 null,
@@ -1602,12 +1674,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 exchange.completedAt());
         executions.put(orderId, execution);
         mirrorExchange(execution);
-        recordExchangeStatusEvent(execution, "trace-" + commandKey, "VERIFIED");
+        var exchangeTraceId = "trace-" + commandKey;
+        recordExchangeStatusEvent(execution, exchangeTraceId, trustedSpaceWalletAdapter == null ? "LOCAL_DEMO_UNVERIFIED" : "AUTHORITATIVE_PENDING");
         var exchangeCompleted = "COMPLETED".equalsIgnoreCase(execution.exchangeStatus());
-        var next = copyOrder(order, order.approvalStatus(), order.trustStatus(),
-                execution.exchangeStatus(), exchangeCompleted ? "SETTLED" : order.billingStatus(), order.stsGrantId());
-        orders.put(orderId, next);
-        mirrorOrder(next);
         if (exchangeCompleted && !billingExists(orderId)) {
             var billing = new BillingRecord(
                     "bill-" + shortId(),
@@ -1621,10 +1690,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                     "SETTLED",
                     "wallet-settle-" + shortId(),
                     LocalDateTime.now());
+            recordWalletAndSettlementSnapshots(order, listing, billing, execution, exchangeTraceId);
             billings.add(billing);
             mirrorBilling(billing);
-            recordWalletAndSettlementSnapshots(order, listing, billing, execution);
         }
+        var next = copyOrder(order, order.approvalStatus(), order.trustStatus(),
+                execution.exchangeStatus(), exchangeCompleted ? "SETTLED" : order.billingStatus(), order.stsGrantId());
+        orders.put(orderId, next);
+        mirrorOrder(next);
         if (exchangeCompleted && !deliveryExists(orderId)) {
             var delivery = new DeliveryRecord(
                     "delivery-" + shortId(),
@@ -1694,12 +1767,10 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "COMPLETED".equalsIgnoreCase(payload.get("exchangeStatus")) ? now : null);
         executions.put(orderId, execution);
         mirrorExchange(execution);
-        recordExchangeStatusEvent(execution, firstText(payload.get("traceId"), "trace-callback-" + orderId), signatureVerified);
-        var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), execution.exchangeStatus(),
-                "COMPLETED".equalsIgnoreCase(execution.exchangeStatus()) ? "SETTLED" : order.billingStatus(), order.stsGrantId());
-        orders.put(orderId, next);
-        mirrorOrder(next);
-        if ("COMPLETED".equalsIgnoreCase(execution.exchangeStatus())) {
+        var callbackTraceId = firstText(payload.get("traceId"), "trace-callback-" + orderId);
+        recordExchangeStatusEvent(execution, callbackTraceId, signatureVerified);
+        var exchangeCompleted = "COMPLETED".equalsIgnoreCase(execution.exchangeStatus());
+        if (exchangeCompleted) {
             var listing = listing(order.listingId());
             if (!billingExists(orderId)) {
                 var billing = new BillingRecord(
@@ -1714,10 +1785,14 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                         "SETTLED",
                         "wallet-settle-" + shortId(),
                         now);
+                recordWalletAndSettlementSnapshots(order, listing, billing, execution, callbackTraceId);
                 billings.add(billing);
                 mirrorBilling(billing);
-                recordWalletAndSettlementSnapshots(order, listing, billing, execution);
             }
+            var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), execution.exchangeStatus(),
+                    "SETTLED", order.stsGrantId());
+            orders.put(orderId, next);
+            mirrorOrder(next);
             if (!deliveryExists(orderId)) {
                 var delivery = new DeliveryRecord(
                         "delivery-" + shortId(),
@@ -1727,15 +1802,23 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                         order.deliveryMode(),
                         "DELIVERED",
                         "/workspace/deliveries/" + orderId,
-                        firstText(payload.get("traceId"), "trace-callback-" + orderId) + ":delivery",
+                        callbackTraceId + ":delivery",
                         now);
                 deliveries.add(delivery);
                 mirrorDelivery(delivery);
             }
             markOutboxCompleted(orderId, "callback completed: " + execution.transferId());
         } else if ("FAILED".equalsIgnoreCase(execution.exchangeStatus())) {
+            var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), execution.exchangeStatus(),
+                    order.billingStatus(), order.stsGrantId());
+            orders.put(orderId, next);
+            mirrorOrder(next);
             markOutboxFailed(orderId, firstText(execution.errorMessage(), "callback failed"));
         } else {
+            var next = copyOrder(order, order.approvalStatus(), order.trustStatus(), execution.exchangeStatus(),
+                    order.billingStatus(), order.stsGrantId());
+            orders.put(orderId, next);
+            mirrorOrder(next);
             markOutboxRunning(orderId, "callback status: " + execution.exchangeStatus());
         }
         audit(order.applicantAccountId(), order.consumerOrgId(), "EXCHANGE_CALLBACK", "MARKET_ORDER", orderId,
@@ -2743,12 +2826,15 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return new SanitizedDetail(List.of(), List.of());
         }
         var allowed = List.of("title", "summary", "description", "fields", "fieldSummary", "policySummary", "quality", "coverage", "updateFrequency", "samples", "examples");
-        var denyHints = List.of("password", "secret", "token", "apikey", "api_key", "jdbc", "sql", "dataaddress", "assetdataaddress", "credential", "privatekey");
+        var denyHints = List.of("password", "secret", "token", "apikey", "api_key", "jdbc", "sql", "dataaddress", "assetdataaddress", "credential", "privatekey", "detailurl", "detailapi");
         var section = new LinkedHashMap<String, Object>();
         var warnings = new ArrayList<String>();
         for (var entry : payload.entrySet()) {
             var key = String.valueOf(entry.getKey());
             var lower = key.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("publicdetail")) {
+                continue;
+            }
             if (denyHints.stream().anyMatch(lower::contains)) {
                 warnings.add("stripped:" + key);
                 continue;
@@ -2757,10 +2843,31 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 section.put(key, sanitizeValue(entry.getValue(), warnings, denyHints));
             }
         }
+        addExplicitPublicDetailLink(payload, section, warnings);
         if (section.isEmpty()) {
             section.put("summary", "企业端详情已抓取，但没有可公开展示的字段。");
         }
         return new SanitizedDetail(List.of(section), warnings);
+    }
+
+    private void addExplicitPublicDetailLink(Map<String, Object> payload, Map<String, Object> section, List<String> warnings) {
+        var publicUrl = stringValue(payload.get("publicDetailUrl"), "");
+        var visibility = firstText(stringValue(payload.get("publicDetailVisibility"), ""), stringValue(payload.get("detailVisibility"), ""));
+        if (!StringUtils.hasText(publicUrl)) {
+            return;
+        }
+        if (!"PUBLIC".equalsIgnoreCase(visibility)) {
+            warnings.add("stripped:publicDetailUrl:not-explicitly-public");
+            return;
+        }
+        try {
+            section.put("publicDetailLink", Map.of(
+                    "label", firstText(stringValue(payload.get("publicDetailLabel"), ""), "企业公开详情页"),
+                    "url", EnterpriseDetailFetchPolicy.requireAllowedDetailUrl(publicUrl),
+                    "source", "enterprise-public-link"));
+        } catch (IllegalArgumentException ex) {
+            warnings.add("stripped:publicDetailUrl:" + ex.getMessage());
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -2812,11 +2919,11 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "lisi@example.com", "李四", "PERSONAL", "VERIFIED", "ACTIVE"));
         localAccountPasswords.put("market-admin", "market-dev-password");
         sessions.put("session-market-admin", new AuthSession(
-                "session-market-admin", "acct-market-admin", "market-admin-demo-token", "ACTIVE", now.minusHours(8), now.plusDays(7)));
+                "session-market-admin", "acct-market-admin", demoToken("market-admin"), "ACTIVE", now.minusHours(8), now.plusDays(7)));
         sessions.put("session-zhangsan", new AuthSession(
-                "session-zhangsan", "acct-zhangsan", "market-zhangsan-demo-token", "ACTIVE", now.minusHours(4), now.plusDays(7)));
+                "session-zhangsan", "acct-zhangsan", demoToken("market-zhangsan"), "ACTIVE", now.minusHours(4), now.plusDays(7)));
         sessions.put("session-lisi", new AuthSession(
-                "session-lisi", "acct-lisi", "market-lisi-demo-token", "ACTIVE", now.minusHours(4), now.plusDays(7)));
+                "session-lisi", "acct-lisi", demoToken("market-lisi"), "ACTIVE", now.minusHours(4), now.plusDays(7)));
 
         addOrg(new Organization("org-platform", "TDS 数据市场平台", "PLATFORM", "did:tds:market-platform",
                 "ACTIVE", "VALID", "ACTIVE", "ACTIVE", now.minusDays(30)));
@@ -2950,11 +3057,22 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 "org-b",
                 "wallet-org-b",
                 "ACTIVE",
-                "AUTHORITATIVE_BY_WALLET_SERVICE",
+                "AUTHORITATIVE_VIA_TRUSTED_SPACE_BASE",
                 "CNY",
                 "READY",
-                "seed-wallet-service",
+                "seed-trusted-space-base-wallet-status-api",
                 now.minusMinutes(30)));
+        walletProjections.put("wallet-personal-lisi", new WalletProjection(
+                "wallet-personal-lisi",
+                "PERSONAL",
+                "personal-lisi",
+                "wallet-personal-lisi",
+                "ACTIVE",
+                "AUTHORITATIVE_VIA_TRUSTED_SPACE_BASE",
+                "CNY",
+                "READY",
+                "seed-trusted-space-base-wallet-status-api",
+                now.minusMinutes(25)));
     }
 
     private void seedOrders(LocalDateTime now) {
@@ -3069,9 +3187,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return "VALID".equalsIgnoreCase(verified.status()) || "VALID".equalsIgnoreCase(verified.verifyStatus());
         }
         var now = LocalDateTime.now();
+        var subjectOrg = organizations.get(subjectOrgId);
+        var personalSubject = subjectOrg != null && "PERSONAL".equalsIgnoreCase(subjectOrg.orgType());
         var directCredential = credentials.stream()
                 .anyMatch(item -> "VALID".equalsIgnoreCase(item.credentialStatus())
-                        && (accountId.equals(item.subjectId()) || subjectOrgId.equals(item.subjectId()))
+                        && personalSubject
+                        && accountId.equals(item.subjectId())
                         && (item.expiresAt() == null || item.expiresAt().isAfter(now)));
         if (directCredential) {
             return true;
@@ -3103,38 +3224,113 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             MarketOrder order,
             MarketListing listing,
             BillingRecord billing,
-            ExchangeExecution execution) {
+            ExchangeExecution execution,
+            String traceId) {
         var now = LocalDateTime.now();
-        var walletId = "wallet-" + normalize(order.consumerOrgId());
+        var walletProjection = authoritativeWalletProjection(order);
+        var transactionStatus = authoritativeTransactionStatus(order, billing, execution, traceId);
+        var settlementStatus = authoritativeSettlementStatus(order, billing, walletProjection.walletId());
+        requireVerifiedAuthority(transactionStatus, "可信空间交易状态");
+        requireVerifiedAuthority(settlementStatus, "可信空间结算状态");
+        var walletId = walletProjection.walletId();
         var wallet = new WalletSnapshot(
                 "wallet-snapshot-" + shortId(),
-                order.consumerSubjectType(),
-                order.consumerOrgId(),
+                walletProjection.subjectType(),
+                walletProjection.subjectId(),
                 walletId,
                 "did:tds:wallet:" + normalize(order.consumerOrgId()),
-                "AUTHORITATIVE_BY_WALLET_SERVICE",
-                billing.currency(),
-                "ACTIVE",
-                "trace-" + firstText(execution.transferId(), execution.executionId()),
-                "VERIFIED",
+                walletProjection.balance(),
+                walletProjection.currency(),
+                walletProjection.walletStatus(),
+                firstText(transactionStatus.traceId(), firstText(settlementStatus.traceId(), traceId)),
+                transactionStatus.signatureVerified(),
                 now);
         walletSnapshots.put(wallet.snapshotId(), wallet);
         mirrorWalletSnapshot(wallet);
         var settlement = new SettlementSnapshot(
                 "settlement-snapshot-" + shortId(),
                 order.orderId(),
-                billing.walletSettlementId(),
+                firstText(settlementStatus.externalId(), billing.walletSettlementId()),
                 walletId,
-                billing.amount().toPlainString(),
-                billing.currency(),
-                billing.billingStatus(),
-                "trace-" + firstText(execution.transferId(), execution.executionId()),
-                "VERIFIED",
+                firstText(settlementStatus.amount(), billing.amount().toPlainString()),
+                firstText(settlementStatus.currency(), billing.currency()),
+                firstText(settlementStatus.status(), billing.billingStatus()),
+                firstText(settlementStatus.traceId(), traceId),
+                settlementStatus.signatureVerified(),
                 now);
         settlementSnapshots.put(settlement.snapshotId(), settlement);
         mirrorSettlementSnapshot(settlement);
         audit(order.applicantAccountId(), listing.providerOrgId(), "WALLET_SETTLEMENT_SNAPSHOT", "MARKET_ORDER",
-                order.orderId(), "SUCCESS", "钱包与结算状态以 wallet-service / 底座为准");
+                order.orderId(), "SUCCESS", "钱包、交易和结算状态以可信数据空间底座权威接口为准，市场仅保存快照和引用");
+    }
+
+    private WalletProjection authoritativeWalletProjection(MarketOrder order) {
+        if (trustedSpaceWalletAdapter == null) {
+            return new WalletProjection(
+                    "wallet-projection-local-" + normalize(order.consumerOrgId()),
+                    order.consumerSubjectType(),
+                    order.consumerOrgId(),
+                    "wallet-" + normalize(order.consumerOrgId()),
+                    "LOCAL_DEMO",
+                    "0",
+                    "CNY",
+                    "LOCAL_DEMO",
+                    "local-demo-only-not-production-authority",
+                    LocalDateTime.now());
+        }
+        return trustedSpaceWalletAdapter.walletProjections().stream()
+                .filter(item -> order.consumerOrgId().equals(item.subjectId())
+                        || order.applicantAccountId().equals(item.subjectId()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "可信数据空间底座未返回当前主体钱包权威状态"));
+    }
+
+    private TrustedSpaceWalletAdapter.AuthorityStatus authoritativeTransactionStatus(
+            MarketOrder order,
+            BillingRecord billing,
+            ExchangeExecution execution,
+            String traceId) {
+        if (trustedSpaceWalletAdapter == null) {
+            return new TrustedSpaceWalletAdapter.AuthorityStatus(
+                    firstText(execution.transferId(), execution.executionId()),
+                    "LOCAL_DEMO",
+                    billing.amount().toPlainString(),
+                    billing.currency(),
+                    traceId,
+                    "LOCAL_DEMO_UNVERIFIED",
+                    "local-demo-only-not-production-authority");
+        }
+        return trustedSpaceWalletAdapter.transactionStatus(order.orderId(), execution.transferId(), traceId);
+    }
+
+    private TrustedSpaceWalletAdapter.AuthorityStatus authoritativeSettlementStatus(
+            MarketOrder order,
+            BillingRecord billing,
+            String walletId) {
+        if (trustedSpaceWalletAdapter == null) {
+            return new TrustedSpaceWalletAdapter.AuthorityStatus(
+                    billing.walletSettlementId(),
+                    billing.billingStatus(),
+                    billing.amount().toPlainString(),
+                    billing.currency(),
+                    "trace-local-demo-" + order.orderId(),
+                    "LOCAL_DEMO_UNVERIFIED",
+                    "local-demo-only-not-production-authority");
+        }
+        return trustedSpaceWalletAdapter.settlementStatus(order.orderId(), billing.walletSettlementId(), walletId);
+    }
+
+    private void requireVerifiedAuthority(TrustedSpaceWalletAdapter.AuthorityStatus status, String label) {
+        if (trustedSpaceWalletAdapter == null) {
+            return;
+        }
+        if (status == null || !StringUtils.hasText(status.status())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, label + "缺失，不能写入市场快照");
+        }
+        if (!"VERIFIED".equalsIgnoreCase(status.signatureVerified())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, label + "验签未通过，不能写入市场快照");
+        }
     }
 
 
@@ -3142,6 +3338,15 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
 
     private boolean mybatisAuthSourceOfTruth() {
         return authPersistence != null;
+    }
+
+    private String demoToken(String prefix) {
+        return prefix + "-demo-token";
+    }
+
+    private void purgeDemoSessions() {
+        localAccountPasswords.remove("market-admin");
+        sessions.entrySet().removeIf(entry -> entry.getValue().tokenFingerprint().endsWith("-demo-token"));
     }
 
     private boolean mybatisListingSourceOfTruth() {
@@ -3364,7 +3569,9 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             return;
         }
         accounts.values().forEach(this::mirrorAccount);
-        sessions.values().forEach(this::mirrorSession);
+        if (demoMode) {
+            sessions.values().forEach(this::mirrorSession);
+        }
         contexts.forEach((accountId, values) -> values.forEach(context -> mirrorSubjectContext(accountId, context)));
         currentContexts.forEach(this::mirrorCurrentContext);
         connectors.values().forEach(this::mirrorConnector);

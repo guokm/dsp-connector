@@ -7,13 +7,8 @@ function browserStorage() {
   return typeof window === "undefined" ? null : window.localStorage;
 }
 
-export function configuredAdminToken() {
-  return process.env.NEXT_PUBLIC_MARKET_TOKEN || "";
-}
-
 export function adminAccessToken() {
-  const token = browserStorage()?.getItem(TOKEN_KEY) || "";
-  return token || configuredAdminToken();
+  return browserStorage()?.getItem(TOKEN_KEY) || "";
 }
 
 export function hasAdminToken() {

@@ -7,13 +7,8 @@ function browserStorage() {
   return typeof window === "undefined" ? null : window.localStorage;
 }
 
-export function configuredPortalToken() {
-  return process.env.NEXT_PUBLIC_MARKET_TOKEN || "";
-}
-
 export function portalAccessToken() {
-  const token = browserStorage()?.getItem(TOKEN_KEY) || "";
-  return token || configuredPortalToken();
+  return browserStorage()?.getItem(TOKEN_KEY) || "";
 }
 
 export function hasPortalToken() {

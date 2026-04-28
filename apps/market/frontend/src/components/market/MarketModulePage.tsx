@@ -77,6 +77,14 @@ const PAGE_META: Record<Mode, { title: string; subtitle: string }> = {
   }
 };
 
+function promptRequired(label: string) {
+  const value = globalThis.window?.prompt(label)?.trim();
+  if (!value) {
+    throw new Error(`${label} 不能为空`);
+  }
+  return value;
+}
+
 export function MarketModulePage({ mode }: { mode: Mode }) {
   const { message } = App.useApp();
   const [loading, setLoading] = useState(false);
@@ -268,8 +276,20 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           issuerAuthorizations={issuerAuthorizations}
           subjectBindings={subjectBindings}
           walletProjections={walletProjections}
-          onIssueConnector={() => runAction(() => marketApi.issueCredential("CONNECTOR", "connector-b"), "Connector 凭证已签发")}
-          onIssueSubjectBinding={() => runAction(() => marketApi.issueSubjectBinding(), "用户企业身份已签发")}
+          onIssueConnector={() =>
+            runAction(() => marketApi.issueCredential("CONNECTOR", promptRequired("请输入需要签发 VC 的 Connector ID")), "Connector 凭证已签发")
+          }
+          onIssueSubjectBinding={() =>
+            runAction(
+              () =>
+                marketApi.issueSubjectBinding(
+                  promptRequired("请输入签发企业 orgId"),
+                  promptRequired("请输入被签发账号 accountId"),
+                  promptRequired("请输入被代表主体 orgId")
+                ),
+              "用户企业身份已签发"
+            )
+          }
           onRevokeIssuer={(id) => runAction(() => marketApi.revokeIssuerAuthorization(id), "企业身份颁发权已撤销")}
           onRevokeSubjectBinding={(id) => runAction(() => marketApi.revokeSubjectBinding(id), "用户身份绑定已撤销")}
           onRevokeCredential={(id) => runAction(() => marketApi.revokeCredential(id), "凭证已撤销")}
@@ -348,8 +368,10 @@ function ReadinessPanel({ readiness, loading }: { readiness: ProductionReadiness
   const gapColumns: ColumnsType<ProductionReadiness["gaps"][number]> = [
     { title: "能力", dataIndex: "capabilityName", render: (text, row) => <EntityTitle title={text} subtitle={row.capabilityCode} /> },
     { title: "状态", dataIndex: "status", render: statusTag },
+    { title: "配置键", dataIndex: "envKey", render: (value) => <Typography.Text code>{value || "-"}</Typography.Text> },
     { title: "当前证据", dataIndex: "evidence" },
-    { title: "生产动作", dataIndex: "nextAction" }
+    { title: "生产动作", dataIndex: "nextAction" },
+    { title: "整改提示", dataIndex: "remediationHint" }
   ];
   return (
     <Card title="生产就绪与外部服务边界" className="market-panel">
@@ -357,18 +379,18 @@ function ReadinessPanel({ readiness, loading }: { readiness: ProductionReadiness
         <Space wrap>
           <Tag color={readiness?.summary === "READY" ? "success" : "warning"}>{readiness?.summary || "CHECKING"}</Tag>
           <Tag>持久化：{readiness?.persistenceMode || "-"}</Tag>
-          <Tag color="gold">{readiness?.walletSettlementStatus || "wallet-service 状态待检查"}</Tag>
+          <Tag color="gold">{readiness?.walletSettlementStatus || "可信空间钱包状态待检查"}</Tag>
         </Space>
         <Typography.Paragraph>
-          市场后台展示生产就绪清单，明确 SSO、identity-service、trusted-space 和 wallet-service 仍是外部生产接入边界。
-          市场侧当前保存的是身份、STS 和账单结算镜像，不替代权威身份服务或钱包主账本。
+          市场后台展示生产就绪清单，明确 SSO、identity-service、trusted-space/base 钱包状态接口等外部生产接入边界。
+          市场侧当前保存的是身份、STS、钱包、交易和账单结算镜像，不替代权威身份服务或可信数据空间底座事实源。
         </Typography.Paragraph>
         <Table
           rowKey="capabilityCode"
           size="small"
           pagination={false}
           columns={gapColumns}
-          dataSource={readiness?.gaps || []}
+          dataSource={readiness?.gaps?.length ? readiness.gaps : readiness?.capabilities || []}
           loading={loading}
           scroll={{ x: 980 }}
         />
@@ -659,6 +681,7 @@ function OrdersView({
   onExchange: (id: string) => void;
   onReject: (id: string) => void;
 }) {
+  const terminalExchange = (status: string) => ["COMPLETED", "FAILED", "CANCELLED"].includes(status);
   const columns: ColumnsType<MarketOrder> = [
     { title: "订单", dataIndex: "orderId", render: (text, row) => <EntityTitle title={text} subtitle={row.assetTitle} /> },
     { title: "消费主体", dataIndex: "consumerOrgName" },
@@ -673,16 +696,27 @@ function OrdersView({
       fixed: "right",
       render: (_, row) => (
         <Space>
-          <Button size="small" onClick={() => onApprove(row.orderId)}>
+          <Button size="small" disabled={row.approvalStatus === "APPROVED" || row.approvalStatus === "REJECTED"} onClick={() => onApprove(row.orderId)}>
             审批
           </Button>
-          <Button size="small" icon={<FileProtectOutlined />} onClick={() => onIssue(row.orderId)}>
+          <Button
+            size="small"
+            icon={<FileProtectOutlined />}
+            disabled={row.approvalStatus !== "APPROVED" || row.trustStatus !== "VALID" || Boolean(row.stsGrantId)}
+            onClick={() => onIssue(row.orderId)}
+          >
             STS
           </Button>
-          <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onExchange(row.orderId)}>
+          <Button
+            size="small"
+            type="primary"
+            icon={<PlayCircleOutlined />}
+            disabled={row.approvalStatus !== "APPROVED" || row.trustStatus !== "VALID" || !row.stsGrantId || terminalExchange(row.exchangeStatus)}
+            onClick={() => onExchange(row.orderId)}
+          >
             交换
           </Button>
-          <Button size="small" danger onClick={() => onReject(row.orderId)}>
+          <Button size="small" danger disabled={row.approvalStatus === "REJECTED" || terminalExchange(row.exchangeStatus)} onClick={() => onReject(row.orderId)}>
             驳回
           </Button>
         </Space>
@@ -813,7 +847,7 @@ function IdentityView({
     <Card className="market-panel">
       <Typography.Paragraph>
         管理端展示 VC / STS / 钱包投影治理快照和市场侧操作入口。生产环境的 DID、VC、STS 权威签发、校验和撤销仍由
-        identity-service 承担；钱包余额和清结算以 wallet-service 主账本为准，市场端只做只读投影。
+        identity-service 承担；钱包余额、交易和清结算以可信数据空间底座权威接口为准，底座可内部对接 wallet-service，市场端只做只读投影。
       </Typography.Paragraph>
       <Tabs
         items={[
@@ -828,7 +862,7 @@ function IdentityView({
             children: (
               <Space direction="vertical" className="market-stack">
                 <Button type="primary" icon={<SafetyCertificateOutlined />} onClick={onIssueSubjectBinding}>
-                  签发张三企业身份
+                  按账号/主体签发企业身份
                 </Button>
                 <Table rowKey="bindingId" columns={bindingColumns} dataSource={subjectBindings} loading={loading} scroll={{ x: 1180 }} />
               </Space>
@@ -840,7 +874,7 @@ function IdentityView({
             children: (
               <Space direction="vertical" className="market-stack">
                 <Button type="primary" icon={<SafetyCertificateOutlined />} onClick={onIssueConnector}>
-                  签发 Connector B 凭证
+                  按 Connector ID 签发凭证
                 </Button>
                 <Table rowKey="credentialId" columns={credentialColumns} dataSource={credentials} loading={loading} scroll={{ x: 1120 }} />
               </Space>
@@ -905,14 +939,14 @@ function BillingView({
     <Space direction="vertical" className="market-stack">
       <Card className="market-panel">
         <Typography.Paragraph>
-          平台结算页展示市场订单账单镜像和 walletSettlementId 引用。生产环境钱包余额、充值、分账和最终清结算以 wallet-service 主账本为准。
+          平台结算页展示市场订单账单镜像和 walletSettlementId 引用。生产环境钱包余额、交易、分账和最终清结算以可信数据空间底座权威接口为准，市场不形成本地账本。
         </Typography.Paragraph>
       </Card>
       <Table rowKey="billingId" columns={columns} dataSource={records} loading={loading} scroll={{ x: 1080 }} />
-      <Card className="market-panel" title="wallet-service 钱包快照">
+      <Card className="market-panel" title="可信空间钱包快照">
         <Table rowKey="snapshotId" columns={walletColumns} dataSource={walletSnapshots} loading={loading} scroll={{ x: 1180 }} />
       </Card>
-      <Card className="market-panel" title="wallet-service 结算快照">
+      <Card className="market-panel" title="可信空间结算快照">
         <Table rowKey="snapshotId" columns={settlementColumns} dataSource={settlementSnapshots} loading={loading} scroll={{ x: 1180 }} />
       </Card>
     </Space>

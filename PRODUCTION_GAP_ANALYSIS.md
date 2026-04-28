@@ -12,11 +12,10 @@
 
 可信数据空间 createAsset、合同协商、STS、Transfer 和交换状态必须由真实 TrustedSpaceExchangeAdapter 完成。市场 outbox 负责幂等命令、失败补偿、重试和 Outbox/DLQ 审计。
 
-## P0-04 wallet-service 主账本
+## P0-04 可信空间钱包/交易/结算状态接口
 
-钱包余额、交易流水、扣款、分账和结算状态必须来自 wallet-service。市场只保存 `walletSettlementId`、traceId、签名校验结果和只读快照。
+钱包余额、交易流水、扣款、分账和结算状态必须通过可信数据空间底座暴露的权威接口查询/回调；底座内部可对接 wallet-service 主账本。市场只保存 `walletSettlementId`、traceId、签名校验结果和只读快照，不直接形成钱包或交易事实源。
 
 ## P0-05 Linux x86_64 交付
 
 生产镜像必须发布 Linux x86_64 / `linux/amd64` 架构，并通过部署包 manifest 校验，避免非目标架构镜像进入交付链路。
-

@@ -438,7 +438,7 @@ public class MarketController {
     }
 
     @GetMapping("/billing/wallet-snapshots")
-    @Operation(summary = "钱包快照", description = "查询 wallet-service 钱包权威快照投影")
+    @Operation(summary = "钱包快照", description = "查询可信数据空间底座钱包/交易/结算权威快照投影")
     public ApiResponse<?> walletSnapshots(@RequestParam(required = false) String subjectId) {
         return ApiResponse.ok(marketService.walletSnapshots(subjectId));
     }

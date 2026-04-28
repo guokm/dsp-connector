@@ -17,7 +17,7 @@ apps/market/scripts          本地启动与验证脚本
 
 - `/`：蓝色 marketplace 首页、搜索、指标、精选资产、场景模块。
 - `/datasets`：公开数据资产列表，支持关键词、主题域、价格模式、敏感级别筛选。
-- `/datasets/[listingId]`：资产详情、样本摘要、字段字典、策略摘要、企业端脱敏详情快照、价格与交付说明、申请 CTA；公开 DTO 不暴露企业端 `detailUrl/detailApi`。
+- `/datasets/[listingId]`：资产详情、样本摘要、字段字典、策略摘要、企业端脱敏详情快照、价格与交付说明、申请 CTA；公开 DTO 不暴露企业端内部 `detailUrl/detailApi`，只展示脱敏快照和企业显式标记为 `PUBLIC` 的公开详情链接。
 - `/workspace`：我的工作台。
 - `/workspace/orders`、`/workspace/deliveries`、`/workspace/identity`、`/workspace/billing`：用户侧订单、交付、可信身份、STS、钱包投影、账单。
 - `/workspace/drafts`、`/workspace/drafts/new`：企业发布者资产草稿提交与维护；草稿先进入企业治理审批，审批通过后由市场端复核发布。
@@ -34,7 +34,7 @@ apps/market/scripts          本地启动与验证脚本
 - Connectors / Connector 运维。
 - Listings / 资产治理：冻结、恢复、下线、市场审核通过/驳回、重试可信空间建资产、重试企业端详情同步；仅在可信空间建资产与企业详情脱敏同步均成功后公开上架。
 - Orders / 订单监管。
-- Identity / 可信身份：VC、STS 和 wallet-service 只读钱包投影。
+- Identity / 可信身份：VC、STS 和 可信数据空间底座钱包/交易/结算只读投影。
 - Billing / 平台结算。
 - Audit / 全局审计。
 - `/login`：后台管理端登录；只有平台管理员会话可以进入管理控制台。
@@ -132,12 +132,12 @@ docker build -t tds-market-portal-frontend:local .
 
 ## 6. 后续生产硬化
 
-当前版本已具备首版生产化闭环的本地可验证实现，根目录 `PRODUCTION_DATA_MARKET_ARCHITECTURE.md` 记录了生产架构图，`/api/data-market/admin/production-readiness` 会返回已具备能力和仍需生产接入的缺口。真实上线前仍建议继续补齐：
+当前版本已具备首版生产化闭环的本地可验证实现，根目录 `PRODUCTION_DATA_MARKET_ARCHITECTURE.md` 记录了生产架构图，`/api/data-market/admin/production-readiness` 会返回 PASS / WARN / BLOCKED / EXTERNAL_REQUIRED、相关配置键、整改提示和仍需生产接入的缺口。真实上线前仍建议继续补齐：
 
 1. 将 `tds.market.persistence.mode=mysql` 作为部署默认，并完成 MyBatis mapper 对所有核心表的读写切换。
 2. Redis/统一 IAM/SSO 接入，替换本地 bearer session 身份，并完成 OIDC/JWT 网关、统一登出、token 刷新和租户映射。
 3. identity-service / trusted-space 真实 VC、STS、Contract、Transfer adapter，生产证书和密钥托管不得硬编码。
-4. wallet-service 真实账单、钱包、分账、对账和清结算对接；市场侧只保存 billing mirror 与 `walletSettlementId`。
+4. 可信数据空间底座钱包/交易/结算状态接口对接；底座内部可对接 wallet-service，市场侧只保存 `market_wallet_snapshot`、`market_settlement_snapshot`、billing mirror、`walletSettlementId`、traceId 和验签状态。
 5. Connector management registry 与真实数仓 adapter。
 6. 镜像上传在 Linux 构建/发布机执行，使用 `scripts/release/push-images-to-registry.sh` 生成镜像清单后再打部署包。
 7. HA/K8s/备份恢复/生产监控。
@@ -155,13 +155,13 @@ docker build -t tds-market-portal-frontend:local .
 - 前端不再内置 demo token 默认值；本地开发可通过页面登录：
   - 管理端登录名：`market-admin`
   - 用户端登录名：`lisi`
-- `NEXT_PUBLIC_MARKET_TOKEN` 只作为显式联调覆盖项使用，不作为镜像默认值。
+- 前端构建与镜像不接受公开 token 兜底；所有会话 token 必须由登录接口签发并存入浏览器本地会话。
 - Enterprise sync API：
   - `POST /api/data-market/integration/enterprise/assets/sync` 接收 `market.enterprise.asset-published.v1`。
   - `POST /api/data-market/integration/enterprise/memberships/sync` 接收 `market.enterprise.membership-authorized.v1`。
   - 需要 `X-Market-Service-Token`，默认 `market-dev-service-token`。
 - 企业资产发布流程：市场用户提交草稿 → 企业协同空间审批 → 市场接收 `asset-published.v1` → 管理端市场复核 → 调用可信数据空间 `createAsset` adapter → 抓取企业端详情 URL/API 并脱敏入市场详情快照。
-- Trusted-space 首版采用 mock adapter 语义：资产复核通过写 `TRUSTED_SPACE_CREATE_ASSET` outbox，订单审批先写 exchange intent + outbox；STS/transfer 结果通过幂等 handler 更新 exchange、delivery、billing、audit。
+- Trusted-space 首版采用 mock adapter 语义：资产复核通过写 `TRUSTED_SPACE_CREATE_ASSET` outbox，订单创建/审批先校验当前代表主体有效身份，再写 exchange intent + outbox；STS/transfer 结果通过幂等 handler 更新 exchange、delivery、billing、audit。
 - 管理端与用户端端口已拆分：Admin `3001`，Portal `3002`。
 
 本地验证：
@@ -180,4 +180,4 @@ cd apps/market
 docker compose up --build
 ```
 
-> 当前实现保持真实数仓/Connector、identity-service 和 wallet-service 替换点，但不接真实数仓、不做真实资金清结算；接入真实 adapter 时应保持 `market_order`、`market_sts_grant`、`market_exchange_execution`、`market_delivery_record`、`market_audit_record`、`market_billing_record` 的核心流程不变。
+> 当前实现保持真实数仓/Connector、identity-service 和可信数据空间底座钱包/交易/结算状态接口替换点，但不接真实数仓、不做真实资金清结算；接入真实 adapter 时应保持 `market_order`、`market_sts_grant`、`market_exchange_execution`、`market_delivery_record`、`market_audit_record`、`market_billing_record`、`market_wallet_snapshot`、`market_settlement_snapshot` 的核心流程不变。

@@ -80,7 +80,7 @@ public class MarketAdminController {
     }
 
     @GetMapping("/wallet")
-    @Operation(summary = "后台钱包投影", description = "查询 wallet-service 钱包镜像投影；市场不执行真实资金结算")
+    @Operation(summary = "后台钱包投影", description = "查询可信数据空间底座钱包/交易/结算权威投影；市场不执行真实资金结算")
     public ApiResponse<?> wallet(HttpServletRequest request) {
         requestContext.requireAdmin(request);
         return ApiResponse.ok(marketService.walletProjections());

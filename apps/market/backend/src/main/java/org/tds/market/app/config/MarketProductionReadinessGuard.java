@@ -71,6 +71,8 @@ public class MarketProductionReadinessGuard implements ApplicationRunner {
                 "tds.market.trusted-space.wallet-service-base-url 或 base-url", failures);
         requireText(trustedSpace.getIdentityStsIssuePath(), "tds.market.trusted-space.identity-sts-issue-path", failures);
         requireText(trustedSpace.getWalletQueryPath(), "tds.market.trusted-space.wallet-query-path", failures);
+        requireText(trustedSpace.getTransactionQueryPath(), "tds.market.trusted-space.transaction-query-path", failures);
+        requireText(trustedSpace.getSettlementQueryPath(), "tds.market.trusted-space.settlement-query-path", failures);
         requireText(trustedSpace.getAssetCreatePath(), "tds.market.trusted-space.asset-create-path", failures);
         requireText(trustedSpace.getExchangeStartPath(), "tds.market.trusted-space.exchange-start-path", failures);
         requireText(trustedSpace.getAuthToken(), "tds.market.trusted-space.auth-token", failures);
@@ -89,6 +91,8 @@ public class MarketProductionReadinessGuard implements ApplicationRunner {
         requireText(properties.getConnectorManagement().getHealthPath(), "tds.market.connector-management.health-path", failures);
         requireText(properties.getConnectorManagement().getChallengePath(), "tds.market.connector-management.challenge-path", failures);
         requireText(properties.getConnectorManagement().getVerifyChallengePath(), "tds.market.connector-management.verify-challenge-path", failures);
+        requireText(properties.getConnectorManagement().getCredentialIssuePath(), "tds.market.connector-management.credential-issue-path", failures);
+        requireText(properties.getConnectorManagement().getCredentialVerifyPath(), "tds.market.connector-management.credential-verify-path", failures);
         requireText(properties.getConnectorManagement().getAuthToken(), "tds.market.connector-management.auth-token", failures);
 
         if (!failures.isEmpty()) {

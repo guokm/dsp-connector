@@ -50,6 +50,8 @@ tds:
       wallet-service-base-url: ${TDS_WALLET_SERVICE_BASE_URL:}
       identity-sts-issue-path: ${TDS_IDENTITY_STS_ISSUE_PATH:/tds/identity/sts/issue}
       wallet-query-path: ${TDS_WALLET_QUERY_PATH:/tds/wallets}
+      transaction-query-path: ${TDS_TRANSACTION_QUERY_PATH:/tds/transactions}
+      settlement-query-path: ${TDS_SETTLEMENT_QUERY_PATH:/tds/settlements}
       asset-create-path: ${TDS_ASSET_CREATE_PATH:}
       exchange-start-path: ${TDS_EXCHANGE_START_PATH:}
       auth-header: ${TDS_TRUSTED_SPACE_AUTH_HEADER:X-Market-Service-Token}
