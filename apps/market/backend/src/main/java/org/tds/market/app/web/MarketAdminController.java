@@ -87,14 +87,14 @@ public class MarketAdminController {
     }
 
     @GetMapping("/listings/reviews")
-    @Operation(summary = "市场资产发布审核流程", description = "查询企业审批、市场审核、可信空间 createAsset 和详情同步状态")
+    @Operation(summary = "市场资产发布审核流程", description = "查询企业审批、市场审核、企业 Connector Catalog 校验和详情同步状态")
     public ApiResponse<?> listingReviews(HttpServletRequest request) {
         requestContext.requireAdmin(request);
         return ApiResponse.ok(marketService.publishWorkflows());
     }
 
     @PostMapping("/listings/{listingId}/approve")
-    @Operation(summary = "市场审核通过资产", description = "市场审核通过后调用可信数据空间 createAsset 并抓取企业端脱敏详情")
+    @Operation(summary = "市场审核通过资产", description = "市场审核通过后校验企业 Connector Catalog 中已有资产并抓取企业端脱敏详情")
     public ApiResponse<?> approveListing(HttpServletRequest request, @PathVariable String listingId, @RequestBody(required = false) Map<String, String> payload) {
         requestContext.requireAdmin(request);
         return ApiResponse.ok(marketService.approveListingForMarket(listingId, payload));
@@ -108,7 +108,7 @@ public class MarketAdminController {
     }
 
     @PostMapping("/listings/{listingId}/retry-create-asset")
-    @Operation(summary = "重试可信空间 createAsset", description = "按幂等 commandKey 重试可信数据空间资产创建")
+    @Operation(summary = "重试企业资产校验", description = "按幂等 commandKey 重试企业 Connector Catalog 资产校验；市场托管资产才会重试 createAsset")
     public ApiResponse<?> retryCreateAsset(HttpServletRequest request, @PathVariable String listingId) {
         requestContext.requireAdmin(request);
         return ApiResponse.ok(marketService.retryCreateAsset(listingId));

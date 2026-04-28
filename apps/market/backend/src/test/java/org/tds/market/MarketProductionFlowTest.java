@@ -14,10 +14,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.tds.market.domain.application.ConnectorCatalogClient.CatalogFetchResult;
 import org.tds.market.domain.application.EnterpriseAssetDetailClient.DetailFetchResult;
 import org.tds.market.domain.application.MarketApplicationService;
 import org.tds.market.domain.application.MarketRepository;
-import org.tds.market.domain.application.TrustedSpaceAssetAdapter.AssetCreationResult;
 import org.tds.market.domain.model.MarketModels.AssetDetailSnapshot;
 import org.tds.market.domain.model.MarketModels.CreateOrderRequest;
 import org.tds.market.domain.model.MarketModels.EnterpriseAssetPublishedEvent;
@@ -80,7 +80,7 @@ class MarketProductionFlowTest {
 
         var published = service.approveListingForMarket(syncResult.listingId(), Map.of("comment", "市场确认发布"));
         assertEquals("MARKET_APPROVED", published.get("marketReviewStatus"));
-        assertEquals("CREATED", published.get("trustedSpaceStatus"));
+        assertEquals("PROVIDER_CATALOG_VERIFIED", published.get("trustedSpaceStatus"));
         assertNotNull(service.publicListing(syncResult.listingId()));
 
         var replay = service.syncEnterpriseAsset(new EnterpriseAssetPublishedEvent(
@@ -126,7 +126,7 @@ class MarketProductionFlowTest {
     }
 
     @Test
-    void enterpriseApprovedListingRequiresMarketApprovalBeforeTrustedSpaceAssetAndSanitizedDetailSync() {
+    void enterpriseApprovedListingRequiresMarketApprovalBeforeCatalogVerifiedAssetAndSanitizedDetailSync() {
         var service = new MarketApplicationService(new MarketRepository());
 
         var draft = service.submitDraftForPrincipal("acct-zhangsan", Map.of(
@@ -185,7 +185,7 @@ class MarketProductionFlowTest {
 
         var approved = service.approveListingForMarket(syncResult.listingId(), Map.of("comment", "市场确认企业审批有效并发布"));
         assertEquals("MARKET_APPROVED", approved.get("marketReviewStatus"));
-        assertEquals("CREATED", approved.get("trustedSpaceStatus"));
+        assertEquals("PROVIDER_CATALOG_VERIFIED", approved.get("trustedSpaceStatus"));
         assertEquals("SYNCED", approved.get("detailSyncStatus"));
         assertNotNull(approved.get("trustedSpaceAssetId"));
 
@@ -202,14 +202,18 @@ class MarketProductionFlowTest {
         assertFalse(publicDetail.contains("https://enterprise-b.example.com/assets/supply-chain-001"));
         assertFalse(publicDetail.contains("/api/assets/supply-chain-001"));
 
-        var createAssetEvents = service.outboxEvents().stream()
-                .filter(item -> "TRUSTED_SPACE_CREATE_ASSET".equals(item.eventType())
+        var catalogVerifyEvents = service.outboxEvents().stream()
+                .filter(item -> "PROVIDER_CATALOG_VERIFY".equals(item.eventType())
                         && syncResult.listingId().equals(item.aggregateId()))
                 .count();
-        var replay = service.approveListingForMarket(syncResult.listingId(), Map.of("comment", "重复审批不应重复建资产"));
-        assertEquals(approved.get("trustedSpaceAssetId"), replay.get("trustedSpaceAssetId"));
-        assertEquals(createAssetEvents, service.outboxEvents().stream()
+        assertEquals(0, service.outboxEvents().stream()
                 .filter(item -> "TRUSTED_SPACE_CREATE_ASSET".equals(item.eventType())
+                        && syncResult.listingId().equals(item.aggregateId()))
+                .count());
+        var replay = service.approveListingForMarket(syncResult.listingId(), Map.of("comment", "重复审批不应重复校验企业 Catalog"));
+        assertEquals(approved.get("trustedSpaceAssetId"), replay.get("trustedSpaceAssetId"));
+        assertEquals(catalogVerifyEvents, service.outboxEvents().stream()
+                .filter(item -> "PROVIDER_CATALOG_VERIFY".equals(item.eventType())
                         && syncResult.listingId().equals(item.aggregateId()))
                 .count());
 
@@ -261,7 +265,7 @@ class MarketProductionFlowTest {
 
         var sync = service.syncEnterpriseAsset(event);
         var firstApproval = service.approveListingForMarket(sync.listingId(), Map.of("comment", "先审批但详情失败"));
-        assertEquals("CREATED", firstApproval.get("trustedSpaceStatus"));
+        assertEquals("PROVIDER_CATALOG_VERIFIED", firstApproval.get("trustedSpaceStatus"));
         assertEquals("FAILED_RETRYABLE", firstApproval.get("detailSyncStatus"));
         assertEquals("PENDING_REVIEW", service.listing(sync.listingId()).listingStatus());
         assertThrows(ResponseStatusException.class, () -> service.publicListingDetail(sync.listingId()));
@@ -273,18 +277,22 @@ class MarketProductionFlowTest {
     }
 
     @Test
-    void createAssetRetryPublishesAfterSuccessfulCreateAndDetailSync() {
+    void catalogVerificationRetryPublishesAfterSuccessfulCatalogFetchAndDetailSync() {
         var repository = new MarketRepository();
-        var createAttempts = new AtomicInteger();
-        repository.setTrustedSpaceAssetAdapter(command -> {
-            if (createAttempts.getAndIncrement() == 0) {
-                throw new IllegalStateException("trusted space unavailable");
+        var catalogAttempts = new AtomicInteger();
+        repository.setConnectorCatalogClient(connector -> {
+            if (catalogAttempts.getAndIncrement() == 0) {
+                throw new IllegalStateException("provider catalog unavailable");
             }
-            return new AssetCreationResult(
-                    "trusted-asset-retry",
-                    "CREATED",
-                    "retry succeeded",
-                    Map.of("commandKey", command.commandKey()));
+            return new CatalogFetchResult(
+                    connector.managementBaseUrl() + "/catalog",
+                    "{}",
+                    List.of(Map.of(
+                            "assetId", "asset-create-retry",
+                            "listingId", "listing-asset-create-retry",
+                            "globalAssetKey", "did:tds:connector-b:asset-create-retry:v1",
+                            "detailUrl", "https://enterprise-b.example.com/assets/create-retry")),
+                    "SYNCED");
         });
         var service = new MarketApplicationService(repository);
         var event = new EnterpriseAssetPublishedEvent(
@@ -298,21 +306,21 @@ class MarketProductionFlowTest {
                 1,
                 "UPSERT",
                 Map.of(
-                        "title", "可信空间补偿发布资产",
-                        "summary", "createAsset 重试成功后公开",
+                        "title", "企业 Catalog 补偿发布资产",
+                        "summary", "Catalog 校验重试成功后公开",
                         "visibility", "PUBLIC",
                         "connectorId", "connector-b",
                         "providerDid", "did:tds:connector-b",
                         "detailUrl", "https://enterprise-b.example.com/assets/create-retry"));
 
         var sync = service.syncEnterpriseAsset(event);
-        var firstApproval = service.approveListingForMarket(sync.listingId(), Map.of("comment", "首次 createAsset 失败"));
-        assertEquals("FAILED_RETRYABLE", firstApproval.get("trustedSpaceStatus"));
+        var firstApproval = service.approveListingForMarket(sync.listingId(), Map.of("comment", "首次 Catalog 校验失败"));
+        assertEquals("PROVIDER_CATALOG_VERIFY_FAILED_RETRYABLE", firstApproval.get("trustedSpaceStatus"));
         assertEquals("PENDING_REVIEW", service.listing(sync.listingId()).listingStatus());
         assertThrows(ResponseStatusException.class, () -> service.publicListingDetail(sync.listingId()));
 
         var retryCreate = service.retryCreateAsset(sync.listingId());
-        assertEquals("CREATED", retryCreate.get("trustedSpaceStatus"));
+        assertEquals("PROVIDER_CATALOG_VERIFIED", retryCreate.get("trustedSpaceStatus"));
         assertEquals("SYNCED", retryCreate.get("detailSyncStatus"));
         assertEquals("ACTIVE", service.listing(sync.listingId()).listingStatus());
         assertNotNull(service.publicListingDetail(sync.listingId()));

@@ -630,7 +630,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 stringValue(listingPayload.get("sensitivityLevel"), "L2"),
                 stringValue(listingPayload.get("sampleSummary"), "样例字段来自企业协同空间发布快照。"),
                 defaultFields(),
-                stringValue(listingPayload.get("policySummary"), "实名登录后可申请，需 STS 授权。"),
+                stringValue(listingPayload.get("policySummary"), "企业已在关联 Connector 上架资产，市场验证身份后签发 STS。"),
                 stringValue(listingPayload.get("pricingMode"), "DISPLAY_LEDGER_ONLY"),
                 "APPROVAL_REQUIRED",
                 stringValue(listingPayload.get("visibility"), "PUBLIC"),
@@ -665,7 +665,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 stringValue(listingPayload.get("approvalProof"), event.sourceEventId()),
                 "APPROVED".equalsIgnoreCase(approvalStatus) ? "MARKET_REVIEW_PENDING" : "ENTERPRISE_REJECTED",
                 null,
-                "NOT_STARTED",
+                "PROVIDER_CATALOG_PENDING",
                 null,
                 "NOT_STARTED",
                 detailUrl,
@@ -1291,6 +1291,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
             var listing = listingFromCatalogAsset(connector, asset, now);
             listings.put(listing.listingId(), listing);
             mirrorListing(listing);
+            upsertCatalogPublishWorkflow(listing, asset, snapshot.snapshotId(), now);
             approvalPolicyForListing(listing);
         }
         var owned = listings.values().stream()
@@ -1321,6 +1322,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                     now);
             listings.put(listingId, listing);
             mirrorListing(listing);
+            upsertCatalogPublishWorkflow(listing, Map.of(
+                    "assetId", listing.assetId(),
+                    "listingId", listing.listingId(),
+                    "globalAssetKey", listing.globalAssetKey(),
+                    "detailUrl", "https://" + connector.ownerOrgId() + ".example.com/assets/" + listing.assetId(),
+                    "listingStatus", listing.listingStatus()), snapshot.snapshotId(), now);
             approvalPolicyForListing(listing);
         }
         audit("acct-market-admin", connector.ownerOrgId(), "CATALOG_SYNC", "CONNECTOR", connectorId, "SUCCESS",
@@ -1355,8 +1362,33 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 stringValue(asset.get("pricingMode"), "NEGOTIABLE"),
                 applyMode,
                 stringValue(asset.get("visibility"), "ENTERPRISE_ONLY"),
-                stringValue(asset.get("listingStatus"), "ACTIVE"),
+                stringValue(asset.get("listingStatus"), "PENDING_REVIEW"),
                 now);
+    }
+
+    private void upsertCatalogPublishWorkflow(MarketListing listing, Map<String, Object> asset, String snapshotId, LocalDateTime now) {
+        var existing = publishWorkflows.get(listing.listingId());
+        var marketReviewStatus = firstText(stringValue(asset.get("marketReviewStatus"), ""),
+                "ACTIVE".equalsIgnoreCase(listing.listingStatus()) ? "MARKET_APPROVED" : "MARKET_REVIEW_PENDING");
+        var detailUrl = safeDetailUrl(stringValue(asset.get("detailUrl"), ""));
+        var detailApi = stringValue(asset.get("detailApi"), "");
+        var workflow = new ListingPublishWorkflow(
+                listing.listingId(),
+                firstText(existing == null ? null : existing.draftId(), listing.assetId()),
+                firstText(stringValue(asset.get("sourcePublishOrderId"), ""), existing == null ? "catalog-" + snapshotId : existing.sourcePublishOrderId()),
+                existing == null ? 1 : existing.assetVersion(),
+                "APPROVED",
+                firstText(stringValue(asset.get("approvalProof"), ""), "connector-catalog:" + snapshotId),
+                marketReviewStatus,
+                existing == null ? null : existing.marketReviewComment(),
+                "PROVIDER_CATALOG_VERIFIED",
+                listing.assetId(),
+                existing == null ? "NOT_STARTED" : existing.detailSyncStatus(),
+                firstText(detailUrl, existing == null ? "" : existing.detailUrl()),
+                firstText(detailApi, existing == null ? "" : existing.detailApi()),
+                existing == null ? List.of() : existing.sanitizerWarnings(),
+                now);
+        publishWorkflows.put(listing.listingId(), workflow);
     }
 
     private Object firstPresent(Map<String, Object> source, String... keys) {
@@ -2130,7 +2162,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
                 safeDetailUrl(payload.get("detailUrl")),
                 firstText(payload.get("detailApi"), ""),
                 firstText(payload.get("description"), "企业用户在市场提交的资产发布草稿，等待企业治理审批。"),
-                firstText(payload.get("policySummary"), "企业审批通过后进入市场审核，审核通过后调用可信数据空间 createAsset。"),
+                firstText(payload.get("policySummary"), "企业审批通过后先上架到本企业 Connector，市场审核时校验 Catalog 资产。"),
                 "PENDING",
                 "NOT_READY",
                 "NOT_STARTED",
@@ -2236,12 +2268,12 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         }
         var reviewed = new ListingPublishWorkflow(current.listingId(), current.draftId(), current.sourcePublishOrderId(), current.assetVersion(),
                 current.enterpriseApprovalStatus(), current.approvalProof(), "MARKET_APPROVED",
-                firstText(request == null ? null : request.get("comment"), "市场审核通过，准备调用可信数据空间 createAsset"),
+                firstText(request == null ? null : request.get("comment"), "市场审核通过，准备校验企业 Connector Catalog 资产"),
                 current.trustedSpaceStatus(), current.trustedSpaceAssetId(), current.detailSyncStatus(), current.detailUrl(), current.detailApi(),
                 current.sanitizerWarnings(), LocalDateTime.now());
         publishWorkflows.put(listingId, reviewed);
         audit("acct-market-admin", listing(listingId).providerOrgId(), "MARKET_LISTING_APPROVE", "LISTING", listingId, "SUCCESS", reviewed.marketReviewComment());
-        var afterAsset = createTrustedAsset(reviewed);
+        var afterAsset = verifyProviderAssetOrCreateHosted(reviewed);
         var afterDetail = syncEnterpriseDetail(afterAsset);
         publishListingIfReady(afterDetail);
         return workflowDetail(afterDetail);
@@ -2266,7 +2298,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         if (workflow == null) {
             throw new IllegalArgumentException("市场发布流程不存在：" + listingId);
         }
-        var afterAsset = createTrustedAsset(workflow);
+        var afterAsset = verifyProviderAssetOrCreateHosted(workflow);
         var afterDetail = syncEnterpriseDetail(afterAsset);
         publishListingIfReady(afterDetail);
         return workflowDetail(afterDetail);
@@ -2280,6 +2312,114 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
         var afterDetail = syncEnterpriseDetail(workflow);
         publishListingIfReady(afterDetail);
         return workflowDetail(afterDetail);
+    }
+
+    private ListingPublishWorkflow verifyProviderAssetOrCreateHosted(ListingPublishWorkflow workflow) {
+        var listing = listing(workflow.listingId());
+        if (isMarketHostedListing(listing)) {
+            return createTrustedAsset(workflow);
+        }
+        return verifyProviderCatalogAsset(workflow, listing);
+    }
+
+    private ListingPublishWorkflow verifyProviderCatalogAsset(ListingPublishWorkflow workflow, MarketListing listing) {
+        if (!"APPROVED".equalsIgnoreCase(workflow.enterpriseApprovalStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "企业审批未通过，不能确认企业 Connector 资产");
+        }
+        if (!"MARKET_APPROVED".equalsIgnoreCase(workflow.marketReviewStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "市场审核未通过，不能确认企业 Connector 资产");
+        }
+        if (StringUtils.hasText(workflow.trustedSpaceAssetId()) && providerAssetReady(workflow)) {
+            return workflow;
+        }
+        var commandKey = "catalog-verify:" + listing.providerConnectorId() + ":" + listing.assetId();
+        var now = LocalDateTime.now();
+        providerCatalogOutbox(commandKey, listing, workflow, "RUNNING", null, false);
+        try {
+            var asset = providerCatalogAsset(listing)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "企业 Connector Catalog 中不存在资产：" + listing.assetId()));
+            var detailUrl = safeDetailUrl(firstText(stringValue(asset.get("detailUrl"), ""), workflow.detailUrl()));
+            var detailApi = firstText(stringValue(asset.get("detailApi"), ""), workflow.detailApi());
+            var trustedAssetId = firstText(stringValue(asset.get("assetId"), ""), stringValue(asset.get("id"), listing.assetId()));
+            var verified = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(),
+                    workflow.assetVersion(), workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(),
+                    workflow.marketReviewComment(), "PROVIDER_CATALOG_VERIFIED", trustedAssetId, "DETAIL_SYNC_PENDING",
+                    detailUrl, detailApi, workflow.sanitizerWarnings(), now);
+            publishWorkflows.put(workflow.listingId(), verified);
+            providerCatalogOutbox(commandKey, listing, verified, "COMPLETED", "provider catalog asset verified", false);
+            idempotencyRecords.put(commandKey, new IdempotencyRecord(commandKey, "PROVIDER_CATALOG_VERIFY", listing.listingId(),
+                    payloadHash(asset), "COMPLETED", now, now));
+            mirrorIdempotency(idempotencyRecords.get(commandKey));
+            audit("acct-market-admin", listing.providerOrgId(), "PROVIDER_CATALOG_VERIFY", "LISTING", listing.listingId(), "SUCCESS",
+                    "企业 Connector Catalog 资产已确认：" + trustedAssetId);
+            return verified;
+        } catch (ResponseStatusException ex) {
+            providerCatalogOutbox(commandKey, listing, workflow, "FAILED", ex.getReason(), true);
+            audit("acct-market-admin", listing.providerOrgId(), "PROVIDER_CATALOG_VERIFY", "LISTING", listing.listingId(), "FAILED",
+                    firstText(ex.getReason(), ex.getMessage()));
+            throw ex;
+        } catch (RuntimeException ex) {
+            var failed = new ListingPublishWorkflow(workflow.listingId(), workflow.draftId(), workflow.sourcePublishOrderId(),
+                    workflow.assetVersion(), workflow.enterpriseApprovalStatus(), workflow.approvalProof(), workflow.marketReviewStatus(),
+                    workflow.marketReviewComment(), "PROVIDER_CATALOG_VERIFY_FAILED_RETRYABLE", workflow.trustedSpaceAssetId(),
+                    workflow.detailSyncStatus(), workflow.detailUrl(), workflow.detailApi(), workflow.sanitizerWarnings(), now);
+            publishWorkflows.put(workflow.listingId(), failed);
+            providerCatalogOutbox(commandKey, listing, failed, "FAILED", ex.getMessage(), true);
+            audit("acct-market-admin", listing.providerOrgId(), "PROVIDER_CATALOG_VERIFY", "LISTING", listing.listingId(), "FAILED",
+                    ex.getMessage());
+            return failed;
+        }
+    }
+
+    private java.util.Optional<Map<String, Object>> providerCatalogAsset(MarketListing listing) {
+        var catalog = connectorCatalogClient.fetch(connector(listing.providerConnectorId()));
+        var matched = catalog.assets().stream()
+                .filter(asset -> catalogAssetMatches(listing, asset))
+                .findFirst();
+        if (matched.isPresent() || connectorCatalogClient.authoritative()) {
+            return matched;
+        }
+        var event = latestAssetEvents.get(listing.listingId());
+        if (event != null && event.listing() != null) {
+            var payload = new LinkedHashMap<>(event.listing());
+            payload.putIfAbsent("assetId", listing.assetId());
+            payload.putIfAbsent("listingId", listing.listingId());
+            payload.putIfAbsent("globalAssetKey", listing.globalAssetKey());
+            return java.util.Optional.of(payload);
+        }
+        return java.util.Optional.of(new LinkedHashMap<>(Map.of(
+                "assetId", listing.assetId(),
+                "listingId", listing.listingId(),
+                "globalAssetKey", listing.globalAssetKey())));
+    }
+
+    private boolean catalogAssetMatches(MarketListing listing, Map<String, Object> asset) {
+        return matchesCatalogValue(listing.assetId(), asset.get("assetId"), asset.get("id"))
+                || matchesCatalogValue(listing.listingId(), asset.get("listingId"))
+                || matchesCatalogValue(listing.globalAssetKey(), asset.get("globalAssetKey"));
+    }
+
+    private boolean matchesCatalogValue(String expected, Object... values) {
+        if (!StringUtils.hasText(expected)) {
+            return false;
+        }
+        for (Object value : values) {
+            if (value != null && expected.equalsIgnoreCase(String.valueOf(value))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isMarketHostedListing(MarketListing listing) {
+        return "org-platform".equalsIgnoreCase(listing.providerOrgId())
+                || "connector-market-hosted".equalsIgnoreCase(listing.providerConnectorId());
+    }
+
+    private boolean providerAssetReady(ListingPublishWorkflow workflow) {
+        return "PROVIDER_CATALOG_VERIFIED".equalsIgnoreCase(workflow.trustedSpaceStatus())
+                || "CREATED".equalsIgnoreCase(workflow.trustedSpaceStatus());
     }
 
     private ListingPublishWorkflow createTrustedAsset(ListingPublishWorkflow workflow) {
@@ -2339,7 +2479,7 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     }
 
     private ListingPublishWorkflow syncEnterpriseDetail(ListingPublishWorkflow workflow) {
-        if (!StringUtils.hasText(workflow.trustedSpaceAssetId())) {
+        if (!providerAssetReady(workflow)) {
             return workflow;
         }
         var listing = listing(workflow.listingId());
@@ -2380,12 +2520,42 @@ public class MarketRepository implements MarketSessionQuery, MarketSubjectContex
     private void publishListingIfReady(ListingPublishWorkflow workflow) {
         if ("APPROVED".equalsIgnoreCase(workflow.enterpriseApprovalStatus())
                 && "MARKET_APPROVED".equalsIgnoreCase(workflow.marketReviewStatus())
-                && "CREATED".equalsIgnoreCase(workflow.trustedSpaceStatus())
+                && providerAssetReady(workflow)
                 && "SYNCED".equalsIgnoreCase(workflow.detailSyncStatus())) {
             var current = listing(workflow.listingId());
             if (!"ACTIVE".equalsIgnoreCase(current.listingStatus())) {
                 updateListingStatus(workflow.listingId(), "ACTIVE", "MARKET_LISTING_PUBLISH");
             }
+        }
+    }
+
+    private void providerCatalogOutbox(String commandKey, MarketListing listing, ListingPublishWorkflow workflow, String status, String message, boolean retryable) {
+        var now = LocalDateTime.now();
+        var prior = findOutboxByCommandKey(commandKey);
+        var outbox = new OutboxEvent(
+                prior == null ? "outbox-" + shortId() : prior.eventId(),
+                "PROVIDER_CATALOG_VERIFY",
+                "MARKET_LISTING",
+                listing.listingId(),
+                commandKey,
+                new LinkedHashMap<>(Map.of(
+                        "listingId", listing.listingId(),
+                        "assetId", listing.assetId(),
+                        "providerOrgId", listing.providerOrgId(),
+                        "providerConnectorId", listing.providerConnectorId(),
+                        "trustedSpaceAssetId", firstText(workflow.trustedSpaceAssetId(), ""))),
+                status,
+                retryable && prior != null ? prior.retryCount() + 1 : prior == null ? 0 : prior.retryCount(),
+                retryable ? now.plusMinutes(5) : null,
+                retryable ? message : null,
+                prior == null ? now : prior.createdAt(),
+                now);
+        outboxEvents.put(commandKey, outbox);
+        mirrorOutbox(outbox);
+        if (retryable) {
+            var retry = new RetryTask("retry-" + shortId(), outbox.eventId(), commandKey, "PROVIDER_CATALOG_VERIFY", "OPEN", outbox.retryCount(), message, now, now.plusMinutes(5));
+            retryTasks.put(commandKey, retry);
+            mirrorRetryTask(retry);
         }
     }
 

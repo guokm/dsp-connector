@@ -238,11 +238,11 @@ export function MarketModulePage({ mode }: { mode: Mode }) {
           records={listings}
           workflows={listingReviews}
           approvalPolicies={approvalPolicies}
-          onApproveMarket={(id) => runAction(() => marketApi.approveListing(id), "市场审核通过，已触发可信空间建资产与详情同步")}
+          onApproveMarket={(id) => runAction(() => marketApi.approveListing(id), "市场审核通过，已校验企业 Catalog 资产并同步详情")}
           onRejectMarket={(id) => runAction(() => marketApi.rejectListing(id), "市场审核已驳回")}
           onSetOpen={(id) => runAction(() => marketApi.upsertApprovalPolicy(id, "OPEN"), "资产已配置为免审批")}
           onSetApprovalRequired={(id) => runAction(() => marketApi.upsertApprovalPolicy(id, "APPROVAL_REQUIRED"), "资产已配置为需审批")}
-          onRetryCreateAsset={(id) => runAction(() => marketApi.retryCreateAsset(id), "可信空间 createAsset 已重试")}
+          onRetryCreateAsset={(id) => runAction(() => marketApi.retryCreateAsset(id), "企业 Catalog 资产校验已重试")}
           onRetryDetailSync={(id) => runAction(() => marketApi.retryDetailSync(id), "企业端详情同步已重试")}
           onFreeze={(id) => runAction(() => marketApi.freezeListing(id), "资产已冻结")}
           onRestore={(id) => runAction(() => marketApi.restoreListing(id), "资产已恢复")}
@@ -617,7 +617,7 @@ function ListingsView({
             </Button>
             {workflow && onRetryCreateAsset && (
               <Button size="small" icon={<CloudSyncOutlined />} onClick={() => onRetryCreateAsset(row.listingId)}>
-                重试建资产
+                重试校验
               </Button>
             )}
             {workflow && onRetryDetailSync && (

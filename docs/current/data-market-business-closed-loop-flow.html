@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TDS 数据市场真实业务闭环流程图</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'JetBrains Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      background: #22d3ee;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    h1 { font-size: 1.5rem; font-weight: 700; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; line-height: 1.7; }
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 1180px; display: block; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+      margin-top: 2rem;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 0.75rem;
+      border: 1px solid #1e293b;
+      padding: 1.25rem;
+    }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; line-height: 1.7; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>TDS 数据市场真实业务闭环流程图</h1>
+      </div>
+      <p class="subtitle">平台管理入驻企业与 Connector；企业在关联可信数据空间上架资产；市场爬取 Connector Catalog；用户申请/审批/身份校验后走可信数据空间交换，钱包与交易状态以底座为准。</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1200 860" role="img" aria-label="TDS 数据市场真实业务闭环流程图">
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <marker id="arrowhead-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee" />
+          </marker>
+          <marker id="arrowhead-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#34d399" />
+          </marker>
+          <marker id="arrowhead-rose" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb7185" />
+          </marker>
+          <marker id="arrowhead-amber" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fbbf24" />
+          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+
+        <rect width="1200" height="860" fill="url(#grid)" />
+
+        <!-- Connection arrows, painted behind components -->
+        <line x1="138" y1="92" x2="206" y2="92" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <text x="172" y="82" fill="#94a3b8" font-size="8" text-anchor="middle">1 管理入口</text>
+
+        <line x1="340" y1="92" x2="340" y2="145" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <text x="355" y="122" fill="#94a3b8" font-size="8">API</text>
+
+        <path d="M 420 175 L 500 175 Q 520 175 520 145 L 520 112 L 560 112" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-emerald)"/>
+        <text x="486" y="165" fill="#94a3b8" font-size="8" text-anchor="middle">2 入驻/绑定</text>
+
+        <path d="M 418 207 L 820 207 Q 840 207 840 150 L 890 150" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrowhead-rose)"/>
+        <text x="642" y="198" fill="#fb7185" font-size="8" text-anchor="middle">3 授予企业身份颁发权</text>
+
+        <line x1="138" y1="292" x2="560" y2="292" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-emerald)"/>
+        <text x="344" y="282" fill="#94a3b8" font-size="8" text-anchor="middle">4 企业人员上架资产到关联可信空间</text>
+
+        <line x1="700" y1="292" x2="890" y2="292" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-emerald)"/>
+        <text x="794" y="282" fill="#94a3b8" font-size="8" text-anchor="middle">EDC/DSP create/catalog</text>
+
+        <path d="M 420 330 L 560 330" fill="none" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead-amber)"/>
+        <text x="490" y="320" fill="#fbbf24" font-size="8" text-anchor="middle">5 爬取 Connector Catalog</text>
+
+        <path d="M 700 360 L 500 360 Q 470 360 470 407 L 420 407" fill="none" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead-amber)"/>
+        <text x="560" y="350" fill="#fbbf24" font-size="8" text-anchor="middle">资产目录/详情链接/Provider</text>
+
+        <line x1="322" y1="240" x2="322" y2="300" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="338" y="270" fill="#94a3b8" font-size="8">落库</text>
+
+        <line x1="138" y1="572" x2="206" y2="572" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <text x="172" y="562" fill="#94a3b8" font-size="8" text-anchor="middle">6 浏览/申请</text>
+
+        <line x1="340" y1="572" x2="340" y2="460" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <text x="356" y="520" fill="#94a3b8" font-size="8">订单</text>
+
+        <path d="M 420 452 L 500 452 Q 520 452 520 430 L 560 430" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-emerald)"/>
+        <text x="486" y="442" fill="#94a3b8" font-size="8" text-anchor="middle">需要审批</text>
+
+        <path d="M 420 485 L 826 485 Q 850 485 850 210 L 890 210" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrowhead-rose)"/>
+        <text x="644" y="475" fill="#fb7185" font-size="8" text-anchor="middle">7 校验用户是否具备企业颁发身份</text>
+
+        <path d="M 420 530 L 810 530 Q 840 530 840 410 L 890 410" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-emerald)"/>
+        <text x="640" y="520" fill="#94a3b8" font-size="8" text-anchor="middle">8 审批通过/免审批后启动交换</text>
+
+        <path d="M 1010 445 L 1010 540 L 930 540" fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="1028" y="500" fill="#94a3b8" font-size="8">钱包/交易状态</text>
+
+        <path d="M 890 565 L 420 565" fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="650" y="555" fill="#94a3b8" font-size="8" text-anchor="middle">以底座状态为准，市场只查询/投影</text>
+
+        <!-- Region boundaries -->
+        <rect x="190" y="40" width="260" height="660" rx="12" fill="rgba(251, 191, 36, 0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="206" y="60" fill="#fbbf24" font-size="10" font-weight="600">Data Market Platform</text>
+
+        <rect x="530" y="40" width="250" height="660" rx="12" fill="rgba(251, 191, 36, 0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="546" y="60" fill="#fbbf24" font-size="10" font-weight="600">Enterprise + Connector</text>
+
+        <rect x="850" y="40" width="310" height="660" rx="12" fill="rgba(251, 191, 36, 0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="866" y="60" fill="#fbbf24" font-size="10" font-weight="600">Trusted Data Space Base</text>
+
+        <!-- External actors -->
+        <rect x="24" y="62" width="114" height="60" rx="6" fill="#0f172a"/>
+        <rect x="24" y="62" width="114" height="60" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="81" y="86" fill="white" font-size="11" font-weight="600" text-anchor="middle">平台运营</text>
+        <text x="81" y="104" fill="#94a3b8" font-size="9" text-anchor="middle">Admin</text>
+
+        <rect x="24" y="262" width="114" height="60" rx="6" fill="#0f172a"/>
+        <rect x="24" y="262" width="114" height="60" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="81" y="286" fill="white" font-size="11" font-weight="600" text-anchor="middle">企业人员</text>
+        <text x="81" y="304" fill="#94a3b8" font-size="9" text-anchor="middle">Provider</text>
+
+        <rect x="24" y="542" width="114" height="60" rx="6" fill="#0f172a"/>
+        <rect x="24" y="542" width="114" height="60" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="81" y="566" fill="white" font-size="11" font-weight="600" text-anchor="middle">市场用户</text>
+        <text x="81" y="584" fill="#94a3b8" font-size="9" text-anchor="middle">Consumer</text>
+
+        <!-- Market platform components -->
+        <rect x="206" y="68" width="134" height="50" rx="6" fill="#0f172a"/>
+        <rect x="206" y="68" width="134" height="50" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="273" y="88" fill="white" font-size="11" font-weight="600" text-anchor="middle">Admin Frontend</text>
+        <text x="273" y="104" fill="#94a3b8" font-size="9" text-anchor="middle">/market-admin</text>
+
+        <rect x="206" y="542" width="134" height="60" rx="6" fill="#0f172a"/>
+        <rect x="206" y="542" width="134" height="60" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="273" y="566" fill="white" font-size="11" font-weight="600" text-anchor="middle">Portal Frontend</text>
+        <text x="273" y="584" fill="#94a3b8" font-size="9" text-anchor="middle">/market-portal</text>
+
+        <rect x="242" y="160" width="178" height="80" rx="6" fill="#0f172a"/>
+        <rect x="242" y="160" width="178" height="80" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="331" y="184" fill="white" font-size="11" font-weight="600" text-anchor="middle">Market Backend</text>
+        <text x="331" y="202" fill="#94a3b8" font-size="9" text-anchor="middle">企业/资产/订单/身份/钱包</text>
+        <text x="331" y="220" fill="#34d399" font-size="8" text-anchor="middle">真实逻辑编排，不代替底座状态</text>
+
+        <rect x="242" y="300" width="178" height="70" rx="6" fill="#0f172a"/>
+        <rect x="242" y="300" width="178" height="70" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="331" y="324" fill="white" font-size="11" font-weight="600" text-anchor="middle">Market DB</text>
+        <text x="331" y="342" fill="#94a3b8" font-size="9" text-anchor="middle">企业/Connector/资产目录</text>
+        <text x="331" y="358" fill="#a78bfa" font-size="8" text-anchor="middle">审计、Outbox、投影数据</text>
+
+        <rect x="242" y="410" width="178" height="90" rx="6" fill="#0f172a"/>
+        <rect x="242" y="410" width="178" height="90" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="331" y="432" fill="white" font-size="11" font-weight="600" text-anchor="middle">Workflow Service</text>
+        <text x="331" y="450" fill="#94a3b8" font-size="9" text-anchor="middle">发布审核 / 审批策略</text>
+        <text x="331" y="466" fill="#94a3b8" font-size="9" text-anchor="middle">Catalog 校验 / 详情同步</text>
+        <text x="331" y="484" fill="#34d399" font-size="8" text-anchor="middle">审批通过才启动交换</text>
+
+        <rect x="242" y="632" width="178" height="42" rx="6" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1.2"/>
+        <text x="331" y="657" fill="#fb923c" font-size="9" font-weight="600" text-anchor="middle">Audit + Outbox + Retry</text>
+
+        <!-- Enterprise components -->
+        <rect x="560" y="82" width="140" height="60" rx="6" fill="#0f172a"/>
+        <rect x="560" y="82" width="140" height="60" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="630" y="106" fill="white" font-size="11" font-weight="600" text-anchor="middle">Enterprise Space</text>
+        <text x="630" y="124" fill="#94a3b8" font-size="9" text-anchor="middle">入驻/成员/审批</text>
+
+        <rect x="560" y="262" width="140" height="60" rx="6" fill="#0f172a"/>
+        <rect x="560" y="262" width="140" height="60" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="630" y="286" fill="white" font-size="11" font-weight="600" text-anchor="middle">资产上架</text>
+        <text x="630" y="304" fill="#94a3b8" font-size="9" text-anchor="middle">企业关联可信空间</text>
+
+        <rect x="560" y="352" width="140" height="60" rx="6" fill="#0f172a"/>
+        <rect x="560" y="352" width="140" height="60" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="630" y="376" fill="white" font-size="11" font-weight="600" text-anchor="middle">Connector Catalog</text>
+        <text x="630" y="394" fill="#94a3b8" font-size="9" text-anchor="middle">assetId / detailUrl</text>
+
+        <rect x="560" y="430" width="140" height="60" rx="6" fill="#0f172a"/>
+        <rect x="560" y="430" width="140" height="60" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="630" y="454" fill="white" font-size="11" font-weight="600" text-anchor="middle">企业审批</text>
+        <text x="630" y="472" fill="#94a3b8" font-size="9" text-anchor="middle">APPROVAL_REQUIRED</text>
+
+        <rect x="560" y="530" width="140" height="60" rx="6" fill="#0f172a"/>
+        <rect x="560" y="530" width="140" height="60" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="630" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Detail API</text>
+        <text x="630" y="572" fill="#94a3b8" font-size="9" text-anchor="middle">资产详情页/脱敏描述</text>
+
+        <rect x="560" y="620" width="140" height="42" rx="6" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1.2"/>
+        <text x="630" y="645" fill="#fb923c" font-size="9" font-weight="600" text-anchor="middle">Enterprise Events</text>
+
+        <!-- Trusted data space components -->
+        <rect x="890" y="120" width="150" height="60" rx="6" fill="#0f172a"/>
+        <rect x="890" y="120" width="150" height="60" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="965" y="144" fill="white" font-size="11" font-weight="600" text-anchor="middle">Identity Service</text>
+        <text x="965" y="162" fill="#94a3b8" font-size="9" text-anchor="middle">VC / STS / Issuer 权限</text>
+
+        <rect x="890" y="240" width="150" height="90" rx="6" fill="#0f172a"/>
+        <rect x="890" y="240" width="150" height="90" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="965" y="264" fill="white" font-size="11" font-weight="600" text-anchor="middle">Provider Connector</text>
+        <text x="965" y="282" fill="#94a3b8" font-size="9" text-anchor="middle">资产目录/协商/传输</text>
+        <text x="965" y="300" fill="#34d399" font-size="8" text-anchor="middle">企业资产存在于其关联空间</text>
+
+        <rect x="890" y="380" width="150" height="70" rx="6" fill="#0f172a"/>
+        <rect x="890" y="380" width="150" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="965" y="404" fill="white" font-size="11" font-weight="600" text-anchor="middle">Exchange Flow</text>
+        <text x="965" y="422" fill="#94a3b8" font-size="9" text-anchor="middle">协商 / Transfer / 回调</text>
+        <text x="965" y="438" fill="#34d399" font-size="8" text-anchor="middle">交易状态以底座为准</text>
+
+        <rect x="890" y="520" width="150" height="70" rx="6" fill="#0f172a"/>
+        <rect x="890" y="520" width="150" height="70" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="965" y="544" fill="white" font-size="11" font-weight="600" text-anchor="middle">Wallet Service</text>
+        <text x="965" y="562" fill="#94a3b8" font-size="9" text-anchor="middle">钱包余额/结算/账单</text>
+        <text x="965" y="578" fill="#a78bfa" font-size="8" text-anchor="middle">市场只查询投影</text>
+
+        <rect x="1020" y="632" width="110" height="42" rx="6" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1.2"/>
+        <text x="1075" y="657" fill="#fb923c" font-size="9" font-weight="600" text-anchor="middle">Callbacks</text>
+
+        <!-- Legend below all boundaries -->
+        <rect x="160" y="735" width="880" height="74" rx="8" fill="rgba(15, 23, 42, 0.75)" stroke="#1e293b" stroke-width="1"/>
+        <text x="184" y="760" fill="white" font-size="10" font-weight="600">Legend</text>
+        <rect x="184" y="775" width="18" height="10" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1"/>
+        <text x="212" y="784" fill="#94a3b8" font-size="8">Frontend</text>
+        <rect x="300" y="775" width="18" height="10" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
+        <text x="328" y="784" fill="#94a3b8" font-size="8">Backend / Service</text>
+        <rect x="454" y="775" width="18" height="10" rx="2" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1"/>
+        <text x="482" y="784" fill="#94a3b8" font-size="8">Database / Wallet Projection</text>
+        <rect x="650" y="775" width="18" height="10" rx="2" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1"/>
+        <text x="678" y="784" fill="#94a3b8" font-size="8">Identity / Security</text>
+        <rect x="810" y="775" width="18" height="10" rx="2" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1"/>
+        <text x="838" y="784" fill="#94a3b8" font-size="8">Event / Outbox</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>平台治理主线</h3>
+        </div>
+        <ul>
+          <li>• 平台审核企业入驻，并绑定企业 Connector。</li>
+          <li>• 平台可授予企业身份颁发权，企业再给用户/主体颁发身份。</li>
+          <li>• 市场后端保留组织、资产目录、审批、审计和重试编排。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>资产上架主线</h3>
+        </div>
+        <ul>
+          <li>• 企业资产先上架到自己关联的可信数据空间。</li>
+          <li>• 市场爬取企业 Connector Catalog，校验 assetId / globalAssetKey / detailUrl。</li>
+          <li>• 资产详情由企业 Detail API 或详情链接提供，市场只同步展示所需快照。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot rose"></div>
+          <h3>用户使用主线</h3>
+        </div>
+        <ul>
+          <li>• 用户申请资产时先校验是否具备企业颁发身份。</li>
+          <li>• 需要审批的资产审批通过后才启动可信数据空间交换。</li>
+          <li>• 钱包余额、结算、交易状态全部以可信数据空间底座为准。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">Generated for TDS Data Market · HTML + inline SVG · 2026-04-28</div>
+  </div>
+</body>
+</html>

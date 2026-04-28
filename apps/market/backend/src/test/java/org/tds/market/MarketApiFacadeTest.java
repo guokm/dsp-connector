@@ -253,12 +253,12 @@ class MarketApiFacadeTest {
                         .content("{\"comment\":\"市场确认企业审批有效\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.marketReviewStatus", is("MARKET_APPROVED")))
-                .andExpect(jsonPath("$.data.trustedSpaceStatus", is("CREATED")))
+                .andExpect(jsonPath("$.data.trustedSpaceStatus", is("PROVIDER_CATALOG_VERIFIED")))
                 .andExpect(jsonPath("$.data.detailSyncStatus", is("SYNCED")));
 
 	        mockMvc.perform(get("/api/data-market/public/listings/listing-asset-test-published"))
 	                .andExpect(status().isOk())
-	                .andExpect(jsonPath("$.data.publishWorkflow.trustedSpaceStatus", is("CREATED")))
+	                .andExpect(jsonPath("$.data.publishWorkflow.trustedSpaceStatus", is("PROVIDER_CATALOG_VERIFIED")))
 	                .andExpect(jsonPath("$.data.publishWorkflow.detailUrl").doesNotExist())
 	                .andExpect(jsonPath("$.data.publishWorkflow.detailApi").doesNotExist())
 	                .andExpect(jsonPath("$.data.detailSnapshot.syncStatus", is("SYNCED")))
