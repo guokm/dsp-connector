@@ -1,0 +1,132 @@
+{
+  "software_name": "TDS可信数据空间软件",
+  "version": "V1.0",
+  "project_root": "/Users/guokemeng/own/code/dsp-connector",
+  "file_count": 12,
+  "material_line_count": 3934,
+  "source_line_count": 10409,
+  "selected_source_line_count": 3910,
+  "lines_per_page": 60,
+  "total_pages": 66,
+  "target_pages": 60,
+  "available_candidate_line_count": 90140,
+  "available_candidate_pages": 1503,
+  "supplement_status": "候选源码可达到前30页/后30页要求",
+  "mode": "front30_back30",
+  "selection_file": "软件著作权申请资料/草稿/代码文件选择.json",
+  "outputs": [
+    "代码-前30页.md",
+    "代码-后30页.md"
+  ],
+  "files": [
+    {
+      "path": "apps/internal-console/src/App.vue",
+      "source_line_count": 364,
+      "selected_line_start": 1,
+      "selected_line_end": 300,
+      "selected_line_count": 300,
+      "material_line_start": 1,
+      "material_line_end": 302
+    },
+    {
+      "path": "apps/market/backend/src/main/java/org/tds/market/app/web/MarketController.java",
+      "source_line_count": 477,
+      "selected_line_start": 1,
+      "selected_line_end": 350,
+      "selected_line_count": 350,
+      "material_line_start": 303,
+      "material_line_end": 654
+    },
+    {
+      "path": "apps/enterprise-space/frontend/src/lib/api/governance.ts",
+      "source_line_count": 418,
+      "selected_line_start": 1,
+      "selected_line_end": 250,
+      "selected_line_count": 250,
+      "material_line_start": 655,
+      "material_line_end": 906
+    },
+    {
+      "path": "apps/enterprise-space/frontend/src/lib/api/identity-wallet.ts",
+      "source_line_count": 265,
+      "selected_line_start": 1,
+      "selected_line_end": 220,
+      "selected_line_count": 220,
+      "material_line_start": 907,
+      "material_line_end": 1128
+    },
+    {
+      "path": "apps/internal-console/src/api/edc.js",
+      "source_line_count": 682,
+      "selected_line_start": 1,
+      "selected_line_end": 300,
+      "selected_line_count": 300,
+      "material_line_start": 1129,
+      "material_line_end": 1430
+    },
+    {
+      "path": "services/edc-connector/launchers/connector/src/main/java/org/tds/launcher/api/TdsManagementApiController.java",
+      "source_line_count": 2358,
+      "selected_line_start": 1,
+      "selected_line_end": 550,
+      "selected_line_count": 550,
+      "material_line_start": 1431,
+      "material_line_end": 1982
+    },
+    {
+      "path": "apps/market/portal-frontend/src/components/portal/PortalPage.tsx",
+      "source_line_count": 1862,
+      "selected_line_start": 1,
+      "selected_line_end": 300,
+      "selected_line_count": 300,
+      "material_line_start": 1983,
+      "material_line_end": 2284
+    },
+    {
+      "path": "packages/tds-business-sdk/src/main/java/org/tds/sdk/TdsTypedSpaceClient.java",
+      "source_line_count": 1649,
+      "selected_line_start": 1,
+      "selected_line_end": 400,
+      "selected_line_count": 400,
+      "material_line_start": 2285,
+      "material_line_end": 2686
+    },
+    {
+      "path": "scripts/demo/demo-flow.sh",
+      "source_line_count": 533,
+      "selected_line_start": 1,
+      "selected_line_end": 260,
+      "selected_line_count": 260,
+      "material_line_start": 2687,
+      "material_line_end": 2948
+    },
+    {
+      "path": "services/edc-connector/extensions/blockchain-contract/src/main/java/org/tds/contract/DataContractOnChainService.java",
+      "source_line_count": 240,
+      "selected_line_start": 1,
+      "selected_line_end": 180,
+      "selected_line_count": 180,
+      "material_line_start": 2949,
+      "material_line_end": 3130
+    },
+    {
+      "path": "services/identity-service/src/main/java/org/tds/identityservice/service/IdentityApplicationService.java",
+      "source_line_count": 762,
+      "selected_line_start": 1,
+      "selected_line_end": 400,
+      "selected_line_count": 400,
+      "material_line_start": 3131,
+      "material_line_end": 3532
+    },
+    {
+      "path": "services/wallet-service/src/main/java/org/tds/walletservice/service/WalletApplicationService.java",
+      "source_line_count": 799,
+      "selected_line_start": 1,
+      "selected_line_end": 400,
+      "selected_line_count": 400,
+      "material_line_start": 3533,
+      "material_line_end": 3934
+    }
+  ],
+  "safe_software_filename": "TDS可信数据空间软件"
+}

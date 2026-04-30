@@ -1,0 +1,18 @@
+{
+  "软件全称": "TDS可信数据空间软件",
+  "版本号": "V1.0",
+  "著作权人": "孙洪涛",
+  "开发完成日期": "2026年04月30日",
+  "首次发表日期": "未发表",
+  "开发的硬件环境": "MacBook Pro，Apple M4 Pro，12核CPU，24GB内存，arm64架构，约460GB硬盘",
+  "运行的硬件环境": "服务器或个人计算机，建议4核CPU、8GB以上内存、100GB以上硬盘",
+  "开发该软件的操作系统": "macOS 26.0.1",
+  "该软件的运行平台 / 操作系统": "Linux x86_64服务器、macOS 13及以上版本或Windows 10/11",
+  "软件开发环境 / 开发工具": "VS code",
+  "软件运行支撑环境 / 支持软件": "JDK 21、Maven、Node.js、npm、Docker、Docker Compose、MySQL 8、PostgreSQL、Redis、FISCO BCOS、Nginx、现代浏览器",
+  "软件分类": "行业应用软件",
+  "软件的技术特点选项": "应用软件",
+  "application_fields_confirmed": true,
+  "confirmation_note": "用户确认申请表字段：软件全称、版本号、著作权人、日期、环境和开发工具",
+  "confirmed_at": "2026-04-30T02:24:45+00:00"
+}
